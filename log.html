@@ -99,6 +99,11 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
 
+/* the Commit button: big, at the top */
+.commit{background:var(--gold);color:#1d1600;border:0;border-radius:12px;min-height:48px;padding:0 22px;font-size:17px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.commit:not(:disabled):hover{filter:brightness(1.08)}.commit:not(:disabled):active{transform:translateY(1px)}
+.commit.idle{background:none;color:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.25);box-shadow:none;font-weight:600;font-size:15px}
+.commit:disabled{cursor:default}
 /* the layout menu, and Desktop (chosen by hand: body.desk) */
 .lay{background:none;border:1px solid rgba(255,255,255,.3);border-radius:10px;min-height:44px;padding:0 12px;color:#fff;cursor:pointer;font-size:14px;white-space:nowrap}
 .laymenu{position:absolute;right:max(4vw,16px);top:calc(100% + 4px);z-index:30;background:var(--plat);border:1px solid var(--blue);border-radius:12px;padding:6px;width:min(360px,92vw);box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -133,6 +138,7 @@ body.desk .ws input{min-height:30px}
   header h1{font-size:20px;white-space:nowrap}
   header a{display:none}
   .lay{padding:0 8px;font-size:13px;min-height:40px}
+  header{flex-wrap:wrap}.commit{order:9;flex:1 1 100%;min-height:50px}
   #status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
   nav{scrollbar-width:none}nav::-webkit-scrollbar{display:none}
   nav button{flex:0 0 auto;padding:8px 12px}
@@ -163,6 +169,7 @@ a{color:var(--blue)}
   <h1>Log Studio <b>Lite</b></h1>
   <a href="./">Train Routes</a>
   <span id="status">Starting…</span><div id="bar"><i></i></div>
+  <button class="commit idle" id="commit" hidden disabled>Nothing to commit</button>
   <button class="lay" id="laybtn" aria-haspopup="menu" title="Layout: Touch or Desktop">Touch ▾</button><div id="laymenu" class="laymenu" role="menu" hidden></div>
   <button class="ib" id="gear" aria-label="Settings" title="Settings">⚙</button>
 </header>
@@ -364,7 +371,8 @@ lite_api.start('/log')
   $('#setup').hidden = true; $('#supers').hidden = false;
   fillScopes(); fillPeriods();
   show(localStorage.getItem('lite.view') || 'home');
-  flush();
+  updateCommit();
+  if (localStorage.getItem('lite.commit') === 'wanted') flush();      // a Commit that didn't get through last time
 }
 
 // ---------------------------------------------------------------- views
@@ -590,22 +598,24 @@ async function record(r) {
     await dbPut('queue', path, {path, rec: list[i]});
   }
   await refreshAll();
-  laterFlush();
   return true;
 }
-// Changes go to GitHub together (7 Dec 2026): one commit for everything waiting, sent SEND_AFTER after the last edit,
-// when the app goes to the background, or with Send now; so a session of edits is one run of GitHub's take-in job.
-const SEND_AFTER = 90000;
-let flushT = null;
-function laterFlush() {
-  clearTimeout(flushT); flushT = setTimeout(flush, SEND_AFTER);
-  dbAll('queue').then(q => status(`${q.length} change${q.length !== 1 ? 's' : ''} to send: in a minute and a half, or Publish › Sync › Send now`, null));
+// The Commit button (owner, 7 Dec 2026): edits wait on this device, shown as if in the log, until Commit sends them
+// all to GitHub as one commit; GitHub's take-in job then runs once for the session. A Commit that can't get through
+// (offline) is kept as wanted and goes by itself when the device is back online or Lite next starts.
+async function updateCommit(state) {
+  const n = (await dbAll('queue')).length, b = $('#commit');
+  b.hidden = !api;
+  b.disabled = !n || state === 'busy';
+  b.classList.toggle('idle', !n && state !== 'done');
+  b.textContent = state === 'busy' ? `Committing ${n}…` : state === 'done' ? 'Committed ✓' : n ? `Commit ${n} change${n !== 1 ? 's' : ''}` : 'Nothing to commit';
+  b.title = n ? 'Send these changes to GitHub as one commit (they stay on this device until then)' : 'Every change on this device is on GitHub';
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && api) flush(); });
 async function refreshAll() {
   await applyPending();
   for (const k in rendered) delete rendered[k];
   show(localStorage.getItem('lite.view') || 'legs');
+  updateCommit();
 }
 let flushing = false;
 async function gitSha(bytes) {         // a file's git blob hash, as GitHub gives it
@@ -614,9 +624,10 @@ async function gitSha(bytes) {         // a file's git blob hash, as GitHub give
   return [...new Uint8Array(await crypto.subtle.digest('SHA-1', all))].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 async function flush() {
-  clearTimeout(flushT);
   if (flushing || !settings().token) return;
   flushing = true;
+  localStorage.setItem('lite.commit', 'wanted');
+  updateCommit('busy');
   try {
     const q = await dbAll('queue');
     if (q.length) {
@@ -644,11 +655,14 @@ async function flush() {
   finally { flushing = false; }
   const left = (await dbAll('queue')).length, sent = sentNow;
   sentNow = false;
-  status(left ? `${left} change${left > 1 ? 's' : ''} not sent yet: they go when online` : sent ? 'Sent: GitHub takes it in within a minute or so' : (META.online ? 'Up to date' : 'Offline: your saved copy'), null);
+  if (!left) localStorage.removeItem('lite.commit');
+  status(left ? `Couldn't commit (${META.sendError || 'offline'}): ${left} change${left > 1 ? 's' : ''} kept here, sent by itself once online` : sent ? 'Committed: GitHub takes it in within a minute or so' : (META.online ? 'Up to date' : 'Offline: your saved copy'), null);
   if (rendered.changes) renderChanges();
+  await updateCommit(sent && !left ? 'done' : '');
+  if (sent && !left) setTimeout(() => updateCommit(), 4000);
   if (sent) { clearTimeout(takenT); takenT = setTimeout(() => checkTaken(5), 40000); }
 }
-window.addEventListener('online', flush);
+window.addEventListener('online', () => { if (localStorage.getItem('lite.commit') === 'wanted') flush(); });
 // GitHub takes changes in by itself (7 Dec 2026): after sending, look for the new log now and then, and bring it in
 // when nothing is being edited (else say so: Settings > Update from GitHub, or it comes in at the next start).
 let sentNow = false, takenT = null;
@@ -799,13 +813,12 @@ function renderChanges() {
     done: 'Already in the log', gone: 'Its row is gone from the log', invalid: 'Unreadable'};
   const items = PENDING.map(it => ({...it, unsent: QUEUED.has(it.path)}));
   $('#v-changes').innerHTML = `<div class="panel"><h2>Changes not taken in yet</h2>
-    <p class="muted">Sent edits are taken in on GitHub, usually within a minute, Mac on or not; one that clashes with an edit made on the Mac waits for the Mac (Publish → Sync there). Not sent: still on this device; they go to GitHub when online.</p>
-    ${items.length ? items.map(it => `<div class="change"><span class="badge ${it.unsent ? 'pend' : 'new'}">${it.unsent ? 'Not sent' : 'Sent'}</span>
+    <p class="muted">Not committed: still only on this device; the Commit button at the top sends them all. Committed: GitHub takes them in, usually within a minute, Mac on or not; one that clashes with an edit made on the Mac waits for the Mac (Publish → Sync there).</p>
+    ${items.length ? items.map(it => `<div class="change"><span class="badge ${it.unsent ? 'pend' : 'new'}">${it.unsent ? 'Not committed' : 'Committed'}</span>
       <div>${esc(it.detail)}<div class="muted">${esc(STATUS[it.status] || it.status)} · ${esc(new Date(it.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}))}</div></div>
       <div>${it.unsent ? `<button class="btn ghost" data-act="discard" data-path="${esc(it.path)}">Discard</button>` : ''}</div></div>`).join('')
       : '<p>Nothing waiting: everything is in the log.</p>'}
-    <div class="row" style="margin-top:10px"><button class="btn ghost" id="sendnow">Send now</button></div></div>`;
-  $('#sendnow').onclick = () => flush();
+    </div>`;
 }
 // ---------------------------------------------------------------- Rooms (the Mac's Rooms tab)
 let RLEG = localStorage.getItem('lite.rleg') || '';
@@ -1762,7 +1775,7 @@ renderLegs = function () {
 };
 const SHORTCUTS = [['?', 'These shortcuts'], ['/', 'Search or type in this tab'], ['n', 'New leg'], ['j / k', 'Next / previous leg'],
   ['e', 'Edit the leg'], ['w', 'Waypoint studio for the leg'], ['r', 'Add a room on the leg'], ['m', 'Maps'], ['Option+1…7', 'A section'],
-  ['Option+[ / ]', 'The tab before / after'], ['⌘S or Ctrl+S', 'Save (a form, the studio)'], ['⌘↵ or Ctrl+↵', 'Save a form'], ['Esc', 'Close or leave a box']];
+  ['Option+[ / ]', 'The tab before / after'], ['c', 'Commit'], ['⌘S or Ctrl+S', 'Save (a form, the studio)'], ['⌘↵ or Ctrl+↵', 'Save a form'], ['Esc', 'Close or leave a box']];
 document.addEventListener('keydown', e => {
   if (!isDesk() || !api) return;
   const mod = e.metaKey || e.ctrlKey, dlg = document.querySelector('dialog[open]');
@@ -1779,6 +1792,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === '?') { e.preventDefault(); $('#formbody').oninput = null; $('#formbody').innerHTML = `<h2>Keyboard shortcuts</h2>${table(['Key', ''], SHORTCUTS.map(([k, d]) => [`<kbd>${esc(k)}</kbd>`, esc(d)]))}<div class="row" style="margin-top:10px"><button class="btn ghost" onclick="this.closest('dialog').close()">Close</button></div>`; $('#formdlg').showModal(); }
   else if (e.key === 'n') { e.preventDefault(); openLegForm(); }
   else if (e.key === 'm') show('map');
+  else if (e.key === 'c' && !$('#commit').disabled) $('#commit').click();
   else if ((e.key === 'j' || e.key === 'k') && (view === 'legs' || !CURLEG)) {
     const ids = [...document.querySelectorAll('#leglist [data-leg]')].map(x => x.dataset.leg); if (!ids.length) { show('legs'); return; }
     const i = ids.indexOf(CURLEG), nx = ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? 0 : i + (e.key === 'j' ? 1 : -1)))];
@@ -1790,6 +1804,7 @@ document.addEventListener('keydown', e => {
 });
 applyLayout();
 
+$('#commit').onclick = () => flush();
 // keep the two tab rows just under the header, whatever its height (it changes with the width, the Fold's two screens)
 new ResizeObserver(() => { const r = document.documentElement.style;
   r.setProperty('--hh', document.querySelector('header').offsetHeight + 'px'); r.setProperty('--sh', ($('#supers').offsetHeight || 46) + 'px');
