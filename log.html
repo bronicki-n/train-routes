@@ -318,7 +318,19 @@ async function update() {
 
 // ---------------------------------------------------------------- the engine
 async function boot() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !SWREG) {
+    SWREG = navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch(() => null);
+    // a new Lite on the site (7 Dec 2026): look when the app comes back to the front; when the new one takes over,
+    // reload into it, unless something is being edited (changes not committed are safe on the device either way)
+    document.addEventListener('visibilitychange', async () => { const r = await SWREG; if (document.visibilityState === 'visible' && r) r.update().catch(() => {}); });
+    let had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!had) { had = true; return; }
+      const busy = document.querySelector('dialog[open]') || (WS.calc && WS.calc.dirty && !$('#v-studio').hidden) || !$('#v-info').hidden || !$('#v-headers').hidden;
+      if (busy) status('A new version of Lite is ready: close Lite and open it again to use it', null);
+      else location.reload();
+    });
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // keep the offline log and queued changes from being cleared
   if (!settings().token) { showSetup(); return; }
   let list;
@@ -617,7 +629,7 @@ async function refreshAll() {
   show(localStorage.getItem('lite.view') || 'legs');
   updateCommit();
 }
-let flushing = false;
+let flushing = false, SWREG = null;
 async function gitSha(bytes) {         // a file's git blob hash, as GitHub gives it
   const head = new TextEncoder().encode(`blob ${bytes.length}\0`), all = new Uint8Array(head.length + bytes.length);
   all.set(head); all.set(bytes, head.length);
