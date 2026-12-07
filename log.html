@@ -590,28 +590,55 @@ async function record(r) {
     await dbPut('queue', path, {path, rec: list[i]});
   }
   await refreshAll();
-  flush();
+  laterFlush();
   return true;
 }
+// Changes go to GitHub together (7 Dec 2026): one commit for everything waiting, sent SEND_AFTER after the last edit,
+// when the app goes to the background, or with Send now; so a session of edits is one run of GitHub's take-in job.
+const SEND_AFTER = 90000;
+let flushT = null;
+function laterFlush() {
+  clearTimeout(flushT); flushT = setTimeout(flush, SEND_AFTER);
+  dbAll('queue').then(q => status(`${q.length} change${q.length !== 1 ? 's' : ''} to send: in a minute and a half, or Publish › Sync › Send now`, null));
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && api) flush(); });
 async function refreshAll() {
   await applyPending();
   for (const k in rendered) delete rendered[k];
   show(localStorage.getItem('lite.view') || 'legs');
 }
 let flushing = false;
+async function gitSha(bytes) {         // a file's git blob hash, as GitHub gives it
+  const head = new TextEncoder().encode(`blob ${bytes.length}\0`), all = new Uint8Array(head.length + bytes.length);
+  all.set(head); all.set(bytes, head.length);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-1', all))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
 async function flush() {
+  clearTimeout(flushT);
   if (flushing || !settings().token) return;
   flushing = true;
   try {
-    for (const x of await dbAll('queue')) {
-      const body = JSON.stringify(x.rec, null, 1), bytes = new TextEncoder().encode(body);
-      let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
-      const res = await gh('/contents/' + x.path, {method: 'PUT', body: JSON.stringify({
-        message: `${x.rec.kind} ${x.rec.file} from ${x.rec.device}`, content: btoa(bin)})});
-      await dbPut('files', x.path, {sha: res.content.sha, data: bytes});
-      META.list = [...(META.list || []).filter(e => e.path !== x.path), {path: x.path, sha: res.content.sha}];
+    const q = await dbAll('queue');
+    if (q.length) {
+      const files = q.map(x => ({path: x.path, text: JSON.stringify(x.rec, null, 1)}));
+      const kinds = [...new Set(q.map(x => `${x.rec.kind} ${x.rec.file}`))].join(', ');
+      for (let attempt = 0; ; attempt++) {        // one commit on top of main; again if main moved meanwhile
+        const ref = await gh('/git/ref/heads/main'), base = await gh('/git/commits/' + ref.object.sha);
+        const tree = await gh('/git/trees', {method: 'POST', body: JSON.stringify({base_tree: base.tree.sha,
+          tree: files.map(f => ({path: f.path, mode: '100644', type: 'blob', content: f.text}))})});
+        const c = await gh('/git/commits', {method: 'POST', body: JSON.stringify({parents: [ref.object.sha], tree: tree.sha,
+          message: `${q.length} change${q.length !== 1 ? 's' : ''} from ${settings().device}: ${kinds}`})});
+        try { await gh('/git/refs/heads/main', {method: 'PATCH', body: JSON.stringify({sha: c.sha, force: false})}); break; }
+        catch (e) { if (e.status !== 422 || attempt >= 3) throw e; }
+      }
+      for (const f of files) {
+        const bytes = new TextEncoder().encode(f.text), sha = await gitSha(bytes);
+        await dbPut('files', f.path, {sha, data: bytes});
+        META.list = [...(META.list || []).filter(e => e.path !== f.path), {path: f.path, sha}];
+        await dbDel('queue', f.path); QUEUED.delete(f.path);
+      }
       await dbPut('meta', 'list', META.list);
-      await dbDel('queue', x.path); QUEUED.delete(x.path); sentNow = true;
+      sentNow = true;
     }
   } catch (e) { META.sendError = e.message; }
   finally { flushing = false; }
