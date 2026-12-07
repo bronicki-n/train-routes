@@ -9,7 +9,8 @@ Amtrak station data, with Log Studio's saved places. No logged trips or people.
 
 Open it at https://bronicki-n.github.io/train-routes/ and add it to the home screen: after the first visit it works offline.
 
-- `log.html` **Log Studio Lite**: the owner's log on the iPad, read-only for now. This public site holds no log data
+- `log.html` **Log Studio Lite**: the owner's log on the iPad. Reads it, and edits legs, rooms and threads as change
+  records the Mac reviews and takes in. This public site holds no log data
   and no Log Studio code: the page fetches both from the owner's private repository with their token (kept in the
   browser) and keeps a copy on the device for offline use. `lite_api.py` is its bridge to the engine.
 - `index.html` the page · `sb_api.py` the bridge to the engine · `sw.js` offline cache · `data/` rail data

@@ -11,7 +11,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Log Lite">
 <style>
-/* Log Studio Lite: the owner's log on the iPad, read-only (Stage 3). Same Pace Livery as Train Routes and Log Studio.
+/* Log Studio Lite: the owner's log on the iPad. Reads it (Stage 3) and edits legs, rooms and threads as change records
+   the Mac takes in (Stage 4). Same Pace Livery as Train Routes and Log Studio.
    This public page holds no log data and no Log Studio code: both come from the owner's private repository at run
    time, with their token, and are kept on this device for offline use. */
 :root{color-scheme:dark;--bg:#33363b;--plat:#3d4147;--raised:#474c53;--line:#555a62;--coach:#31473b;--deep:#2a3c32;--cline:#46634f;
@@ -69,6 +70,15 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .kv{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:14px}
 .kv div:nth-child(odd){color:var(--ink2)}
 .warn{color:var(--amber)}
+.badge{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;margin-left:6px;vertical-align:1px}
+.badge.new{background:var(--belt);color:#10301d}.badge.pend{background:var(--amber);color:#2b1d00}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
+.form label{display:flex;flex-direction:column;font-size:13px;color:var(--ink2);gap:3px}
+.form label.w2{grid-column:span 2}.form label.w4{grid-column:1/-1}
+.form input,.form select{width:100%}
+.form textarea{min-height:64px}
+.problems{color:var(--amber);font-size:14px;margin-top:8px}
+.change{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
 a{color:var(--blue)}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
@@ -86,6 +96,7 @@ a{color:var(--blue)}
   <button role="tab" data-v="map" aria-selected="false">Map</button>
   <button role="tab" data-v="costs" aria-selected="false">Costs</button>
   <button role="tab" data-v="posts" aria-selected="false">Posts</button>
+  <button role="tab" data-v="changes" aria-selected="false">Changes <span id="nchanges"></span></button>
 </nav>
 <main>
   <section id="setup" hidden>
@@ -93,9 +104,11 @@ a{color:var(--blue)}
       <h2>Connect this device</h2>
       <p>Log Studio Lite reads your log from your private GitHub repository. Paste a fine-grained token for it:
         repository <b id="repo-name">bronicki-n/pace-train-log</b>, permission <b>Contents: Read and write</b>
-        (write is for editing, later), an expiry of a year. It stays in this browser only.</p>
+        (so your changes can reach the Mac), an expiry of a year. It stays in this browser only.</p>
       <label class="muted" for="tok">Token</label>
       <input id="tok" type="password" autocomplete="off" style="width:100%">
+      <label class="muted" for="device">This device</label>
+      <select id="device" style="width:100%"><option value="ipad">iPad</option><option value="fold">Galaxy Z Fold</option></select>
       <label class="muted" for="repo">Repository</label>
       <input id="repo" value="bronicki-n/pace-train-log" style="width:100%">
       <div class="row" style="margin-top:12px"><button class="btn" id="save-tok">Connect</button></div>
@@ -104,7 +117,8 @@ a{color:var(--blue)}
   </section>
   <section id="v-home" hidden></section>
   <section id="v-legs" hidden>
-    <div class="row" style="margin-bottom:8px"><input id="q" type="search" placeholder="Search legs: place, train, person, L-number" style="flex:1"></div>
+    <div class="row" style="margin-bottom:8px"><input id="q" type="search" placeholder="Search legs: place, train, person, L-number" style="flex:1">
+      <button class="btn" id="newleg">+ New leg</button></div>
     <div id="leglist"></div>
   </section>
   <section id="v-map" hidden>
@@ -117,6 +131,7 @@ a{color:var(--blue)}
     <div class="map" id="bigmap"></div>
   </section>
   <section id="v-costs" hidden></section>
+  <section id="v-changes" hidden></section>
   <section id="v-posts" hidden>
     <div class="row" style="margin-bottom:10px">
       <select id="period" aria-label="Period"></select>
@@ -126,6 +141,8 @@ a{color:var(--blue)}
     <textarea id="post" readonly></textarea>
   </section>
 </main>
+<dialog id="formdlg"><div id="formbody"></div></dialog>
+<datalist id="dl-services"></datalist><datalist id="dl-places"></datalist><datalist id="dl-people"></datalist><datalist id="dl-status"></datalist>
 <dialog id="legdlg"><div id="legbody"></div><div class="row" style="margin-top:12px"><button class="btn ghost" id="legclose">Close</button></div></dialog>
 <dialog id="setdlg">
   <h2>Settings</h2>
@@ -144,12 +161,13 @@ const num = x => x == null ? '—' : Math.round(x).toLocaleString('en-US');
 function status(t, p) { $('#status').textContent = t; if (p != null) $('#bar i').style.width = Math.round(p * 100) + '%'; }
 const MAP_FILES = ['rail_network.pkl.gz', 'basemap.pkl.gz', 'track_speeds.pkl.gz', 'places.json', 'commuter_stations.csv',
   'yard_names.csv', 'line_names.csv', 'train_stops.json', 'joint_companies.csv', 'owner_overrides.csv', 'future_tracks.json', 'fallen_flags.csv'];
-let py = null, api = null, LEGS = [], TRIPS = [], META = {};
+let py = null, api = null, LEGS = [], TRIPS = [], META = {}, PENDING = [], QUEUED = new Set();
+const SYNCED = ['snapshot/train_log.csv', 'snapshot/threads.csv', 'snapshot/rooms.csv'];
 
 // ---------------------------------------------------------------- this device's copy (IndexedDB)
 const idb = new Promise((ok, bad) => {
-  const r = indexedDB.open('log-lite', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('files'); r.result.createObjectStore('meta'); };
+  const r = indexedDB.open('log-lite', 2);
+  r.onupgradeneeded = () => { for (const n of ['files', 'meta', 'queue']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
   r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
 });
 async function dbOp(store, mode, fn) {
@@ -161,18 +179,21 @@ const dbPut = (s, k, v) => dbOp(s, 'readwrite', o => o.put(v, k));
 const dbKeys = s => dbOp(s, 'readonly', o => o.getAllKeys());
 const dbDel = (s, k) => dbOp(s, 'readwrite', o => o.delete(k));
 const dbClear = s => dbOp(s, 'readwrite', o => o.clear());
+const dbAll = s => dbOp(s, 'readonly', o => o.getAll());
 
 // ---------------------------------------------------------------- GitHub
-const settings = () => ({token: localStorage.getItem('lite.token') || '', repo: localStorage.getItem('lite.repo') || 'bronicki-n/pace-train-log'});
-async function gh(path) {
+const settings = () => ({token: localStorage.getItem('lite.token') || '', repo: localStorage.getItem('lite.repo') || 'bronicki-n/pace-train-log',
+  device: localStorage.getItem('lite.device') || 'ipad'});
+async function gh(path, opts = {}) {
   const s = settings();
-  const r = await fetch(`https://api.github.com/repos/${s.repo}${path}`, {cache: 'no-store', headers: {
+  const r = await fetch(`https://api.github.com/repos/${s.repo}${path}`, {cache: 'no-store', ...opts, headers: {
     Authorization: 'Bearer ' + s.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}});
   if (!r.ok) { const e = new Error(r.status === 401 ? 'the token was refused' : r.status === 404 ? 'repository not found for this token' : 'GitHub ' + r.status); e.status = r.status; throw e; }
   return r.json();
 }
 const b64 = s => { const bin = atob(s.replace(/\n/g, '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
-const wanted = p => p.startsWith('snapshot/') || (p.startsWith('studio/') && p.endsWith('.py'));
+const wanted = p => p.startsWith('snapshot/') || (p.startsWith('studio/') && p.endsWith('.py')) || p === 'taken/log.json'
+  || (p.startsWith('outbox/') && p.endsWith('.json'));
 
 async function update() {
   // newest copy from GitHub, only what changed; offline: the copy already on this device
@@ -215,7 +236,7 @@ async function boot() {
   status('Loading Python…', .45);
   if (!py) { py = await loadPyodide({indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/'}); await py.loadPackage('tzdata'); }
   status('Loading rail data…', .6);
-  py.FS.mkdirTree('/log/map_data'); py.FS.mkdirTree('/studio'); py.FS.mkdirTree('/lite');
+  py.FS.mkdirTree('/log/map_data'); py.FS.mkdirTree('/studio'); py.FS.mkdirTree('/lite'); py.FS.mkdirTree('/base');
   for (const f of MAP_FILES) {
     const r = await fetch('data/map_data/' + f); if (!r.ok) throw new Error(f + ': ' + r.status);
     py.FS.writeFile('/log/map_data/' + f, new Uint8Array(await r.arrayBuffer()));
@@ -224,6 +245,9 @@ async function boot() {
   for (const e of list) {
     const rec = await dbGet('files', e.path); if (!rec) continue;
     if (e.path === 'snapshot/rev.json') { META.rev = JSON.parse(new TextDecoder().decode(rec.data)); continue; }
+    if (e.path === 'taken/log.json') { META.taken = new TextDecoder().decode(rec.data); continue; }
+    if (e.path.startsWith('outbox/')) continue;
+    if (SYNCED.includes(e.path)) py.FS.writeFile('/base/' + e.path.slice(9), rec.data);
     const dst = e.path.startsWith('snapshot/') ? '/log/' + e.path.slice(9) : '/studio/' + e.path.slice(7);
     py.FS.mkdirTree(dst.slice(0, dst.lastIndexOf('/')));
     py.FS.writeFile(dst, rec.data);
@@ -246,13 +270,20 @@ import lite_api
 lite_api.start('/log')
 `);
   api = py.pyimport('lite_api');
-  LEGS = JSON.parse(api.legs()); TRIPS = JSON.parse(api.trips());
+  META.list = list;
+  await applyPending();
+  const sg = JSON.parse(api.suggestions());
+  $('#dl-services').innerHTML = sg.services.map(x => `<option value="${esc(x)}">`).join('');
+  $('#dl-places').innerHTML = sg.places.map(x => `<option value="${esc(x)}">`).join('');
+  $('#dl-people').innerHTML = sg.people.map(x => `<option value="${esc(x)}">`).join('');
+  $('#dl-status').innerHTML = sg.statuses.map(x => `<option value="${esc(x)}">`).join('');
   const rev = META.rev ? `log revision ${META.rev.rev}, sent ${new Date(META.rev.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}` : '';
   status((META.online ? 'Up to date' : 'Offline: your saved copy') + (rev ? ' · ' + rev : ''), 1);
   setTimeout(() => { $('#bar').style.display = 'none'; }, 800);
   $('#setup').hidden = true; $('#tabs').hidden = false;
   fillScopes(); fillPeriods();
   show(localStorage.getItem('lite.view') || 'home');
+  flush();
 }
 
 // ---------------------------------------------------------------- views
@@ -261,7 +292,7 @@ function show(v) {
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.v === v);
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + v;
   localStorage.setItem('lite.view', v);
-  if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, map: renderMap, costs: renderCosts, posts: renderPost})[v](); }
+  if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, map: renderMap, costs: renderCosts, posts: renderPost, changes: renderChanges})[v](); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
 
@@ -293,7 +324,7 @@ function renderHome() {
 }
 
 function legRow(l) {
-  return `<button class="legrow" data-leg="${esc(l.id)}"><span class="id">${esc(l.id)}</span><span class="rt">${esc(l.from)} → ${esc(l.to)}</span><span class="mi">${esc(l.miles || '')} mi</span>
+  return `<button class="legrow" data-leg="${esc(l.id)}"><span class="id">${esc(l.id)}</span><span class="rt">${esc(l.from)} → ${esc(l.to)}${l.new ? '<span class="badge new">new</span>' : l.pending ? '<span class="badge pend">changed</span>' : ''}</span><span class="mi">${esc(l.miles || '')} mi</span>
     <span class="sv">${esc(l.date)} · ${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}</span><span class="mi">${l.cost != null ? money(l.cost) : ''}</span></button>`;
 }
 function renderLegs() {
@@ -317,16 +348,22 @@ $('#q').oninput = () => renderLegs();
 function openLeg(id) {
   const d = JSON.parse(api.leg(id)), L = d.leg, c = d.cost || {};
   const kv = (k, v) => v ? `<div>${esc(k)}</div><div>${esc(v)}</div>` : '';
-  $('#legbody').innerHTML = `<h2>${esc(id)} · ${esc(d.from)} → ${esc(d.to)}</h2>
+  const st = d.new ? '<span class="badge new">new: waiting for the Mac</span>' : d.pending ? '<span class="badge pend">changed: waiting for the Mac</span>' : '';
+  $('#legbody').innerHTML = `<h2>${esc(id)} · ${esc(d.from)} → ${esc(d.to)}${st}</h2>
+    <div class="row" style="margin:6px 0 10px"><button class="btn" data-act="edit" data-id="${esc(id)}">Edit</button>
+      <button class="btn ghost" data-act="room" data-id="${esc(id)}">+ Room</button><button class="btn ghost" data-act="thread" data-id="${esc(id)}">+ Thread</button>
+      <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
     <div class="kv">${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
       ${kv('Cost', c.cost != null ? money(c.cost) + (c.reason ? ' · ' + c.reason : '') : '')}${kv('Billed as', c.basis || '')}</div>
-    ${d.rooms.length ? `<h2 style="margin-top:14px">Rooms</h2><table><tbody>${d.rooms.map(r => `<tr><td>${esc(r.car_name)} ${esc(r.room)}</td><td>${esc(r.people)}${r.note ? ` <span class="muted">${esc(r.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
-    ${d.threads.length ? `<h2 style="margin-top:14px">Threads</h2><table><tbody>${d.threads.map(t => `<tr><td>${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title || t.id)}</a>` : esc(t.title || t.id)}<div class="muted">${esc(t.people)}</div></td><td class="n">${esc(t.status)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${d.rooms.length ? `<h2 style="margin-top:14px">Rooms</h2><table><tbody>${d.rooms.map(r => `<tr><td>${esc(r.car_name)} ${esc(r.room)}</td><td>${esc(r.people)}${r.note ? ` <span class="muted">${esc(r.note)}</span>` : ''}</td><td class="n"><button class="btn ghost" data-act="room" data-id="${esc(id)}" data-car="${esc(r.car)}" data-room="${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table>` : ''}
+    ${d.threads.length ? `<h2 style="margin-top:14px">Threads</h2><table><tbody>${d.threads.map(t => `<tr><td>${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title || t.id)}</a>` : esc(t.title || t.id)}<div class="muted">${esc(t.people)}</div></td><td class="n">${esc(t.status)} <button class="btn ghost" data-act="thread" data-id="${esc(id)}" data-thread="${esc(t.id)}">Edit</button></td></tr>`).join('')}</tbody></table>` : ''}
     <div class="map" style="margin-top:14px" id="legmap"><p class="muted" style="padding:10px">Drawing the map…</p></div>`;
-  $('#legdlg').showModal();
+  LEGDLG = d;
+  if (!$('#legdlg').open) $('#legdlg').showModal();
   setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, 'owner', id); }, 30);
 }
+let LEGDLG = null;
 document.addEventListener('click', e => { const t = e.target.closest('[data-leg]'); if (t) { e.preventDefault(); openLeg(t.dataset.leg); } });
 $('#legclose').onclick = () => $('#legdlg').close();
 
@@ -373,13 +410,14 @@ $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('
 function showSetup(msg) {
   $('#tabs').hidden = true;
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'setup';
-  $('#repo').value = settings().repo; $('#repo-name').textContent = settings().repo;
+  $('#repo').value = settings().repo; $('#repo-name').textContent = settings().repo; $('#device').value = settings().device;
   $('#setup-msg').textContent = msg || '';
   status(msg ? 'Not connected' : 'Connect this device', 0);
 }
 $('#save-tok').onclick = async () => {
   const t = $('#tok').value.trim(); if (!t) return;
   localStorage.setItem('lite.token', t); localStorage.setItem('lite.repo', $('#repo').value.trim() || 'bronicki-n/pace-train-log');
+  localStorage.setItem('lite.device', $('#device').value || 'ipad');
   $('#tok').value = ''; $('#bar').style.display = '';
   for (const k in rendered) delete rendered[k];
   boot().catch(e => showSetup('Could not start: ' + e.message));
@@ -394,9 +432,209 @@ $('#setclose').onclick = () => $('#setdlg').close();
 $('#resync').onclick = () => { $('#setdlg').close(); $('#bar').style.display = ''; for (const k in rendered) delete rendered[k]; boot().catch(e => status('Could not update: ' + e.message)); };
 $('#newtok').onclick = () => { $('#setdlg').close(); showSetup(); };
 $('#forget').onclick = async () => {
-  if (!confirm('Remove the token and the saved copy of your log from this device?')) return;
-  localStorage.removeItem('lite.token'); await dbClear('files'); await dbClear('meta'); $('#setdlg').close(); location.reload();
+  const unsent = (await dbAll('queue')).length;
+  if (!confirm('Remove the token and the saved copy of your log from this device?' + (unsent ? ` ${unsent} change(s) not sent yet will be lost.` : ''))) return;
+  localStorage.removeItem('lite.token'); await dbClear('files'); await dbClear('meta'); await dbClear('queue'); $('#setdlg').close(); location.reload();
 };
+
+// ---------------------------------------------------------------- editing: change records (Stage 4)
+// An edit never changes the log here. It becomes a change record (built by lite_api, legsync's format), kept in the
+// 'queue' store until GitHub has it in outbox/<device>/, and shown at once by replaying every record the Mac hasn't
+// taken in yet onto the snapshot (lite_api.overlay). The Mac takes them in (Publish > Sync) and sends the log back.
+const dec = rec => JSON.parse(new TextDecoder().decode(rec.data));
+async function applyPending() {
+  const taken = JSON.parse(META.taken || '{}'), done = (taken.records || {});
+  const recs = [];
+  for (const e of (META.list || [])) {
+    if (!e.path.startsWith('outbox/') || done[e.path]) continue;
+    const rec = await dbGet('files', e.path); if (rec) recs.push([e.path, dec(rec)]);
+  }
+  const q = await dbAll('queue'); QUEUED = new Set(q.map(x => x.path));
+  for (const x of q) if (!done[x.path]) recs.push([x.path, x.rec]);
+  recs.sort((a, b) => (a[1].made || '').localeCompare(b[1].made || '') || a[0].localeCompare(b[0]));
+  PENDING = JSON.parse(api.overlay(JSON.stringify(recs), META.taken || '{}'));
+  LEGS = JSON.parse(api.legs()); TRIPS = JSON.parse(api.trips());
+  const n = PENDING.length;
+  $('#nchanges').textContent = n ? `(${n})` : '';
+}
+const pad = n => String(n).padStart(2, '0');
+function nowIso() {
+  const d = new Date(), o = -d.getTimezoneOffset();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` +
+    `${o >= 0 ? '+' : '-'}${pad(Math.floor(Math.abs(o) / 60))}:${pad(Math.abs(o) % 60)}`;
+}
+async function record(r) {
+  if (!r) return false;
+  const dev = settings().device, seq = Date.now(), d = new Date();
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  Object.assign(r, {v: 1, device: dev, seq, made: nowIso(), base_rev: (META.rev && META.rev.rev) || 0});
+  const path = `outbox/${dev}/${stamp}-${seq}.json`;
+  await dbPut('queue', path, {path, rec: r});
+  await refreshAll();
+  flush();
+  return true;
+}
+async function refreshAll() {
+  await applyPending();
+  for (const k in rendered) delete rendered[k];
+  show(localStorage.getItem('lite.view') || 'legs');
+}
+let flushing = false;
+async function flush() {
+  if (flushing || !settings().token) return;
+  flushing = true;
+  try {
+    for (const x of await dbAll('queue')) {
+      const body = JSON.stringify(x.rec, null, 1), bytes = new TextEncoder().encode(body);
+      let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
+      const res = await gh('/contents/' + x.path, {method: 'PUT', body: JSON.stringify({
+        message: `${x.rec.kind} ${x.rec.file} from ${x.rec.device}`, content: btoa(bin)})});
+      await dbPut('files', x.path, {sha: res.content.sha, data: bytes});
+      META.list = [...(META.list || []).filter(e => e.path !== x.path), {path: x.path, sha: res.content.sha}];
+      await dbPut('meta', 'list', META.list);
+      await dbDel('queue', x.path); QUEUED.delete(x.path);
+    }
+  } catch (e) { META.sendError = e.message; }
+  finally { flushing = false; }
+  const left = (await dbAll('queue')).length;
+  status(left ? `${left} change${left > 1 ? 's' : ''} not sent yet: they go when online` : (META.online ? 'Up to date' : 'Offline: your saved copy'), null);
+  if (rendered.changes) renderChanges();
+}
+window.addEventListener('online', flush);
+
+function field(label, id, val, extra = '', cls = '') {
+  return `<label class="${cls}">${esc(label)}<input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
+}
+function daySel(id, v) {
+  return `<label>Day<select id="${id}">${[0, 1, 2, 3].map(n => `<option value="${n}" ${+v === n ? 'selected' : ''}>${n ? '+' + n : 'same day'}</option>`).join('')}</select></label>`;
+}
+function legFormHtml(f, title) {
+  return `<h2>${esc(title)}</h2><div class="form">
+    ${field('Date (MM.DD.YY)', 'f_date', f.date, 'inputmode="numeric"')}${field('Service', 'f_service', f.service, 'list="dl-services"', 'w2')}
+    ${field('From', 'f_o_name', f.o_name, 'list="dl-places"', 'w2')}${field('Departs (HHMM)', 'f_o_time', f.o_time, 'inputmode="numeric"')}${daySel('f_o_day', f.o_day)}
+    ${field('To', 'f_d_name', f.d_name, 'list="dl-places"', 'w2')}${field('Arrives (HHMM)', 'f_d_time', f.d_time, 'inputmode="numeric"')}${daySel('f_d_day', f.d_day)}
+    ${field('Aboard (names, separated by ;)', 'f_people', f.people, 'list="dl-people"', 'w4')}
+    <label>Miles<input id="f_miles" value="${esc(f.miles)}" inputmode="decimal"></label>
+    <label>&nbsp;<button class="btn ghost" id="f_route" type="button">Route the miles</button></label>
+    ${field('Duration', 'f_duration', f.duration)}${field('Consist (e.g. FC)', 'f_consist', f.consist)}
+    ${field('Footnotes', 'f_footnotes', f.footnotes)}
+    <details class="w4" style="grid-column:1/-1"><summary class="muted">More: via, steering, train times, assembly date, hidden</summary><div class="form" style="margin-top:8px">
+      ${field('Via (post text)', 'f_via', f.via, '', 'w2')}${field('Steering for the map', 'f_map_via', f.map_via, '', 'w2')}
+      ${field('Train time at From {HHMM}', 'f_o_hold', f.o_hold)}${field('Train time at To {HHMM}', 'f_d_hold', f.d_hold)}
+      ${field('Text after From', 'f_o_suffix', f.o_suffix)}${field('Text after To', 'f_d_suffix', f.d_suffix)}
+      ${field('Assembly date', 'f_asm_date', f.asm_date)}${field('Block', 'f_block', f.block)}
+      <label>Hidden<select id="f_hidden"><option value="">no</option><option value="1" ${f.hidden ? 'selected' : ''}>yes, hidden from posts</option></select></label>
+    </div></details></div>
+    <p class="muted" id="f_preview"></p><p class="problems" id="f_problems"></p>
+    <div class="row"><button class="btn" id="f_save">Save</button><button class="btn ghost" id="f_cancel">Cancel</button></div>`;
+}
+const FORM_KEYS = ['date', 'service', 'o_name', 'o_time', 'o_day', 'o_hold', 'o_suffix', 'd_name', 'd_time', 'd_day', 'd_hold', 'd_suffix',
+  'people', 'miles', 'duration', 'consist', 'footnotes', 'asm_date', 'block', 'via', 'map_via', 'hidden'];
+function readForm() {
+  const f = {};
+  for (const k of FORM_KEYS) { const el = $('#f_' + k); f[k] = el ? el.value : ''; }
+  f.o_day = +f.o_day; f.d_day = +f.d_day; f.hidden = !!f.hidden;
+  return f;
+}
+function openLegForm(id) {
+  const orig = api.leg_form(id || ''), f = JSON.parse(orig);
+  let durTyped = !!id;
+  $('#formbody').innerHTML = legFormHtml(f, id ? `Edit ${id}` : 'New leg');
+  const check = () => {
+    const b = JSON.parse(api.build_leg(JSON.stringify(readForm())));
+    if (!durTyped && b.auto.duration) $('#f_duration').value = b.auto.duration;
+    if (!$('#f_miles').value && b.auto.miles) $('#f_miles').placeholder = b.auto.miles + ' (usual)';
+    $('#f_preview').textContent = `${b.row.origin || '…'} → ${b.row.dest || '…'} · ${b.people}`;
+    $('#f_problems').textContent = b.problems.length ? 'Still needed: ' + b.problems.join(', ') : '';
+    return b;
+  };
+  $('#formbody').oninput = e => { if (e.target.id === 'f_duration') durTyped = !!e.target.value; check(); };
+  $('#f_route').onclick = () => {
+    $('#f_route').textContent = 'Routing…';
+    setTimeout(() => { const r = JSON.parse(api.route_miles(JSON.stringify(readForm())));
+      $('#f_route').textContent = 'Route the miles';
+      if (r.miles) { $('#f_miles').value = r.miles; check(); } else $('#f_problems').textContent = 'Could not route: ' + (r.why || 'check the ends and steering'); }, 20);
+  };
+  $('#f_cancel').onclick = () => $('#formdlg').close();
+  $('#f_save').onclick = async () => {
+    const b = check();
+    if (!$('#f_miles').value && b.auto.miles) { $('#f_miles').value = b.auto.miles; }
+    const b2 = check(); if (b2.problems.length) return;
+    const prov = `${settings().device}-${Math.floor(Date.now() / 1000)}`;
+    const r = JSON.parse(api.rec_leg(id || '', JSON.stringify(readForm()), id ? orig : '', prov));
+    $('#formdlg').close();
+    if (!(await record(r))) { status('Nothing changed.', null); return; }
+    const newId = id || (LEGS.find(l => l.new && !LEGDLG_IDS.has(l.id)) || {}).id;
+    if ($('#legdlg').open && id) openLeg(id); else if (newId) openLeg(newId);
+  };
+  $('#formdlg').showModal(); check();
+}
+let LEGDLG_IDS = new Set();
+$('#newleg').onclick = () => { LEGDLG_IDS = new Set(LEGS.filter(l => l.new).map(l => l.id)); openLegForm(''); };
+
+function openRoomForm(legId, car, room) {
+  $('#formbody').oninput = null;
+  const d = LEGDLG, cur = (d.rooms || []).find(r => r.car === car && r.room === room) || {};
+  const cars = d.cars.length ? d.cars : [{code: car || '', name: car || ''}];
+  $('#formbody').innerHTML = `<h2>${car ? 'Edit room' : 'New room'} · ${esc(legId)}</h2><div class="form">
+    <label>Car<select id="r_car" ${car ? 'disabled' : ''}>${cars.map(c => `<option value="${esc(c.code)}" ${c.code === car ? 'selected' : ''}>${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></label>
+    ${field('Room', 'r_room', room || '', car ? 'disabled' : '')}
+    ${field('Who (names, separated by ;)', 'r_people', cur.people || '', 'list="dl-people"', 'w4')}${field('Note', 'r_note', cur.note || '', '', 'w4')}</div>
+    <p class="muted">Empty the names to clear the room.</p>
+    <div class="row"><button class="btn" id="r_save">Save</button><button class="btn ghost" id="r_cancel">Cancel</button></div>`;
+  $('#r_cancel').onclick = () => $('#formdlg').close();
+  $('#r_save').onclick = async () => {
+    const r = JSON.parse(api.rec_room(legId, $('#r_car').value, $('#r_room').value, $('#r_people').value, $('#r_note').value));
+    $('#formdlg').close(); if (await record(r)) openLeg(legId);
+  };
+  $('#formdlg').showModal();
+}
+function openThreadForm(legId, threadId) {
+  $('#formbody').oninput = null;
+  const t = JSON.parse(api.thread_form(threadId || ''));
+  if (!threadId) Object.assign(t, {kind: 'leg', leg_id: legId, date: (LEGDLG && LEGDLG.leg.date) || '', status: 'open'});
+  $('#formbody').innerHTML = `<h2>${threadId ? 'Edit thread ' + esc(threadId) : 'New thread'} · ${esc(legId)}</h2><div class="form">
+    ${field('Title', 't_title', t.title, '', 'w4')}${field('Link', 't_url', t.url, 'inputmode="url"', 'w4')}
+    ${field('Date', 't_date', t.date)}${field('Time', 't_time', t.time)}${field('Status', 't_status', t.status, 'list="dl-status"')}
+    ${field('Where', 't_location', t.location, 'list="dl-places"', 'w2')}${field('Who (separated by ;)', 't_participants', t.participants, 'list="dl-people"', 'w4')}
+    ${field('Notes', 't_notes', t.notes, '', 'w4')}</div>
+    <div class="row"><button class="btn" id="t_save">Save</button><button class="btn ghost" id="t_cancel">Cancel</button></div>`;
+  $('#t_cancel').onclick = () => $('#formdlg').close();
+  $('#t_save').onclick = async () => {
+    const f = {kind: t.kind || 'leg', leg_id: t.leg_id || legId, layover: t.layover || ''};
+    for (const k of ['title', 'url', 'date', 'time', 'status', 'location', 'participants', 'notes']) f[k] = $('#t_' + k).value;
+    const r = JSON.parse(api.rec_thread(threadId || '', JSON.stringify(f), `${settings().device}-t${Math.floor(Date.now() / 1000)}`));
+    $('#formdlg').close(); if (await record(r)) openLeg(legId);
+  };
+  $('#formdlg').showModal();
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.dataset.id;
+  if (b.dataset.act === 'edit') openLegForm(id);
+  if (b.dataset.act === 'room') openRoomForm(id, b.dataset.car || '', b.dataset.room || '');
+  if (b.dataset.act === 'thread') openThreadForm(id, b.dataset.thread || '');
+  if (b.dataset.act === 'delete' && confirm(`Delete ${id}? The Mac takes it out when it takes this change in.`)) {
+    $('#legdlg').close(); await record(JSON.parse(api.rec_leg_delete(id)));
+  }
+  if (b.dataset.act === 'discard' && confirm('Discard this change? It has not been sent.')) {
+    await dbDel('queue', b.dataset.path); await refreshAll();
+  }
+});
+
+function renderChanges() {
+  const STATUS = {ready: 'Waiting for the Mac', decide: 'The Mac will ask about this', waiting: 'Waits for another change',
+    done: 'Already in the log', gone: 'Its row is gone on the Mac', invalid: 'Unreadable'};
+  const items = PENDING.map(it => ({...it, unsent: QUEUED.has(it.path)}));
+  $('#v-changes').innerHTML = `<div class="panel"><h2>Changes not taken in yet</h2>
+    <p class="muted">Your edits wait here until the Mac takes them in (Publish → Sync on the Mac). Not sent: still on this device; they go to GitHub when online.</p>
+    ${items.length ? items.map(it => `<div class="change"><span class="badge ${it.unsent ? 'pend' : 'new'}">${it.unsent ? 'Not sent' : 'Sent'}</span>
+      <div>${esc(it.detail)}<div class="muted">${esc(STATUS[it.status] || it.status)} · ${esc(new Date(it.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}))}</div></div>
+      <div>${it.unsent ? `<button class="btn ghost" data-act="discard" data-path="${esc(it.path)}">Discard</button>` : ''}</div></div>`).join('')
+      : '<p>Nothing waiting: the Mac has everything.</p>'}
+    <div class="row" style="margin-top:10px"><button class="btn ghost" id="sendnow">Send now</button></div></div>`;
+  $('#sendnow').onclick = () => flush();
+}
 
 boot().catch(e => { console.error(e); status('Could not start: ' + e.message); });
 </script>
