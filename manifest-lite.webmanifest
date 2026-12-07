@@ -1,0 +1,3 @@
+{"name": "Log Studio Lite", "short_name": "Log Lite", "start_url": "./log.html", "scope": "./", "display": "standalone",
+ "background_color": "#33363b", "theme_color": "#1e4d32",
+ "icons": [{"src": "icon-lite-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "icon-lite-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}

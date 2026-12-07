@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log Studio Lite</title>
+<meta name="theme-color" content="#1e4d32">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest-lite.webmanifest">
+<link rel="apple-touch-icon" href="icon-lite-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Log Lite">
+<style>
+/* Log Studio Lite: the owner's log on the iPad, read-only (Stage 3). Same Pace Livery as Train Routes and Log Studio.
+   This public page holds no log data and no Log Studio code: both come from the owner's private repository at run
+   time, with their token, and are kept on this device for offline use. */
+:root{color-scheme:dark;--bg:#33363b;--plat:#3d4147;--raised:#474c53;--line:#555a62;--coach:#31473b;--deep:#2a3c32;--cline:#46634f;
+--ink:#f3f4f5;--ink2:#b4b9bf;--ink3:#8f959c;--blue:#5b9bd5;--bluef:#3a78c2;--gold:#daa520;--pull:#1e4d32;--belt:#66bb6a;--red:#ef5350;--amber:#f0a830}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,textarea,select{font:inherit;color:inherit}
+header{background:var(--pull);border-bottom:4px solid var(--belt);box-shadow:0 2px 0 var(--gold);padding:12px max(4vw,16px);display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:#fff;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:clamp(22px,3.6vw,30px);line-height:1.05;font-weight:700}
+header h1 b{color:var(--gold)}
+header a{color:rgba(255,255,255,.85);font-size:14px}
+#status{margin-left:auto;font-size:14px;color:rgba(255,255,255,.85)}
+#bar{height:4px;background:rgba(255,255,255,.15);border-radius:2px;width:140px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+.ib{background:none;border:1px solid rgba(255,255,255,.3);border-radius:10px;min-width:44px;min-height:44px;color:#fff;cursor:pointer;font-size:20px}
+nav{display:flex;gap:4px;padding:8px max(3vw,10px) 0;background:var(--plat);border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:68px;z-index:4}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;min-height:44px;color:var(--ink2);font-weight:600;cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--gold);border-bottom-color:var(--gold)}
+main{padding:18px max(3vw,14px) 40px;max-width:1400px;margin:0 auto}
+section[hidden]{display:none}
+h2{margin:0 0 10px;font-size:18px;border-left:4px solid var(--gold);padding-left:10px}
+.panel{background:var(--plat);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.tile{background:var(--deep);border:1px solid var(--cline);border-top:3px solid var(--blue);border-radius:10px;padding:10px 12px}
+.tile .l{font-size:13px;color:var(--ink2)}.tile .v{font-size:clamp(22px,3vw,28px);font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--ink2);font-weight:600;font-size:13px;border-top:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.muted{color:var(--ink3);font-size:13px}
+.card{background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:10px 12px}
+.trip{margin:18px 0 6px;font-weight:700;color:var(--gold);font-size:15px}
+.trip span{color:var(--ink2);font-weight:400}
+.legrow{display:grid;grid-template-columns:62px 1fr auto;gap:4px 12px;background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:10px 12px;margin-bottom:6px;cursor:pointer;width:100%;text-align:left;color:var(--ink)}
+.legrow:hover,.legrow:focus-visible{border-color:var(--blue);outline:none}
+.legrow .id{font-weight:700;color:var(--gold)}
+.legrow .rt{font-weight:600}
+.legrow .sv{grid-column:2;color:var(--ink2);font-size:14px}
+.legrow .mi{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);font-size:14px}
+input,select,textarea{background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px;min-height:44px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--blue);border-color:var(--blue)}
+textarea{width:100%;min-height:320px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{background:var(--bluef);color:#fff;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:600;cursor:pointer}
+.btn.ghost{background:none;color:var(--blue);border:1px solid var(--line)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:none;border:0;min-height:44px;padding:0 14px;color:var(--ink2);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--bluef);color:#fff}
+.map{background:var(--deep);border-radius:10px;overflow:hidden}
+.map svg{width:100%;height:auto;display:block}
+dialog{background:var(--plat);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(760px,94vw);max-height:90vh}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:14px}
+.kv div:nth-child(odd){color:var(--ink2)}
+.warn{color:var(--amber)}
+a{color:var(--blue)}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
+</head>
+<body>
+<header>
+  <h1>Log Studio <b>Lite</b></h1>
+  <a href="./">Train Routes</a>
+  <span id="status">Starting…</span><div id="bar"><i></i></div>
+  <button class="ib" id="gear" aria-label="Settings" title="Settings">⚙</button>
+</header>
+<nav role="tablist" id="tabs" hidden>
+  <button role="tab" data-v="home" aria-selected="true">Home</button>
+  <button role="tab" data-v="legs" aria-selected="false">Legs</button>
+  <button role="tab" data-v="map" aria-selected="false">Map</button>
+  <button role="tab" data-v="costs" aria-selected="false">Costs</button>
+  <button role="tab" data-v="posts" aria-selected="false">Posts</button>
+</nav>
+<main>
+  <section id="setup" hidden>
+    <div class="panel" style="max-width:640px">
+      <h2>Connect this device</h2>
+      <p>Log Studio Lite reads your log from your private GitHub repository. Paste a fine-grained token for it:
+        repository <b id="repo-name">bronicki-n/pace-train-log</b>, permission <b>Contents: Read and write</b>
+        (write is for editing, later), an expiry of a year. It stays in this browser only.</p>
+      <label class="muted" for="tok">Token</label>
+      <input id="tok" type="password" autocomplete="off" style="width:100%">
+      <label class="muted" for="repo">Repository</label>
+      <input id="repo" value="bronicki-n/pace-train-log" style="width:100%">
+      <div class="row" style="margin-top:12px"><button class="btn" id="save-tok">Connect</button></div>
+      <p class="muted" id="setup-msg"></p>
+    </div>
+  </section>
+  <section id="v-home" hidden></section>
+  <section id="v-legs" hidden>
+    <div class="row" style="margin-bottom:8px"><input id="q" type="search" placeholder="Search legs: place, train, person, L-number" style="flex:1"></div>
+    <div id="leglist"></div>
+  </section>
+  <section id="v-map" hidden>
+    <div class="row" style="margin-bottom:10px">
+      <select id="scope" aria-label="What to draw"></select>
+      <div class="seg" id="mode" role="group" aria-label="Colour by">
+        <button data-m="kind" aria-pressed="true">By kind</button><button data-m="operator" aria-pressed="false">Operator</button><button data-m="owner" aria-pressed="false">Track owner</button>
+      </div>
+    </div>
+    <div class="map" id="bigmap"></div>
+  </section>
+  <section id="v-costs" hidden></section>
+  <section id="v-posts" hidden>
+    <div class="row" style="margin-bottom:10px">
+      <select id="period" aria-label="Period"></select>
+      <label class="row muted"><input type="checkbox" id="onlythreads" style="min-height:auto"> Only legs with threads</label>
+      <button class="btn" id="copy">Copy</button>
+    </div>
+    <textarea id="post" readonly></textarea>
+  </section>
+</main>
+<dialog id="legdlg"><div id="legbody"></div><div class="row" style="margin-top:12px"><button class="btn ghost" id="legclose">Close</button></div></dialog>
+<dialog id="setdlg">
+  <h2>Settings</h2>
+  <p class="muted" id="set-info"></p>
+  <div class="row"><button class="btn" id="resync">Update from GitHub</button>
+    <button class="btn ghost" id="newtok">Change token</button>
+    <button class="btn ghost" id="forget">Forget this device</button></div>
+  <div class="row" style="margin-top:12px"><button class="btn ghost" id="setclose">Close</button></div>
+</dialog>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const money = x => x == null ? '—' : '$' + Math.round(x).toLocaleString('en-US');
+const num = x => x == null ? '—' : Math.round(x).toLocaleString('en-US');
+function status(t, p) { $('#status').textContent = t; if (p != null) $('#bar i').style.width = Math.round(p * 100) + '%'; }
+const MAP_FILES = ['rail_network.pkl.gz', 'basemap.pkl.gz', 'track_speeds.pkl.gz', 'places.json', 'commuter_stations.csv',
+  'yard_names.csv', 'line_names.csv', 'train_stops.json', 'joint_companies.csv', 'owner_overrides.csv', 'future_tracks.json', 'fallen_flags.csv'];
+let py = null, api = null, LEGS = [], TRIPS = [], META = {};
+
+// ---------------------------------------------------------------- this device's copy (IndexedDB)
+const idb = new Promise((ok, bad) => {
+  const r = indexedDB.open('log-lite', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('files'); r.result.createObjectStore('meta'); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
+});
+async function dbOp(store, mode, fn) {
+  const db = await idb;
+  return new Promise((ok, bad) => { const t = db.transaction(store, mode); const q = fn(t.objectStore(store)); t.oncomplete = () => ok(q && q.result); t.onerror = () => bad(t.error); });
+}
+const dbGet = (s, k) => dbOp(s, 'readonly', o => o.get(k));
+const dbPut = (s, k, v) => dbOp(s, 'readwrite', o => o.put(v, k));
+const dbKeys = s => dbOp(s, 'readonly', o => o.getAllKeys());
+const dbDel = (s, k) => dbOp(s, 'readwrite', o => o.delete(k));
+const dbClear = s => dbOp(s, 'readwrite', o => o.clear());
+
+// ---------------------------------------------------------------- GitHub
+const settings = () => ({token: localStorage.getItem('lite.token') || '', repo: localStorage.getItem('lite.repo') || 'bronicki-n/pace-train-log'});
+async function gh(path) {
+  const s = settings();
+  const r = await fetch(`https://api.github.com/repos/${s.repo}${path}`, {cache: 'no-store', headers: {
+    Authorization: 'Bearer ' + s.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}});
+  if (!r.ok) { const e = new Error(r.status === 401 ? 'the token was refused' : r.status === 404 ? 'repository not found for this token' : 'GitHub ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+const b64 = s => { const bin = atob(s.replace(/\n/g, '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+const wanted = p => p.startsWith('snapshot/') || (p.startsWith('studio/') && p.endsWith('.py'));
+
+async function update() {
+  // newest copy from GitHub, only what changed; offline: the copy already on this device
+  let list;
+  try {
+    status('Checking GitHub…', .08);
+    const ref = await gh('/git/ref/heads/main');
+    const c = await gh('/git/commits/' + ref.object.sha);
+    const tree = await gh('/git/trees/' + c.tree.sha + '?recursive=1');
+    list = tree.tree.filter(e => e.type === 'blob' && wanted(e.path)).map(e => ({path: e.path, sha: e.sha}));
+    let i = 0;
+    for (const e of list) {
+      i++;
+      const have = await dbGet('files', e.path);
+      if (have && have.sha === e.sha) continue;
+      status(`Downloading ${e.path.split('/').pop()}…`, .1 + .35 * i / list.length);
+      const b = await gh('/git/blobs/' + e.sha);
+      await dbPut('files', e.path, {sha: e.sha, data: b64(b.content)});
+    }
+    const keep = new Set(list.map(e => e.path));
+    for (const k of await dbKeys('files')) if (!keep.has(k)) await dbDel('files', k);
+    await dbPut('meta', 'list', list);
+    await dbPut('meta', 'checked', new Date().toISOString());
+    META.online = true;
+  } catch (err) {
+    list = await dbGet('meta', 'list');
+    if (!list) throw err;
+    META.online = false; META.offlineWhy = err.message;
+  }
+  return list;
+}
+
+// ---------------------------------------------------------------- the engine
+async function boot() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!settings().token) { showSetup(); return; }
+  let list;
+  try { list = await update(); }
+  catch (err) { showSetup('Could not read the repository: ' + err.message + '.'); return; }
+  status('Loading Python…', .45);
+  if (!py) { py = await loadPyodide({indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/'}); await py.loadPackage('tzdata'); }
+  status('Loading rail data…', .6);
+  py.FS.mkdirTree('/log/map_data'); py.FS.mkdirTree('/studio'); py.FS.mkdirTree('/lite');
+  for (const f of MAP_FILES) {
+    const r = await fetch('data/map_data/' + f); if (!r.ok) throw new Error(f + ': ' + r.status);
+    py.FS.writeFile('/log/map_data/' + f, new Uint8Array(await r.arrayBuffer()));
+  }
+  status('Loading your log…', .75);
+  for (const e of list) {
+    const rec = await dbGet('files', e.path); if (!rec) continue;
+    if (e.path === 'snapshot/rev.json') { META.rev = JSON.parse(new TextDecoder().decode(rec.data)); continue; }
+    const dst = e.path.startsWith('snapshot/') ? '/log/' + e.path.slice(9) : '/studio/' + e.path.slice(7);
+    py.FS.mkdirTree(dst.slice(0, dst.lastIndexOf('/')));
+    py.FS.writeFile(dst, rec.data);
+  }
+  py.FS.writeFile('/lite/lite_api.py', await (await fetch('lite_api.py', {cache: 'no-cache'})).text());
+  status('Starting Log Studio…', .9);
+  py.runPython(`
+import sys, os, gzip
+for f in os.listdir('/log/map_data'):
+    p = '/log/map_data/' + f
+    if f.endswith('.gz'):
+        b = open(p, 'rb').read()
+        if b[:2] != b'\\x1f\\x8b':
+            open(p, 'wb').write(gzip.compress(b))
+for p in ('/lite', '/studio'):
+    if p not in sys.path: sys.path.insert(0, p)
+for m in [m for m in sys.modules if m in ('lite_api', 'logkit', 'logmap', 'costing', 'homedash', 'bbcode_outputs', 'livery', 'tracker_tabs')]:
+    del sys.modules[m]
+import lite_api
+lite_api.start('/log')
+`);
+  api = py.pyimport('lite_api');
+  LEGS = JSON.parse(api.legs()); TRIPS = JSON.parse(api.trips());
+  const rev = META.rev ? `log revision ${META.rev.rev}, sent ${new Date(META.rev.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}` : '';
+  status((META.online ? 'Up to date' : 'Offline: your saved copy') + (rev ? ' · ' + rev : ''), 1);
+  setTimeout(() => { $('#bar').style.display = 'none'; }, 800);
+  $('#setup').hidden = true; $('#tabs').hidden = false;
+  fillScopes(); fillPeriods();
+  show(localStorage.getItem('lite.view') || 'home');
+}
+
+// ---------------------------------------------------------------- views
+const rendered = {};
+function show(v) {
+  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.v === v);
+  for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + v;
+  localStorage.setItem('lite.view', v);
+  if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, map: renderMap, costs: renderCosts, posts: renderPost})[v](); }
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+
+function renderHome() {
+  const d = JSON.parse(api.home()), k = d.kpis;
+  const tile = (l, v) => `<div class="tile"><div class="l">${esc(l)}</div><div class="v">${v}</div></div>`;
+  const lt = d.latest_trip, ll = d.latest_leg, t = d.todo || {};
+  $('#v-home').innerHTML = `
+  <div class="tiles">${tile('Miles', num(k.miles))}${tile('Legs', num(k.legs))}${tile('Trips', num(k.trips))}${tile('Hours aboard', num(k.hours))}
+    ${tile('Nights aboard', num(k.nights))}${tile('Spend', money(k.spend))}${tile('Threads', num(k.threads))}${tile('People', num(k.people))}</div>
+  <div class="grid2">
+    <div class="panel"><h2>Latest trip</h2>${lt ? `<div class="card"><b>${esc(lt.label)}</b><div class="muted">${esc(lt.first)} – ${esc(lt.last)} · ${num(lt.miles)} mi · ${lt.legs} legs${lt.status ? ' · ' + esc(lt.status) : ''}</div>
+      <div style="margin-top:6px">${esc(lt.people)}</div><div class="muted">${esc(lt.cars)}</div></div>` : '<p class="muted">No trips yet.</p>'}
+      ${ll ? `<p class="muted" style="margin-top:10px">Latest leg: <a href="#" data-leg="${esc(ll.id)}">${esc(ll.id)}</a> · ${esc(ll.date)} · ${esc(ll.service)} · ${esc(ll.route)}</p>` : ''}
+      ${d.story_today ? `<p class="muted">Story date: ${esc(new Date(d.story_today + 'T12:00').toLocaleDateString([], {dateStyle: 'long'}))}</p>` : ''}</div>
+    <div class="panel"><h2>To do</h2><table><tbody>
+      <tr><td>Problems in the log</td><td class="n ${t.problems ? 'warn' : ''}">${num(t.problems)}</td></tr>
+      <tr><td>Overnight legs without rooms</td><td class="n ${t.unroomed ? 'warn' : ''}">${num(t.unroomed)} of ${num(t.overnight)}</td></tr></tbody></table></div>
+    <div class="panel"><h2>Most miles aboard</h2><table><thead><tr><th>#</th><th>Person</th><th class="n">Miles</th><th class="n">Legs</th></tr></thead><tbody>
+      ${(d.board || []).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td class="n">${num(r.miles)}</td><td class="n">${r.legs}</td></tr>`).join('')}</tbody></table></div>
+    <div class="panel"><h2>Operators</h2><table><thead><tr><th>Operator</th><th class="n">Miles</th><th class="n">Legs</th></tr></thead><tbody>
+      ${(d.ops || []).map(r => `<tr><td>${esc(r.name)}</td><td class="n">${num(r.miles)}</td><td class="n">${r.legs}</td></tr>`).join('')}</tbody></table></div>
+    <div class="panel"><h2>The fleet</h2><table><thead><tr><th>Car</th><th>Where</th><th class="n">Miles</th></tr></thead><tbody>
+      ${(d.fleet || []).map(c => `<tr><td><b>${esc(c.name)}</b> <span class="muted">${esc(c.code)}</span></td><td>${esc(c.where)}${c.since ? ` <span class="muted">since ${esc(c.since)}</span>` : ''}</td><td class="n">${num(c.miles)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="panel"><h2>Top stations and routes</h2><table><tbody>
+      ${(d.stations || []).map(s => `<tr><td>${esc(s.name)}</td><td class="n">${s.n} visits</td></tr>`).join('')}
+      ${(d.routes || []).map(r => `<tr><td>${esc(r.name)}</td><td class="n">${r.legs} legs · ${num(r.miles)} mi</td></tr>`).join('')}</tbody></table></div>
+  </div>`;
+}
+
+function legRow(l) {
+  return `<button class="legrow" data-leg="${esc(l.id)}"><span class="id">${esc(l.id)}</span><span class="rt">${esc(l.from)} → ${esc(l.to)}</span><span class="mi">${esc(l.miles || '')} mi</span>
+    <span class="sv">${esc(l.date)} · ${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}</span><span class="mi">${l.cost != null ? money(l.cost) : ''}</span></button>`;
+}
+function renderLegs() {
+  const q = ($('#q').value || '').trim().toLowerCase();
+  const tripOf = Object.fromEntries(TRIPS.map(t => [t.id, t]));
+  const match = l => !q || [l.id, l.from, l.to, l.service, l.people, l.date, l.consist, l.trip, l.trip_name].join(' ').toLowerCase().includes(q);
+  let html = '', cur = null, n = 0;
+  for (const l of [...LEGS].reverse()) {
+    if (!match(l)) continue;
+    n++;
+    if (l.trip !== cur) {
+      cur = l.trip; const t = tripOf[cur];
+      html += t ? `<div class="trip">${esc(t.id)}${t.name ? ' · ' + esc(t.name) : ''} <span>${esc(t.first)} – ${esc(t.last)} · ${num(t.miles)} mi</span></div>` : '<div class="trip">Not in a trip</div>';
+    }
+    html += legRow(l);
+  }
+  $('#leglist').innerHTML = html || '<p class="muted">No legs match.</p>';
+}
+$('#q').oninput = () => renderLegs();
+
+function openLeg(id) {
+  const d = JSON.parse(api.leg(id)), L = d.leg, c = d.cost || {};
+  const kv = (k, v) => v ? `<div>${esc(k)}</div><div>${esc(v)}</div>` : '';
+  $('#legbody').innerHTML = `<h2>${esc(id)} · ${esc(d.from)} → ${esc(d.to)}</h2>
+    <div class="kv">${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
+      ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
+      ${kv('Cost', c.cost != null ? money(c.cost) + (c.reason ? ' · ' + c.reason : '') : '')}${kv('Billed as', c.basis || '')}</div>
+    ${d.rooms.length ? `<h2 style="margin-top:14px">Rooms</h2><table><tbody>${d.rooms.map(r => `<tr><td>${esc(r.car_name)} ${esc(r.room)}</td><td>${esc(r.people)}${r.note ? ` <span class="muted">${esc(r.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${d.threads.length ? `<h2 style="margin-top:14px">Threads</h2><table><tbody>${d.threads.map(t => `<tr><td>${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title || t.id)}</a>` : esc(t.title || t.id)}<div class="muted">${esc(t.people)}</div></td><td class="n">${esc(t.status)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <div class="map" style="margin-top:14px" id="legmap"><p class="muted" style="padding:10px">Drawing the map…</p></div>`;
+  $('#legdlg').showModal();
+  setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, 'owner', id); }, 30);
+}
+document.addEventListener('click', e => { const t = e.target.closest('[data-leg]'); if (t) { e.preventDefault(); openLeg(t.dataset.leg); } });
+$('#legclose').onclick = () => $('#legdlg').close();
+
+let mapMode = 'kind';
+function fillScopes() {
+  const s = JSON.parse(api.map_scopes());
+  $('#scope').innerHTML = '<option value="all">All months</option>' +
+    '<optgroup label="Months">' + s.months.map(m => `<option value="${esc(m.value)}">${esc(m.label)}</option>`).join('') + '</optgroup>' +
+    '<optgroup label="Trips">' + s.trips.map(m => `<option value="${esc(m.value)}">${esc(m.label)}</option>`).join('') + '</optgroup>';
+  $('#scope').value = localStorage.getItem('lite.scope') || 'all';
+  if (!$('#scope').value) $('#scope').value = 'all';
+}
+function renderMap() {
+  $('#bigmap').innerHTML = '<p class="muted" style="padding:10px">Drawing…</p>';
+  setTimeout(() => { $('#bigmap').innerHTML = api.map_svg($('#scope').value, mapMode, ''); }, 30);
+}
+$('#scope').onchange = () => { localStorage.setItem('lite.scope', $('#scope').value); renderMap(); };
+document.querySelectorAll('#mode button').forEach(b => b.onclick = () => {
+  mapMode = b.dataset.m; document.querySelectorAll('#mode button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderMap(); });
+
+function renderCosts() {
+  const d = JSON.parse(api.cost_summary()), t = d.totals;
+  const CLS = {amtrak: 'Amtrak', amtrak_switch: 'Amtrak switching', amtrak_special: 'Amtrak special days', freight: 'Freight railroads',
+    special: 'Specials', freight_switch: 'Freight switching', own: 'Own moves', free: 'No charge'};
+  const tbl = (title, rows) => `<div class="panel"><h2>${title}</h2><table><thead><tr><th></th><th class="n">Legs</th><th class="n">Miles</th><th class="n">Cost</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${esc(r.label)}</td><td class="n">${r.legs}</td><td class="n">${num(r.miles)}</td><td class="n">${money(r.total)}</td></tr>`).join('')}</tbody></table></div>`;
+  $('#v-costs').innerHTML = `<div class="tiles"><div class="tile"><div class="l">Total</div><div class="v">${money(t.total)}</div></div>
+    <div class="tile"><div class="l">Legs priced</div><div class="v">${num(t.legs)}</div></div>
+    <div class="tile"><div class="l">Saved by daily caps</div><div class="v">${money(t.cap_saved)}</div></div>
+    ${t.unpriced ? `<div class="tile"><div class="l">Not priced</div><div class="v warn">${t.unpriced}</div></div>` : ''}</div>
+    <div class="grid2"><div class="panel"><h2>By kind</h2><table><tbody>${Object.entries(t.by_cls).filter(([, v]) => v).map(([k, v]) => `<tr><td>${esc(CLS[k] || k)}</td><td class="n">${money(v)}</td></tr>`).join('')}</tbody></table></div>
+    ${tbl('By month', d.months)}</div>${tbl('By trip', [...d.trips].reverse())}`;
+}
+
+function fillPeriods() {
+  const p = JSON.parse(api.periods());
+  $('#period').innerHTML = p.map(x => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).reverse().join('');
+}
+function renderPost() { $('#post').value = api.period_post($('#period').value, $('#onlythreads').checked); }
+$('#period').onchange = renderPost; $('#onlythreads').onchange = renderPost;
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#post').value); $('#copy').textContent = 'Copied'; } catch { $('#post').select(); } setTimeout(() => $('#copy').textContent = 'Copy', 1500); };
+
+// ---------------------------------------------------------------- settings
+function showSetup(msg) {
+  $('#tabs').hidden = true;
+  for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'setup';
+  $('#repo').value = settings().repo; $('#repo-name').textContent = settings().repo;
+  $('#setup-msg').textContent = msg || '';
+  status(msg ? 'Not connected' : 'Connect this device', 0);
+}
+$('#save-tok').onclick = async () => {
+  const t = $('#tok').value.trim(); if (!t) return;
+  localStorage.setItem('lite.token', t); localStorage.setItem('lite.repo', $('#repo').value.trim() || 'bronicki-n/pace-train-log');
+  $('#tok').value = ''; $('#bar').style.display = '';
+  for (const k in rendered) delete rendered[k];
+  boot().catch(e => showSetup('Could not start: ' + e.message));
+};
+$('#gear').onclick = async () => {
+  const checked = await dbGet('meta', 'checked');
+  $('#set-info').textContent = `Repository ${settings().repo}. ` + (META.rev ? `Log revision ${META.rev.rev}, sent from the Mac ${new Date(META.rev.made).toLocaleString()}. ` : '') +
+    (checked ? `Last checked ${new Date(checked).toLocaleString()}.` : '') + (META.online === false ? ` Offline: ${META.offlineWhy}.` : '');
+  $('#setdlg').showModal();
+};
+$('#setclose').onclick = () => $('#setdlg').close();
+$('#resync').onclick = () => { $('#setdlg').close(); $('#bar').style.display = ''; for (const k in rendered) delete rendered[k]; boot().catch(e => status('Could not update: ' + e.message)); };
+$('#newtok').onclick = () => { $('#setdlg').close(); showSetup(); };
+$('#forget').onclick = async () => {
+  if (!confirm('Remove the token and the saved copy of your log from this device?')) return;
+  localStorage.removeItem('lite.token'); await dbClear('files'); await dbClear('meta'); $('#setdlg').close(); location.reload();
+};
+
+boot().catch(e => { console.error(e); status('Could not start: ' + e.message); });
+</script>
+</body>
+</html>
