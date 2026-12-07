@@ -67,7 +67,10 @@ def start(root: str = '', keep_flags: bool = False) -> str:
     LOG = lk.Log(root)
     MAP = logmap.LogMap(LOG)
     if old is not None:
-        for a in ('net', 'base', '_speeds') + (('_flags', '_joint') if keep_flags else ()):
+        keep = ['net', 'base', '_speeds']
+        if keep_flags:                     # all of the flag tagging, or none of it
+            keep += [a for a in old.__dict__ if a.startswith(('_flag', '_joint'))]
+        for a in keep:
             if old.__dict__.get(a) is not None:
                 MAP.__dict__[a] = old.__dict__[a]
     MAP._geocode = lambda name: None          # offline: known places only
@@ -194,7 +197,8 @@ def overlay(records_json: str, taken_json: str) -> str:
     r = legsync.review(BASE, recs, {}, state)
     flags_same = True
     for f, (name, cols) in legsync.FILES.items():
-        data = legsync._csv_bytes(cols, list(r['work'][f].values()))
+        rows = list(r['work'][f].values())
+        data = legsync.file_bytes(f, rows) if hasattr(legsync, 'file_bytes') else legsync._csv_bytes(cols, rows)
         path = f'{ROOT}/{name}'
         try:
             with open(path, 'rb') as fh:
@@ -684,7 +688,7 @@ def type_index() -> str:
 def problems() -> str:
     active, accepted = LOG.issues()
     row = lambda i: {k: i.get(k, '') for k in ('level', 'leg', 'message', 'fix', 'field')}
-    return dumps({'active': [row(i) for i in active], 'accepted': [row(i) for i in accepted]})
+    return dumps({'active': [row(i) for i in active], 'accepted': [row(i) for i in accepted], 'can_accept': has('accepted')})
 
 
 def rec_fix(leg_id: str, field: str, value: str) -> str:
@@ -807,3 +811,237 @@ def pv_forms() -> str:
 def pv_svg(i: int, page: int = 0) -> str:
     import pvform
     return pvform.svg(pvform.forms(LOG)[int(i)], int(page))
+
+
+# ------------------------------------------------------------------ warnings, short switches, info posts, post headers
+def _now_str() -> str:
+    from datetime import datetime as _dt
+    return _dt.now().strftime('%Y-%m-%d %H:%M')
+
+
+def rec_accept(leg: str, message: str, accept: bool = True) -> str:
+    """Accept a warning (it stays quiet until its leg or thread changes), or take an acceptance back."""
+    if not has('accepted'):
+        return 'null'
+    cur = next((a for a in LOG.accepted if a['leg'] == leg and a['message'] == message), None)
+    if accept:
+        if cur:
+            return 'null'
+        return dumps({'file': 'accepted', 'kind': 'add', 'row': {'leg': _prov(leg), 'message': message,
+                      'signature': LOG._leg_signature(leg), 'accepted_on': _now_str()}})
+    if not cur:
+        return 'null'
+    return dumps({'file': 'accepted', 'kind': 'delete', 'key': _prov(f'{leg}|{message}'), 'old': dict(cur)})
+
+
+def _sw(r) -> dict:
+    a, b = r['a'], r['b']
+    lay = r.get('layover')
+    return {'from_leg': a.leg_id, 'to_leg': b.leg_id, 'status': r['status'], 'from': r.get('from', ''), 'to': r.get('to', ''),
+            'from_spot': r.get('from_spot', ''), 'to_spot': r.get('to_spot', ''), 'cars': ' › '.join(LOG.car_name(c) for c in r.get('cars', [])),
+            'consist': r.get('consist', ''), 'date': a.arr.strftime('%m.%d.%y') if a.arr else a.date,
+            'a_arr': a.arr.strftime('%H%M') if a.arr else '', 'b_dep': b.dep.strftime('%H%M') if b.dep else '',
+            'next_day': bool(a.arr and b.dep and b.dep.date() > a.arr.date()), 'a_service': a.service, 'b_service': b.service,
+            'gap': r.get('gap', 0), 'miles': r.get('miles', 0), 'straight': r.get('straight', 0), 'over_track': r.get('over_track'),
+            'guess': r.get('guess', 0), 'minutes': r.get('minutes', 0), 'suggest_miles': r.get('suggest_miles', ''),
+            'services': r.get('services', []), 'service': r.get('service', ''), 'map_via': r.get('map_via', ''),
+            'counted': bool(r.get('counted')), 'credited': list(r.get('credited') or []), 'aboard': list(r.get('aboard') or []),
+            'layover_min': lay.minutes if lay is not None else None, 'note': r.get('note', ''),
+            'decision': dict(r['decision']) if r.get('decision') else None}
+
+
+def switches() -> str:
+    """The Short switches tab: Barn shuttles first (with the settings line), then each switch between two legs."""
+    out = {'can_edit': has('switches') and has('barn'), 'switches': [], 'barn': [], 'barn_settings': {}}
+    try:
+        out['switches'] = [_sw(r) for r in MAP.short_switches()]
+    except Exception as e:
+        out['error'] = f'{type(e).__name__}: {e}'
+    try:
+        st = MAP.barn_settings()
+        out['barn_settings'] = {k: st.get(k) for k in ('city', 'barn', 'min_hours', 'after_minutes', 'before_minutes')}
+        for r in MAP.barn_shuttles():
+            f = r['fields']
+            leg = lk.Leg(leg_id='', **{k: v for k, v in f.items() if k in lk.COLUMNS and k != 'leg_id'})
+            out['barn'].append({'key': r['key'], 'half': r['half'], 'status': r['status'], 'from_leg': r['a'].leg_id,
+                                'to_leg': r['b'].leg_id, 'spot': r.get('spot', ''), 'gap': r.get('gap', 0),
+                                'cars': ' › '.join(LOG.car_name(c) for c in r.get('cars', [])), 'consist': r.get('consist', ''),
+                                'date': f.get('date', ''), 'dep': _hm(leg.o.time), 'arr': _hm(leg.d.time),
+                                'miles': f.get('miles', ''), 'duration': f.get('duration', ''), 'service': f.get('service', ''),
+                                'over_track': r.get('over_track'), 'leg': r['leg'].leg_id if r.get('leg') is not None else ''})
+    except Exception as e:
+        out['barn_error'] = f'{type(e).__name__}: {e}'
+    return dumps(out)
+
+
+def _switch_row(a_id: str, b_id: str):
+    return next((r for r in MAP.short_switches() if r['a'].leg_id == a_id and r['b'].leg_id == b_id), None)
+
+
+def rec_switch(a_id: str, b_id: str, decision: str = '', note: str = '') -> str:
+    """'no_leg' (with a note), or '' to decide again."""
+    cur = next((d for d in LOG.switch_decisions if (d['from_leg'], d['to_leg']) == (a_id, b_id)), None)
+    if not decision:
+        return dumps({'file': 'switches', 'kind': 'delete', 'key': _prov(f'{a_id}|{b_id}'), 'old': dict(cur)}) if cur else 'null'
+    a, b = LOG.leg(a_id), LOG.leg(b_id)
+    row = {'from_leg': _prov(a_id), 'to_leg': _prov(b_id), 'from_place': a.d.name, 'to_place': b.o.name,
+           'decision': decision, 'note': (note or '').strip(), 'decided_on': _now_str()}
+    recs = [{'file': 'switches', 'kind': 'delete', 'key': _prov(f'{a_id}|{b_id}'), 'old': dict(cur)}] if cur else []
+    return dumps(recs + [{'file': 'switches', 'kind': 'add', 'row': row}])
+
+
+def switch_leg(a_id: str, b_id: str, opts_json: str, prov: str = '') -> str:
+    """The leg the Mac's "Add a leg…" makes for a short switch (LOG.switch_leg_fields), as {row, from, to, dep, arr,
+    left} for the preview, and as its add record when prov is given."""
+    from datetime import timedelta as _td
+    o = json.loads(opts_json or '{}')
+    r = _switch_row(a_id, b_id)
+    if not r:
+        return 'null'
+    a, b = r['a'], r['b']
+    names = [LOG.aliases.get(n.strip(), n.strip()) for n in re.split(r'[;\n]', o.get('people') or '') if n.strip()]
+    after, dur = int(o.get('after') or 0), max(1, int(o.get('minutes') or r['minutes'] or 1))
+    f = LOG.switch_leg_fields(a, b, a.arr + _td(minutes=after), dur, str(o.get('miles') or r.get('suggest_miles') or ''),
+                              lk.build_manifest(LOG.order_names(names)) if names else 'EMPTY',
+                              (o.get('service') or r.get('service') or '').strip(), (o.get('consist') or r.get('consist') or '').strip().upper(),
+                              origin_name=(o.get('from') or '').strip(), dest_name=(o.get('to') or '').strip(),
+                              map_via=(o.get('map_via') or '').strip(), hidden=bool(o.get('hidden', True)))
+    row = {c: str(f.get(c, '') or '') for c in lk.COLUMNS}
+    leg = lk.Leg(leg_id='X000', **{c: row[c] for c in lk.COLUMNS if c != 'leg_id'})
+    if prov:
+        row['leg_id'] = prov
+        return dumps([{'file': 'train_log', 'kind': 'add', 'row': row}])
+    return dumps({'row': row, 'dep': _hm(leg.o.time), 'arr': _hm(leg.d.time), 'left': r['gap'] - after - dur})
+
+
+def rec_barn(key: str, action: str, prov: str = '') -> str:
+    """Barn shuttle actions as on the Mac: 'add' (the hidden leg + its row), 'no_leg', 'again' (forget the decision),
+    'remove' (take the added leg out; it moves to Not needed)."""
+    r = next((x for x in MAP.barn_shuttles() if x['key'] == key), None)
+    cur = next((x for x in LOG.barn_rows if x['key'] == key), None)
+    if r is None and cur is None:
+        return 'null'
+    base = {'key': key, 'from_leg': r['a'].leg_id if r else cur['from_leg'], 'to_leg': r['b'].leg_id if r else cur['to_leg'],
+            'half': r['half'] if r else cur['half'], 'cars': r.get('consist', '') if r else cur['cars'], 'decided_on': _now_str()}
+    base = {k: _prov(v) if k in ('key', 'from_leg', 'to_leg') else v for k, v in base.items()}
+    recs = [{'file': 'barn', 'kind': 'delete', 'key': _prov(key), 'old': dict(cur)}] if cur else []
+    if action == 'add' and r is not None:
+        leg = {c: str(r['fields'].get(c, '') or '') for c in lk.COLUMNS}
+        leg['leg_id'] = prov
+        recs = [{'file': 'train_log', 'kind': 'add', 'row': leg}] + recs + \
+               [{'file': 'barn', 'kind': 'add', 'row': {**base, 'status': 'added', 'leg_id': prov}}]
+    elif action == 'no_leg':
+        recs += [{'file': 'barn', 'kind': 'add', 'row': {**base, 'status': 'no_leg', 'leg_id': ''}}]
+    elif action == 'remove':
+        lid = cur.get('leg_id') if cur else ''
+        if lid and _row('train_log', lid):
+            recs = [{'file': 'train_log', 'kind': 'delete', 'key': _prov(lid), 'old': _row('train_log', lid)}] + recs
+        recs += [{'file': 'barn', 'kind': 'add', 'row': {**base, 'status': 'no_leg', 'leg_id': ''}}]
+    return dumps(recs)
+
+
+def info_data() -> str:
+    import infopost
+    return dumps({'posts': infopost.load_all(LOG), 'kinds': infopost.KINDS, 'can_edit': has('info'),
+                  'cars': [{'code': c, 'name': LOG.car_name(c)} for c in LOG.car_tracks().keys()]})
+
+
+def info_blank(kind: str = 'section', label: str = '') -> str:
+    import infopost
+    if kind == 'post':
+        p = infopost.blank(label or 'New post')
+        import hashlib
+        import time as _t
+        p['id'] = hashlib.md5(f'{_t.time()}|{label}'.encode()).hexdigest()[:8]
+        p['out'] = f'info_post_{re.sub(r"[^a-z0-9]+", "_", (label or "new post").lower()).strip("_")}_dohtml.txt'
+        return dumps(p)
+    return dumps(infopost.blank_section(label or 'New section', kind if kind in infopost.KINDS else 'text'))
+
+
+def info_render(post_json: str) -> str:
+    """The post's [dohtml] as it would be written, from the post being edited (nothing is saved)."""
+    import infopost
+    return infopost.render(LOG, json.loads(post_json))
+
+
+def rec_info(post_json: str, delete: bool = False) -> str:
+    """An info post saved from the editor: an add (new id), an edit of the fields that changed, or a delete."""
+    import infopost
+    new = json.loads(post_json)
+    cur = next((p for p in infopost.load_all(LOG) if p['id'] == new.get('id')), None)
+    if delete:
+        return dumps({'file': 'info', 'kind': 'delete', 'key': new['id'], 'old': cur}) if cur else 'null'
+    if cur is None:
+        return dumps({'file': 'info', 'kind': 'add', 'row': new})
+    fields = {k: {'old': cur.get(k), 'new': v} for k, v in new.items() if k != 'id' and cur.get(k) != v}
+    return dumps({'file': 'info', 'kind': 'edit', 'key': new['id'], 'fields': fields}) if fields else 'null'
+
+
+def header_setup() -> str:
+    return dumps({'people': [r['name'] for r in LOG.leaderboard()], 'layouts': logmap.HEADER_LAYOUTS,
+                  'themes': logmap.HEADER_THEME_NAMES, 'group_themes': list(logmap.HEADER_GROUP_THEMES),
+                  'modes': {k: v for k, v in logmap.MAP_MODES.items()}, 'portraits': sorted(_portraits())})
+
+
+def _portraits() -> dict:
+    import os
+    p = f'{ROOT}/portraits/index.json'
+    if not os.path.exists(p):
+        return {}
+    with open(p, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def _portrait_uri(name: str):
+    import base64
+    import os
+    fn = _portraits().get(name)
+    if not fn or not os.path.exists(f'{ROOT}/portraits/{fn}'):
+        return None
+    with open(f'{ROOT}/portraits/{fn}', 'rb') as f:
+        return 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()
+
+
+def header_legs(crew_json: str = '[]', only: bool = True) -> str:
+    crew = json.loads(crew_json or '[]')
+    rows = []
+    for l in reversed(LOG.legs):
+        ppl = LOG.people(l)
+        if only and crew and any(c not in ppl for c in crew):
+            continue
+        rows.append({'id': l.leg_id, 'date': l.date, 'service': l.service, 'route': f'{l.o.name} → {l.d.name}',
+                     'miles': l.miles, 'people': ', '.join(ppl)})
+    return dumps(rows)
+
+
+def header_latest(crew_json: str = '[]') -> str:
+    crew = json.loads(crew_json or '[]')
+    for need_all in (True, False):
+        for t in reversed(LOG.trips()):
+            ids = [l.leg_id for l in t['legs'] if not crew or (all if need_all else any)(c in LOG.people(l) for c in crew)]
+            if ids:
+                return dumps(ids)
+    return '[]'
+
+
+def scope_legs(scope: str) -> str:
+    """The legs of a month or trip scope, to tick on the header."""
+    return dumps([l.leg_id for l in MAP.legs_for(scope)])
+
+
+def header_svg(opts_json: str) -> str:
+    """The Mac's post header (MAP.post_header_svg) with the portraits the Mac sent."""
+    h = json.loads(opts_json)
+    common = dict(mode=h.get('mode', 'operator'), layout=h.get('layout', 'auto'), show_name=bool(h.get('name', True)),
+                  show_stats=bool(h.get('stats', True)), show_legend=bool(h.get('legend', True)),
+                  credit=bool(h.get('credit', True)), theme=h.get('theme', 'offwhite'), width=int(h.get('px', 1500)) // 2)
+    sel = list(h.get('sel') or [])
+    if h.get('who') == 'group':
+        svg = MAP.post_header_svg(sel, group=[(n, _portrait_uri(n)) for n in (h.get('group') or [])[:5]], **common)
+    else:
+        person = h.get('person') or None
+        svg = MAP.post_header_svg(sel, person=person, portrait=_portrait_uri(person) if person else None, **common)
+    info = dict(getattr(MAP, 'last_header', {}) or {})
+    return dumps({'svg': svg, 'info': {k: info.get(k) for k in ('legs', 'dates', 'layout', 'aspect')},
+                  'missing': [n for n in ([h.get('person')] if h.get('who') != 'group' else h.get('group') or [])
+                              if n and not _portrait_uri(n)]})

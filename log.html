@@ -167,7 +167,7 @@ a{color:var(--blue)}
   <section id="v-pv" hidden></section><section id="v-people" hidden></section><section id="v-family" hidden></section>
   <section id="v-cars" hidden></section><section id="v-boards" hidden></section><section id="v-layovers" hidden></section>
   <section id="v-records" hidden></section><section id="v-hooks" hidden></section><section id="v-info" hidden></section>
-  <section id="v-tbox" hidden></section>
+  <section id="v-tbox" hidden></section><section id="v-switches" hidden></section><section id="v-headers" hidden></section>
   <section id="v-changes" hidden></section>
   <section id="v-posts" hidden>
     <div class="row" style="margin-bottom:10px">
@@ -324,12 +324,12 @@ lite_api.start('/log')
 const rendered = {};
 const SUPER = [
   {id: 'home', label: 'Home', subs: [['home', 'Home']]},
-  {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['threads', 'Threads'], ['problems', 'Problems']]},
+  {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['threads', 'Threads'], ['switches', 'Short switches'], ['problems', 'Problems']]},
   {id: 'trips', label: 'Trip logistics', subs: [['trips', 'Trips'], ['costs', 'Costs'], ['pv', 'PV forms']]},
   {id: 'pc', label: 'People & cars', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars']]},
   {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['boards', 'Stations & routes'], ['flags', 'Fallen flags']]},
   {id: 'stats', label: 'Stats', subs: [['layovers', 'Layovers & leaderboard'], ['records', 'Records'], ['hooks', 'Hooks & yearbook']]},
-  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts'], ['tbox', 'Thread box'], ['rooms', 'Rooms'], ['changes', 'Sync']]},
+  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts'], ['headers', 'Post headers'], ['tbox', 'Thread box'], ['rooms', 'Rooms'], ['changes', 'Sync']]},
 ];
 const superOf = v => SUPER.find(g => g.subs.some(x => x[0] === v)) || SUPER[0];
 let CHANGES_N = 0;
@@ -361,7 +361,7 @@ function show(v) {
   if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, rooms: renderRooms, map: renderMap, flags: renderFlags, costs: renderCosts,
     posts: renderPost, changes: renderChanges, threads: renderThreads, problems: renderProblems, trips: renderTrips, pv: renderPV, people: renderPeople,
     family: renderFamily, cars: renderCars, boards: renderBoards, layovers: renderLayovers, records: renderRecords, hooks: renderHooks, info: renderInfo,
-    tbox: renderTbox})[v](); }
+    tbox: renderTbox, switches: renderSwitches, headers: renderHeaders})[v](); }
 }
 
 function renderHome() {
@@ -1091,6 +1091,241 @@ function renderTbox() {
     <div class="row" style="margin-top:10px"><button class="btn" id="tb_go">Make the box</button></div><p class="warn" id="tb_notes"></p><div id="tb_out"></div></div>`;
   $('#tb_go').onclick = () => { const r = JSON.parse(api.thread_box($('#tb_itin').value, $('#tb_consist').value, $('#tb_rooms').value));
     $('#tb_notes').textContent = (r.notes || []).join(' '); $('#tb_out').innerHTML = copyBox('tbtext', r.html); };
+}
+// ---------------------------------------------------------------- Problems: accept warnings (7 Dec 2026)
+renderProblems = function () {
+  const p = JSON.parse(api.problems());
+  const lvl = i => `<span class="${i.level === 'error' ? 'err' : i.level === 'warn' ? 'warn' : 'muted'}">${esc(i.level)}</span>`;
+  const enc = i => esc(JSON.stringify([i.leg, i.message]));
+  const act = i => [legLink(i.leg), lvl(i), esc(i.message), (i.fix && i.field ? `<button class="btn ghost" data-fix="${esc(i.leg)}|${esc(i.field)}|${esc(i.fix)}">Set ${esc(i.field)} to ${esc(i.fix)}</button> ` : '') +
+    (p.can_accept && i.level !== 'error' ? `<button class="btn ghost" data-accept='${enc(i)}'>Accept</button>` : '')];
+  const acc = i => [legLink(i.leg), lvl(i), esc(i.message), p.can_accept ? `<button class="btn ghost" data-unaccept='${enc(i)}'>Take back</button>` : ''];
+  $('#v-problems').innerHTML = `<div class="panel"><h2>Problems</h2>${p.active.length ? table(['Leg', '', 'What', ''], p.active.map(act)) : '<p class="ok">No problems in the log.</p>'}
+    ${p.can_accept ? '' : '<p class="muted">Accepting warnings here needs the Mac\'s 7 Dec update.</p>'}</div>
+    <details class="panel"><summary>Accepted (${p.accepted.length}): quiet until their leg changes</summary>${table(['Leg', '', 'What', ''], p.accepted.map(acc))}</details>`;
+};
+document.addEventListener('click', async e => {
+  const a = e.target.closest('[data-accept],[data-unaccept]'); if (!a) return;
+  const [leg, msg] = JSON.parse(a.dataset.accept || a.dataset.unaccept);
+  if (await record(JSON.parse(api.rec_accept(leg, msg, !!a.dataset.accept)))) { rendered.problems = false; show('problems'); }
+});
+
+// ---------------------------------------------------------------- Short switches and Barn shuttles (the Mac's tab)
+function renderSwitches() {
+  const d = JSON.parse(api.switches()), st = d.barn_settings || {};
+  const bf = localStorage.getItem('lite.barnf') || 'open', sf = localStorage.getItem('lite.swf') || 'decide';
+  const cnt = k => d.barn.filter(r => r.status === k).length;
+  const ro = d.can_edit ? '' : '<p class="warn">Deciding here needs the Mac\'s 7 Dec update; until then this is read-only.</p>';
+  const barnRow = r => {
+    const what = r.half === 'out' ? `${esc(r.spot)} → ${esc(st.barn)}` : `${esc(st.barn)} → ${esc(r.spot)}`;
+    const btn = !d.can_edit ? '' : r.status === 'open' ? `<button class="btn" data-barn="add|${esc(r.key)}">Add</button> <button class="btn ghost" data-barn="no_leg|${esc(r.key)}">Not needed</button>` :
+      r.status === 'added' ? `<button class="btn ghost" data-barn="remove|${esc(r.key)}">Remove</button> ${legLink(r.leg)}` : `<button class="btn ghost" data-barn="again|${esc(r.key)}">Decide again</button>`;
+    return `<div class="change"><span class="badge ${r.status === 'open' ? 'pend' : 'new'}">${r.status === 'open' ? 'to add' : r.status === 'added' ? 'added' : 'not needed'}</span>
+      <div><b>${esc(r.date)}</b> · ${esc(r.cars)} · <b>${what}</b> ${esc(r.dep)}–${esc(r.arr)}<div class="muted">${r.half === 'out' ? 'after' : 'for'} ${legLink(r.half === 'out' ? r.from_leg : r.to_leg)} · ${esc(r.miles)} mi · ${esc(r.duration)} · ${esc(r.service)} · hidden</div></div><div>${btn}</div></div>`;
+  };
+  const swCard = r => {
+    const badge = {open: ['to decide', 'pend'], no_leg: ['no leg needed', 'new'], unplaced: ['not placed', 'pend']}[r.status] || [r.status, 'pend'];
+    const how = r.status === 'unplaced' ? `<div class="err">${esc(r.note)}. Fix it under Places on the Mac.</div>` :
+      `<div class="muted">${(+r.miles).toFixed(1)} mi ${r.over_track ? 'over the track' : '(straight line + 30%)'} · guess ${r.guess} mins · ${r.counted ? 'counted layover: ' + esc(r.credited.join(', ')) : 'no counted layover: EMPTY'}</div>`;
+    const btn = !d.can_edit ? '' : (r.status === 'open' ? `<button class="btn" data-swleg="${esc(r.from_leg)}|${esc(r.to_leg)}">Add a leg…</button> ` : '') +
+      (r.status !== 'no_leg' ? `<button class="btn ghost" data-swno="${esc(r.from_leg)}|${esc(r.to_leg)}">No leg needed</button>` : `<button class="btn ghost" data-swagain="${esc(r.from_leg)}|${esc(r.to_leg)}">Decide again</button>`);
+    return `<div class="change"><span class="badge ${badge[1]}">${badge[0]}</span><div><b>${esc(r.date)}</b> · ${esc(r.cars)} · <b>${esc(r.from)}</b> → <b>${esc(r.to)}</b>
+      <div>${legLink(r.from_leg)} arrives ${esc(r.a_arr)} · ${legLink(r.to_leg)} leaves ${esc(r.b_dep)}${r.next_day ? ' +1' : ''} · ${r.gap > 0 ? r.gap + ' mins between' : '<span class="err">no time between</span>'}</div>${how}
+      ${r.decision && r.decision.note ? `<div class="muted">${esc(r.decision.note)}</div>` : ''}</div><div>${btn}</div></div>`;
+  };
+  const want = {decide: ['open', 'unplaced'], no_leg: ['no_leg'], all: ['open', 'unplaced', 'no_leg']}[sf];
+  const sws = d.switches.filter(r => want.includes(r.status));
+  $('#v-switches').innerHTML = `${ro}<div class="panel"><h2>Barn shuttles</h2><p class="muted">Each time a car spends ${st.min_hours} hrs or more in ${esc(st.city)}: a hidden leg to ${esc(st.barn)} ${st.after_minutes} mins after it arrives, and one back ${st.before_minutes} mins before it leaves.</p>
+      <div class="chips" id="barnf">${[['open', `To add (${cnt('open')})`], ['added', `Added (${cnt('added')})`], ['no_leg', `Not needed (${cnt('no_leg')})`], ['all', 'All']].map(([k, l]) => `<button data-bf="${k}" aria-pressed="${k === bf}">${l}</button>`).join('')}
+      ${d.can_edit && cnt('open') ? `<button data-barnall="1">Add all ${cnt('open')}</button>` : ''}</div>
+      ${d.barn.filter(r => bf === 'all' || r.status === bf).map(barnRow).join('') || '<p class="muted">Nothing here.</p>'}${d.barn_error ? `<p class="err">${esc(d.barn_error)}</p>` : ''}</div>
+    <div class="panel"><h2>Short switches</h2><div class="chips" id="swf">${[['decide', 'To decide'], ['no_leg', 'No leg needed'], ['all', 'All']].map(([k, l]) => `<button data-sf="${k}" aria-pressed="${k === sf}">${l}</button>`).join('')}</div>
+      ${sws.map(swCard).join('') || `<p class="muted">${d.switches.length ? 'Nothing here.' : 'No short switches: every car leaves from where it was left.'}</p>`}${d.error ? `<p class="err">${esc(d.error)}</p>` : ''}</div>`;
+  $('#barnf').onclick = e => { const b = e.target.closest('[data-bf]'); if (b) { localStorage.setItem('lite.barnf', b.dataset.bf); renderSwitches(); } };
+  $('#swf').onclick = e => { const b = e.target.closest('[data-sf]'); if (b) { localStorage.setItem('lite.swf', b.dataset.sf); renderSwitches(); } };
+}
+const provId = (t = '') => `${settings().device}-${t}${Math.floor(Date.now() / 1000)}`;
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-barn],[data-barnall],[data-swno],[data-swagain],[data-swleg]'); if (!b) return;
+  if (b.dataset.barn) { const [act, ...k] = b.dataset.barn.split('|'); const key = k.join('|');
+    if (act === 'remove' && !confirm('Take this shuttle leg out of the log?')) return;
+    await record(JSON.parse(api.rec_barn(key, act, provId()))); }
+  if (b.dataset.barnall) { const d = JSON.parse(api.switches()); let recs = [], i = 0;
+    for (const r of d.barn.filter(x => x.status === 'open')) recs = recs.concat(JSON.parse(api.rec_barn(r.key, 'add', provId() + '' + (i++))));
+    await record(recs); }
+  if (b.dataset.swno) { const [a, z] = b.dataset.swno.split('|'); const note = prompt(`No leg needed between ${a} and ${z}? A note (optional):`, ''); if (note === null) return;
+    await record(JSON.parse(api.rec_switch(a, z, 'no_leg', note))); }
+  if (b.dataset.swagain) { const [a, z] = b.dataset.swagain.split('|'); await record(JSON.parse(api.rec_switch(a, z, '', ''))); }
+  if (b.dataset.swleg) openSwitchLeg(...b.dataset.swleg.split('|'));
+  rendered.switches = false; if ((localStorage.getItem('lite.view') || '') === 'switches') show('switches');
+});
+function openSwitchLeg(a, z) {
+  const d = JSON.parse(api.switches()), r = d.switches.find(x => x.from_leg === a && x.to_leg === z); if (!r) return;
+  $('#formbody').oninput = null;
+  $('#formbody').innerHTML = `<h2>New leg: ${esc(r.from_spot)} → ${esc(r.to_spot)}</h2><p class="muted">Between ${esc(a)} (arrives ${esc(r.a_arr)}) and ${esc(z)} (leaves ${esc(r.b_dep)}${r.next_day ? ' +1' : ''}). Guess: ${r.guess} mins for ${(+r.miles).toFixed(1)} mi.</p>
+    <div class="form">${field('Service', 'sw_service', r.service, '', 'w2')}${field('From, as written', 'sw_from', r.from, '', 'w2')}${field('To, as written', 'sw_to', r.to, '', 'w2')}
+      ${field('Leaves, mins after ' + a + ' arrives', 'sw_after', 0, 'inputmode="numeric"')}${field('Takes, mins', 'sw_minutes', r.minutes || r.guess, 'inputmode="numeric"')}${field('Miles', 'sw_miles', r.suggest_miles, 'inputmode="decimal"')}
+      ${field('Aboard (type names; none = EMPTY)', 'sw_people', r.credited.join('; '), '', 'w4')}${field('Consist', 'sw_consist', r.consist)}
+      ${field('Hidden map steering', 'sw_steer', r.map_via, '', 'w4')}<label>Hidden leg<select id="sw_hidden"><option value="1">yes: counts in stats, left out of the post</option><option value="">no</option></select></label></div>
+    <p class="muted" id="sw_preview"></p><div class="row"><button class="btn" id="sw_save">Add the leg</button><button class="btn ghost" id="sw_cancel">Cancel</button></div>`;
+  const opts = () => ({service: $('#sw_service').value, from: $('#sw_from').value, to: $('#sw_to').value, after: +$('#sw_after').value || 0, minutes: +$('#sw_minutes').value || 0,
+    miles: $('#sw_miles').value, people: $('#sw_people').value, consist: $('#sw_consist').value, map_via: $('#sw_steer').value, hidden: !!$('#sw_hidden').value});
+  const pv = () => { const p = JSON.parse(api.switch_leg(a, z, JSON.stringify(opts()), '')); if (!p) return;
+    $('#sw_preview').innerHTML = `Leaves ${esc(p.dep)}, arrives ${esc(p.arr)} · ${p.left < 0 ? `<span class="err">arrives ${-p.left} mins after ${esc(z)} leaves: check the times</span>` : p.left === 0 ? `arrives as ${esc(z)} leaves` : `${p.left} mins to spare`}`; };
+  $('#formbody').oninput = pv; pv();
+  quick($('#sw_service'), () => TI.services.concat(r.services.map(s => [s, s, [], 99]))); quick($('#sw_people'), () => TI.people, {multi: true});
+  $('#sw_cancel').onclick = () => $('#formdlg').close();
+  $('#sw_save').onclick = async () => { $('#formdlg').close(); await record(JSON.parse(api.switch_leg(a, z, JSON.stringify(opts()), provId()))); rendered.switches = false; show('switches'); };
+  $('#formdlg').showModal();
+}
+
+// ---------------------------------------------------------------- Info posts: the editor (the Mac's Info posts tab)
+let INFO = null, IEDIT = null, IDIRTY = false;
+renderInfo = function () {
+  INFO = JSON.parse(api.info_data());
+  const want = localStorage.getItem('lite.info');
+  const cur = INFO.posts.find(p => p.id === want) || INFO.posts[0];
+  IEDIT = cur ? JSON.parse(JSON.stringify(cur)) : null; IDIRTY = false;
+  drawInfo();
+};
+function drawInfo() {
+  const p = IEDIT;
+  const chips = INFO.posts.map(x => `<button data-ipost="${esc(x.id)}" aria-pressed="${p && x.id === p.id}">${esc(x.name)}</button>`).join('') +
+    (INFO.can_edit ? '<button data-ipost="+">+ New post</button>' : '');
+  if (!p) { $('#v-info').innerHTML = `<div class="chips">${chips}</div>`; return; }
+  const ta = (lab, k, v, rows = 4) => `<label class="w4">${esc(lab)}<textarea data-ik="${k}" style="min-height:${rows * 22}px">${esc(v ?? '')}</textarea></label>`;
+  const inp = (lab, k, v, cls = 'w2') => `<label class="${cls}">${esc(lab)}<input data-ik="${k}" value="${esc(v ?? '')}"></label>`;
+  const carOpts = c => `<option value="">(none)</option>` + INFO.cars.map(x => `<option value="${esc(x.code)}" ${x.code === c ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+  const sec = (s, i) => {
+    const sk = (lab, k, v, cls = 'w2') => `<label class="${cls}">${esc(lab)}<input data-is="${i}|${k}" value="${esc(typeof v === 'object' ? JSON.stringify(v) : v ?? '')}"></label>`;
+    const st = (lab, k, v, rows = 5) => `<label class="w4">${esc(lab)}<textarea data-is="${i}|${k}" style="min-height:${rows * 22}px">${esc(v ?? '')}</textarea></label>`;
+    const known = ['label', 'include', 'kind', 'car', 'nameplate', 'facts', 'body', 'log_stats'];
+    const extra = Object.keys(s).filter(k => !known.includes(k));
+    return `<details class="panel" ${i === +(localStorage.getItem('lite.isec') || -1) ? 'open' : ''} data-isec="${i}"><summary><b>${esc(s.label || '(no label)')}</b> <span class="muted">${esc(INFO.kinds[s.kind] || s.kind)}${s.include === false || s.include === 'False' ? ' · left out' : ''}</span></summary>
+      <div class="row" style="margin:8px 0"><button class="btn ghost" data-imove="${i}|-1">Up</button><button class="btn ghost" data-imove="${i}|1">Down</button><button class="btn ghost" data-idel="${i}">Remove</button>
+        <label class="row muted"><input type="checkbox" data-isb="${i}|include" ${s.include === false || s.include === 'False' ? '' : 'checked'} style="min-height:auto"> In the post</label></div>
+      <div class="form">${sk('Tab label', 'label', s.label)}
+        ${s.kind === 'text' ? `<label>Car<select data-is="${i}|car">${carOpts(s.car)}</select></label>${sk('Nameplate picture (link)', 'nameplate', s.nameplate, 'w4')}${st('Facts (one a line)', 'facts', s.facts, 4)}${st('Text (BBCode)', 'body', s.body, 10)}
+          <label class="row muted"><input type="checkbox" data-isb="${i}|log_stats" ${s.log_stats === true || s.log_stats === 'True' ? 'checked' : ''} style="min-height:auto"> Add the car's miles on the log</label>` : ''}
+        ${extra.map(k => sk(k.replace(/_/g, ' '), k, s[k])).join('')}</div></details>`;
+  };
+  $('#v-info').innerHTML = `<div class="chips" id="ipc">${chips}</div>${INFO.can_edit ? '' : '<p class="warn">Editing info posts here needs the Mac\'s 7 Dec update; until then this is read-only.</p>'}
+    <div class="panel"><h2>${esc(p.name)}${IDIRTY ? ' <span class="badge pend">not saved</span>' : ''}</h2><div class="form">
+      ${inp('Name', 'name', p.name)}${inp('Header picture (link)', 'header_img', p.header_img)}${inp('Header text', 'header_text', p.header_text)}${inp('Overview tab label', 'overview_label', p.overview_label)}
+      ${ta('Introduction (BBCode)', 'intro', p.intro, 6)}<label class="row muted"><input type="checkbox" data-ib="roster" ${p.roster ? 'checked' : ''} style="min-height:auto"> One line per car on the overview</label></div></div>
+    ${(p.sections || []).map(sec).join('')}
+    <div class="row" style="margin:8px 0 14px">${Object.entries(INFO.kinds).map(([k, l]) => `<button class="btn ghost" data-iadd="${k}">+ ${esc(l)}</button>`).join('')}</div>
+    <div class="row"><button class="btn" id="isave" ${INFO.can_edit ? '' : 'disabled'}>Save</button><button class="btn ghost" id="iprev">Preview and copy</button>
+      ${INFO.can_edit ? '<button class="btn ghost" id="idelete">Delete this post</button>' : ''}</div><div id="iout" style="margin-top:12px"></div>`;
+  $('#isave').onclick = async () => { const r = JSON.parse(api.rec_info(JSON.stringify(IEDIT), false)); if (!r) { status('Nothing changed.', null); return; }
+    await record(r); IDIRTY = false; rendered.info = false; show('info'); };
+  $('#iprev').onclick = () => { $('#iout').innerHTML = copyBox('itext', api.info_render(JSON.stringify(IEDIT))); $('#itext-pv').hidden = false; $('#itext-pv').srcdoc = '<base target="_blank">' + $('#itext').value; };
+  if ($('#idelete')) $('#idelete').onclick = async () => { if (confirm(`Delete the info post "${IEDIT.name}"?`)) { await record(JSON.parse(api.rec_info(JSON.stringify(IEDIT), true))); localStorage.removeItem('lite.info'); rendered.info = false; show('info'); } };
+}
+const iDirty = () => { if (!IDIRTY) { IDIRTY = true; const h = document.querySelector('#v-info .panel h2'); if (h && !h.querySelector('.badge')) h.insertAdjacentHTML('beforeend', ' <span class="badge pend">not saved</span>'); } };
+document.addEventListener('input', e => {
+  const t = e.target; if (!IEDIT || !t.closest('#v-info')) return;
+  if (t.dataset.ik) { IEDIT[t.dataset.ik] = t.value; iDirty(); }
+  if (t.dataset.is) { const [i, k] = t.dataset.is.split('|'); const old = IEDIT.sections[+i][k];
+    IEDIT.sections[+i][k] = (old !== null && typeof old === 'object') ? (() => { try { return JSON.parse(t.value); } catch { return old; } })() : t.value; iDirty(); }
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (!IEDIT || !t.closest('#v-info')) return;
+  if (t.dataset.ib) { IEDIT[t.dataset.ib] = t.checked; iDirty(); }
+  if (t.dataset.isb) { const [i, k] = t.dataset.isb.split('|'); IEDIT.sections[+i][k] = t.checked; iDirty(); }
+  if (t.tagName === 'SELECT' && t.dataset.is) { const [i, k] = t.dataset.is.split('|'); IEDIT.sections[+i][k] = t.value; iDirty(); }
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('#v-info')) return;
+  const c = e.target.closest('[data-ipost]');
+  if (c) { if (IDIRTY && !confirm('Leave this post without saving?')) return;
+    if (c.dataset.ipost === '+') { const name = prompt('Name of the new post:', 'New post'); if (!name) return; IEDIT = JSON.parse(api.info_blank('post', name)); IDIRTY = true; }
+    else { localStorage.setItem('lite.info', c.dataset.ipost); IEDIT = JSON.parse(JSON.stringify(INFO.posts.find(p => p.id === c.dataset.ipost))); IDIRTY = false; }
+    drawInfo(); return; }
+  const m = e.target.closest('[data-imove]'); if (m) { const [i, d] = m.dataset.imove.split('|').map(Number), j = i + d, s = IEDIT.sections;
+    if (j >= 0 && j < s.length) { [s[i], s[j]] = [s[j], s[i]]; localStorage.setItem('lite.isec', j); IDIRTY = true; drawInfo(); } return; }
+  const x = e.target.closest('[data-idel]'); if (x && confirm('Remove this section?')) { IEDIT.sections.splice(+x.dataset.idel, 1); IDIRTY = true; drawInfo(); return; }
+  const a = e.target.closest('[data-iadd]'); if (a) { IEDIT.sections.push(JSON.parse(api.info_blank(a.dataset.iadd, ''))); localStorage.setItem('lite.isec', IEDIT.sections.length - 1); IDIRTY = true; drawInfo(); }
+  const s = e.target.closest('details[data-isec] > summary'); if (s) localStorage.setItem('lite.isec', s.parentElement.dataset.isec);
+});
+
+// ---------------------------------------------------------------- Post headers (the Mac's Post headers tab)
+let HDR = null, HSET = null;
+function renderHeaders() {
+  HSET = HSET || JSON.parse(api.header_setup());
+  HDR = HDR || Object.assign({who: 'one', person: HSET.people[0] || '', group: [], layout: 'auto', theme: 'offwhite', mode: 'operator', name: true, stats: true, legend: true, credit: true, px: 1500, only: true, sel: null},
+    JSON.parse(localStorage.getItem('lite.hdr') || '{}'));
+  if (!HDR.sel) HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
+  const seg = (k, opts) => `<div class="seg" data-hseg="${k}">${Object.entries(opts).map(([v, l]) => `<button data-hv="${esc(v)}" aria-pressed="${String(HDR[k]) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
+  const themes = HDR.who === 'group' ? Object.fromEntries(Object.entries(HSET.themes).filter(([k]) => HSET.group_themes.includes(k))) : HSET.themes;
+  const chk = (k, l) => `<label class="row muted"><input type="checkbox" data-hchk="${k}" ${HDR[k] ? 'checked' : ''} style="min-height:auto"> ${l}</label>`;
+  $('#v-headers').innerHTML = `<p class="muted">A 3:1 picture for the top of a JCink post: the dates of the legs you tick, a passenger's picture (or up to five) and a map of those legs.</p>
+    <div class="row" style="margin-bottom:8px">${seg('who', {one: 'One passenger', group: 'Group (up to 5)'})}
+      ${HDR.who === 'group' ? `<div class="row">${HDR.group.map(n => `<span class="chip">${esc(n)}<button data-hgdel="${esc(n)}">×</button></span>`).join('')}${HDR.group.length < 5 ? '<input id="hg" placeholder="Add someone" style="width:200px">' : ''}</div>`
+        : `<input id="hp" value="${esc(HDR.person)}" placeholder="Passenger (empty: no one)" style="width:260px">`}</div>
+    <div class="row" style="margin-bottom:8px">${seg('layout', HSET.layouts)}</div>
+    <div class="row" style="margin-bottom:8px">${seg('theme', themes)}${seg('mode', HSET.modes)}</div>
+    <div class="row" style="margin-bottom:8px">${chk('name', HDR.who === 'group' ? 'Names' : 'Name')}${chk('stats', 'Route and miles')}${chk('legend', 'Legend')}${chk('credit', 'Map credit')}
+      ${seg('px', {1200: '1200', 1500: '1500', 1800: '1800', 2400: '2400', 3000: '3000'})}<button class="btn" id="hexport">Export PNG</button></div>
+    <p class="muted" id="hnote"></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
+    <div class="row" style="margin:14px 0 8px"><input id="hscope" placeholder="Tick a whole trip or month: type T39, July…" style="flex:1;min-width:240px">
+      <label class="row muted"><input type="checkbox" id="honly" ${HDR.only ? 'checked' : ''} style="min-height:auto"> Only legs ${HDR.who === 'group' ? 'the whole group' : 'they'} rode</label>
+      <button class="btn ghost" id="hclear">Clear</button></div><div id="hlegs"></div>`;
+  if ($('#hp')) quick($('#hp'), () => TI.people, {onPick: it => hSet('person', it[0])});
+  if ($('#hp')) $('#hp').addEventListener('change', () => { if (!$('#hp').value.trim()) hSet('person', ''); });
+  if ($('#hg')) quick($('#hg'), () => TI.people, {onPick: it => { if (!HDR.group.includes(it[0])) HDR.group.push(it[0]); hSave(); HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew()))); renderHeaders(); }});
+  quick($('#hscope'), () => SCOPES.filter(s => s[0] !== 'all' && !s[0].startsWith('person:')), {onPick: it => { HDR.sel = JSON.parse(api.scope_legs(it[0])); hSave(); drawHeader(); hLegs(); $('#hscope').value = ''; }});
+  $('#honly').onchange = () => { HDR.only = $('#honly').checked; hSave(); hLegs(); };
+  $('#hclear').onclick = () => { HDR.sel = []; hSave(); drawHeader(); hLegs(); };
+  $('#hexport').onclick = exportHeader;
+  drawHeader(); hLegs();
+}
+const crew = () => HDR.who === 'group' ? HDR.group.slice() : (HDR.person ? [HDR.person] : []);
+const hSave = () => localStorage.setItem('lite.hdr', JSON.stringify(HDR));
+function hSet(k, v) {
+  HDR[k] = v;
+  if (k === 'who' && v === 'group' && !HSET.group_themes.includes(HDR.theme)) HDR.theme = 'offwhite';
+  if (['person', 'group', 'who'].includes(k)) HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
+  hSave(); renderHeaders();
+}
+function drawHeader() {
+  $('#hprev').innerHTML = '<p class="muted" style="padding:12px;line-height:1.4">Drawing…</p>';
+  setTimeout(() => {
+    const r = JSON.parse(api.header_svg(JSON.stringify(HDR)));
+    $('#hprev').innerHTML = r.svg.replace(/(<svg [^>]*?) width="\d+" height="\d+"/, '$1 width="100%"');
+    const i = r.info || {};
+    $('#hnote').textContent = !HDR.sel.length ? 'Tick some legs below (or type a trip or month) to make a header.' :
+      `${i.legs} leg${i.legs === 1 ? '' : 's'} · ${i.dates || ''} · ${(HSET.layouts[i.layout] || '').toLowerCase()}` +
+      (r.missing.length ? ` · no picture for ${r.missing.join(', ')} on this iPad yet (the Mac sends them)` : '');
+  }, 20);
+}
+function hLegs() {
+  const rows = JSON.parse(api.header_legs(JSON.stringify(crew()), HDR.only)), sel = new Set(HDR.sel);
+  $('#hlegs').innerHTML = `<div class="panel">${table(['', 'Leg', 'Date', 'Route', 'Miles'], rows.slice(0, 200).map(r => [
+    `<input type="checkbox" data-hleg="${esc(r.id)}" ${sel.has(r.id) ? 'checked' : ''} style="min-height:auto;width:22px;height:22px">`, esc(r.id), esc(r.date),
+    `${esc(r.route)}<div class="muted">${esc(r.service)}</div>`, esc(r.miles)]), [4])}</div>`;
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('#v-headers')) return;
+  const s = e.target.closest('[data-hseg] [data-hv]'); if (s) { const k = s.parentElement.dataset.hseg; hSet(k, k === 'px' ? +s.dataset.hv : s.dataset.hv); return; }
+  const g = e.target.closest('[data-hgdel]'); if (g) { HDR.group = HDR.group.filter(n => n !== g.dataset.hgdel); hSet('group', HDR.group); }
+});
+document.addEventListener('change', e => {
+  if (!e.target.closest('#v-headers')) return;
+  const c = e.target.closest('[data-hchk]'); if (c) { HDR[c.dataset.hchk] = c.checked; hSave(); drawHeader(); }
+  const l = e.target.closest('[data-hleg]'); if (l) { const set = new Set(HDR.sel); l.checked ? set.add(l.dataset.hleg) : set.delete(l.dataset.hleg);
+    HDR.sel = LEGS.map(x => x.id).filter(id => set.has(id)); hSave(); drawHeader(); }
+});
+async function exportHeader() {
+  const r = JSON.parse(api.header_svg(JSON.stringify(HDR)));
+  const W = +HDR.px, H = Math.round(W / 3);
+  const url = URL.createObjectURL(new Blob([r.svg], {type: 'image/svg+xml'}));
+  const img = new Image(); img.src = url; await img.decode();
+  const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(img, 0, 0, W, H); URL.revokeObjectURL(url);
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+  const name = `header ${(crew()[0] || 'map').replace(/[^\w]+/g, '_')} ${new Date().toISOString().slice(0, 10)}.png`, file = new File([blob], name, {type: 'image/png'});
+  if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file]}); return; } catch (err) { if (err.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
 }
 
 boot().catch(e => { console.error(e); status('Could not start: ' + e.message); });
