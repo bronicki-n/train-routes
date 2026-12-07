@@ -27,6 +27,7 @@ _COSTS = None
 ROOT, BASE = '/log', '/base'     # the log as shown; the snapshot's synced files as sent
 TENT = {}                    # likely number -> provisional id, for new legs/threads not taken in yet
 PENDING = {'items': [], 'targets': set()}
+FF = {'secs': None}           # the Fallen Flags sections, worked out once per change of the rules
 
 
 def _j(x):
@@ -56,12 +57,19 @@ def dumps(x) -> str:
     return json.dumps(_j(x), default=str)
 
 
-def start(root: str = '') -> str:
+def start(root: str = '', keep_flags: bool = False) -> str:
+    """(Re)start the engine on the log in root. The rail network, base map and track speeds are carried over from the
+    last start (they never change here), and the flag tagging too when keep_flags (the rules didn't change)."""
     global LOG, MAP, _COSTS, ROOT
     ROOT = root or ROOT
     root = ROOT
+    old = MAP
     LOG = lk.Log(root)
     MAP = logmap.LogMap(LOG)
+    if old is not None:
+        for a in ('net', 'base', '_speeds') + (('_flags', '_joint') if keep_flags else ()):
+            if old.__dict__.get(a) is not None:
+                MAP.__dict__[a] = old.__dict__[a]
     MAP._geocode = lambda name: None          # offline: known places only
     try:
         MAP.publish_aliases()
@@ -184,11 +192,24 @@ def overlay(records_json: str, taken_json: str) -> str:
     taken = json.loads(taken_json or '{}') or {}
     state = {'taken': taken.get('records', {}), 'ids': taken.get('ids', {})}
     r = legsync.review(BASE, recs, {}, state)
+    flags_same = True
     for f, (name, cols) in legsync.FILES.items():
-        with open(f'{ROOT}/{name}', 'wb') as fh:
-            fh.write(legsync._csv_bytes(cols, list(r['work'][f].values())))
+        data = legsync._csv_bytes(cols, list(r['work'][f].values()))
+        path = f'{ROOT}/{name}'
+        try:
+            with open(path, 'rb') as fh:
+                same = fh.read() == data
+        except OSError:
+            same = False
+        if f == 'flags':
+            flags_same = same
+        if not same:
+            with open(path, 'wb') as fh:
+                fh.write(data)
     TENT = {v: k for k, v in r['ids'].items() if k not in state['ids']}
-    start(ROOT)
+    if not flags_same:
+        FF['secs'] = None
+    start(ROOT, keep_flags=flags_same)
     PENDING['items'] = [it.as_dict() for it in r['items']]
     PENDING['targets'] = {it.target for it in r['items'] if it.target and it.status == 'ready'}
     return dumps(PENDING['items'])
@@ -379,3 +400,236 @@ def rec_thread(thread_id: str, fields_json: str, prov: str = '') -> str:
     if not fields:
         return 'null'
     return dumps({'file': 'threads', 'kind': 'edit', 'key': _prov(thread_id), 'fields': fields})
+
+
+# ------------------------------------------------------------------ Rooms (the Mac's Rooms tab, 7 Dec 2026)
+def has(file: str) -> bool:
+    """Whether the Mac's sync code knows this file yet (virtual people and flag rules came with its 7 Dec update)."""
+    return file in legsync.FILES
+
+
+def room_periods() -> str:
+    return dumps([{'key': k, 'label': lab} for k, lab in LOG.room_periods()])
+
+
+def room_legs(period: str = '') -> str:
+    out = []
+    for l in LOG.overnight_legs(period or None):
+        chk = LOG.room_check(l)
+        out.append({'id': l.leg_id, 'date': l.date, 'service': l.service, 'from': l.o.name, 'to': l.d.name,
+                    'cars': ' '.join(LOG.car_name(c) for c in LOG.cars_of(l)), 'aboard': len(LOG.aboard(l)),
+                    'unassigned': len(chk['unassigned']), 'new': l.leg_id in TENT,
+                    'errors': sum(1 for i in chk['issues'] if i['level'] == 'error'),
+                    'warns': sum(1 for i in chk['issues'] if i['level'] == 'warn'),
+                    'rooms': len(LOG.rooms_for_leg(l.leg_id))})
+    return dumps(out)
+
+
+def room_plan(leg_id: str) -> str:
+    """Everything the Rooms tab shows for one leg: each car's rooms in order with who is in them, who still needs a
+    room, the problems, extra (virtual) people, and the legs it can copy rooms from."""
+    l = LOG.leg(leg_id)
+    chk = LOG.room_check(l)
+    assigned = LOG.rooms_for_leg(leg_id)
+    cars = []
+    for code in LOG.cars_of(l):
+        rooms = []
+        for r in LOG.car_rooms(code):
+            a = assigned.get((code, r['room']))
+            rooms.append({'room': r['room'], 'kind': r['kind'], 'capacity': r['capacity'],
+                          'people': a.people if a else [], 'note': a.note if a else ''})
+        known = {r['room'] for r in rooms}
+        for (c, rm), a in sorted(assigned.items()):
+            if c == code and rm not in known:
+                rooms.append({'room': rm, 'kind': '(not on the plan)', 'capacity': 0, 'people': a.people, 'note': a.note})
+        cars.append({'code': code, 'name': LOG.car_name(code), 'rooms': rooms})
+    prev = LOG.previous_room_leg(l)
+    lab = lambda x: f'{x.leg_id} · {x.date} · {x.o.name} → {x.d.name}'
+    return dumps({'id': leg_id, 'label': lab(l), 'service': l.service, 'new': leg_id in TENT,
+                  'people': LOG.people(l), 'virtual': LOG.virtual_people(leg_id), 'aboard': LOG.aboard(l),
+                  'unassigned': chk['unassigned'], 'issues': chk['issues'],
+                  'assigned': {p: [c, rm] for p, (c, rm) in chk['assigned'].items()}, 'cars': cars,
+                  'previous': {'id': prev.leg_id, 'label': lab(prev),
+                               'left_out': LOG.room_copy_left_out(prev.leg_id, leg_id)} if prev else None,
+                  'sources': [{'id': x.leg_id, 'label': lab(x), 'rooms': len(LOG.rooms_for_leg(x.leg_id))}
+                              for x in LOG.room_source_legs(l)[:15]],
+                  'can_virtual': has('virtual')})
+
+
+def _keyed(file: str, rows) -> dict:
+    return {legsync.key_of(file, r): r for r in rows}
+
+
+def _diff(file: str, before: dict, after: dict) -> list:
+    """Change records turning `before` into `after` (rows by key), with likely numbers back to provisional ids."""
+    out = []
+    keyf = legsync.KEY_FIELDS[file]
+    for k, row in after.items():
+        if k not in before:
+            out.append({'file': file, 'kind': 'add', 'row': {c: _prov(v) if c == 'leg_id' else v for c, v in row.items()}})
+        elif before[k] != row:
+            fields = {c: {'old': before[k].get(c, ''), 'new': row.get(c, '')} for c in row
+                      if c not in keyf and before[k].get(c, '') != row.get(c, '')}
+            if fields:
+                out.append({'file': file, 'kind': 'edit', 'key': _prov(k), 'fields': fields})
+    for k, row in before.items():
+        if k not in after:
+            out.append({'file': file, 'kind': 'delete', 'key': _prov(k), 'old': row})
+    return out
+
+
+def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
+    """Run one of the Rooms tab's own operations on the engine (set a room, copy from a leg, clear, add or remove an
+    extra person) without saving, and return the change records that do the same. ops: set {car, room, names, note},
+    copy {from}, clear, add_virtual {name}, remove_virtual {name}."""
+    a = json.loads(args_json or '{}')
+    rows_r = lambda: {k: v for k, v in _keyed('rooms', [r.row() for r in LOG.rooms]).items()
+                      if (v.get('occupants') or v.get('note'))}
+    rows_v = lambda: _keyed('virtual', [{c: str(v.get(c, '') or '') for c in lk.VIRTUAL_COLUMNS} for v in LOG.virtual
+                                        if v.get('leg_id') and v.get('name')])
+    before_r, before_v = rows_r(), rows_v()
+    keep = (list(LOG.rooms), [dict(v) for v in LOG.virtual])
+    quiet = ('save_rooms', 'save_virtual', 'refresh_if_changed', '_notify', 'save')
+    for n in quiet:
+        setattr(LOG, n, lambda *x, **k: None)
+    try:
+        if op == 'set':
+            names = [n for n in (a.get('names') or []) if n]
+            LOG.set_room(leg_id, a['car'], a['room'], names, save=False)
+            for r in LOG.rooms:
+                if r.leg_id == leg_id and r.car == a['car'] and r.room == a['room']:
+                    r.note = (a.get('note') or '').strip()
+                    break
+            else:
+                if (a.get('note') or '').strip():
+                    LOG.rooms.append(lk.RoomAssignment(leg_id, a['car'], a['room'], '', a['note'].strip()))
+        elif op == 'copy':
+            LOG.copy_rooms(a['from'], leg_id)
+        elif op == 'clear':
+            LOG.clear_rooms(leg_id)
+        elif op == 'add_virtual':
+            LOG.add_virtual(leg_id, a['name'], save=False)
+        elif op == 'remove_virtual':
+            LOG.remove_virtual(leg_id, a['name'])
+        else:
+            raise ValueError(f'unknown rooms operation {op!r}')
+        recs = _diff('rooms', before_r, rows_r())
+        if has('virtual'):
+            recs += _diff('virtual', before_v, rows_v())
+    finally:
+        for n in quiet:
+            LOG.__dict__.pop(n, None)
+        LOG.rooms, LOG.virtual = keep
+    return dumps(recs)
+
+
+# ------------------------------------------------------------------ Fallen flags (the Mac's Fallen Flags studio)
+def ff_status() -> str:
+    r = MAP.flag_mileage(LOG.legs, fill=True)
+    return dumps({'total': r['total'], 'identified': r['identified'], 'can_edit': has('flags')})
+
+
+def _ff_title(x) -> str:
+    return (x.get('line') or '(no name)').title() if x.get('line') != '(UNNAMED)' else '(no name)'
+
+
+def ff_sections() -> str:
+    """Track the log has used whose c. 1950 owner isn't known yet, biggest first (a few seconds)."""
+    if FF['secs'] is None:
+        FF['secs'] = MAP.flag_sections()
+    names = logmap.FLAG_NAMES
+    out = []
+    for x in FF['secs']:
+        a = {c for e, c, _ in x['neighbours'] if e == 0}
+        b = {c for e, c, _ in x['neighbours'] if e == 1}
+        out.append({'key': x['key'], 'title': _ff_title(x), 'line': x['line'], 'owner': x['owner'], 'today': x['today'],
+                    'log_miles': x['log_miles'], 'track_miles': x['track_miles'], 'legs': x['legs'],
+                    'ends': [[e[2], [names.get(c, c) + (f' ({ln})' if ln else '') for en, c, ln in x['neighbours']
+                                     if en == i]] for i, e in enumerate(x['ends'])],
+                    'guess': next(iter(a)) if len(a) == 1 and a == b else ''})
+    return dumps(out)
+
+
+def ff_rules(q: str = '') -> str:
+    names = logmap.FLAG_NAMES
+    words = [w for w in (q or '').lower().split() if w]
+    out = []
+    for r in MAP.flag_rules():
+        row = {'i': r['i'], 'line': r['line'], 'owner': r['owner'], 'where': r['where'], 'flag': r['flag'],
+               'flag_name': names.get(r['flag'], r['flag']), 'certainty': r['certainty'], 'note': r['note'],
+               'kind': r['kind'], 'log_miles': r.get('log_miles', 0), 'track_miles': r.get('track_miles', 0)}
+        hay = ' '.join(str(v) for v in row.values()).lower()
+        if all(w in hay for w in words):
+            out.append(row)
+    return dumps(out)
+
+
+def ff_codes() -> str:
+    names = logmap.FLAG_NAMES
+    codes = sorted(set(MAP.flag_codes_in_use()) | set(names), key=lambda c: names.get(c, c).lower())
+    return dumps([{'code': c, 'name': names.get(c, c)} for c in codes])
+
+
+def _ff_find(key: str):
+    if key.startswith('rule:'):
+        i = int(key[5:])
+        rule = next((r for r in MAP.flag_rules() if r['i'] == i), None)
+        return (MAP.rule_section(rule) if rule else None), rule
+    if FF['secs'] is None:
+        FF['secs'] = MAP.flag_sections()
+    return next((x for x in FF['secs'] if x['key'] == key), None), None
+
+
+def ff_map(key: str) -> str:
+    """The Fallen Flags map of a section or a rule: it in red, the network around coloured by fallen flag."""
+    x, rule = _ff_find(key)
+    if not x:
+        return ''
+    net = MAP.load_net()
+    extra = [{'lines': [list(net.geom(e)) for e in x['edges']], 'line': [], 'colour': '#E8112D', 'width': 4.0,
+              'tip': f'{_ff_title(x)} · {x.get("today", "")}'}]
+    x0, y0, x1, y1 = x['box']
+    r = max(logmap._hav(x0, y0, x1, y1) * 0.6, 2.5)
+    view = logmap.region_view((y0 + y1) / 2, (x0 + x1) / 2, r, hmap=560, width=720)
+    pins = [(e[0], e[1], e[2]) for e in x.get('ends') or []]
+    return MAP.svg(None, view=view, width=720, extra=extra, network={'mode': 'flag', 'legs': False}, pins=pins,
+                   title=_ff_title(x), subtitle=f'Today: {x.get("today", "")}')
+
+
+def ff_reach(key: str, whole: bool = False) -> str:
+    x, rule = _ff_find(key)
+    return dumps(MAP.rule_reach(x, whole_line=bool(whole)) if x and not rule else None)
+
+
+def _rules_now() -> list:
+    import os
+    return lk._read_csv(os.path.join(MAP.dir, 'fallen_flags.csv'), legsync.FALLEN_FLAG_COLUMNS)
+
+
+def ff_assign(key: str, flag: str, certainty: str = 'likely', note: str = '', whole: bool = False) -> str:
+    """The change record for "say whose it was" on a section: the rule the studio would append."""
+    x, rule = _ff_find(key)
+    if not x or rule:
+        return 'null'
+    from datetime import date as _d
+    row = {'line': x['line'] or '(UNNAMED)', 'owner': x['owner'],
+           'where': '' if (whole and x['line'] and not x.get('seed')) else MAP.section_where(x),
+           'flag': (flag or '').strip(), 'certainty': certainty or 'likely',
+           'note': (note or '').strip() or f'Fallen Flags Studio {_d.today().isoformat()} (Lite)'}
+    cur = _keyed('flags', _rules_now())
+    k = legsync.key_of('flags', row)
+    if k in cur:
+        return dumps(_diff('flags', {k: cur[k]}, {k: {**cur[k], **{c: row[c] for c in ('flag', 'certainty', 'note')}}}) or None)
+    return dumps([{'file': 'flags', 'kind': 'add', 'row': row}])
+
+
+def ff_edit(i: int, flag: str = '', certainty: str = '', note: str = '', delete: bool = False) -> str:
+    rows = _rules_now()
+    if not 0 <= int(i) < len(rows):
+        return 'null'
+    old = rows[int(i)]
+    k = legsync.key_of('flags', old)
+    if delete:
+        return dumps([{'file': 'flags', 'kind': 'delete', 'key': k, 'old': old}])
+    new = {**old, 'flag': (flag or old['flag']).strip(), 'certainty': certainty or old['certainty'], 'note': note}
+    return dumps(_diff('flags', {k: old}, {k: new}) or None)

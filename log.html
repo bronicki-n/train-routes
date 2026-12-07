@@ -78,6 +78,16 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .form input,.form select{width:100%}
 .form textarea{min-height:64px}
 .problems{color:var(--amber);font-size:14px;margin-top:8px}
+.split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+.pick{display:block;width:100%;text-align:left;background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:9px 12px;margin-bottom:6px;color:var(--ink);cursor:pointer}
+.pick[aria-current=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.pick b{color:var(--gold)}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:2px 10px;margin:2px;font-size:14px}
+.chip button{background:none;border:0;color:var(--ink2);cursor:pointer;font-size:16px;min-width:28px;min-height:28px}
+.ok{color:var(--belt)}.err{color:var(--red)}
+.checks label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;color:var(--ink)}
+.checks input{min-height:auto;width:22px;height:22px}
 .change{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
 a{color:var(--blue)}
 </style>
@@ -93,7 +103,9 @@ a{color:var(--blue)}
 <nav role="tablist" id="tabs" hidden>
   <button role="tab" data-v="home" aria-selected="true">Home</button>
   <button role="tab" data-v="legs" aria-selected="false">Legs</button>
+  <button role="tab" data-v="rooms" aria-selected="false">Rooms</button>
   <button role="tab" data-v="map" aria-selected="false">Map</button>
+  <button role="tab" data-v="flags" aria-selected="false">Fallen flags</button>
   <button role="tab" data-v="costs" aria-selected="false">Costs</button>
   <button role="tab" data-v="posts" aria-selected="false">Posts</button>
   <button role="tab" data-v="changes" aria-selected="false">Changes <span id="nchanges"></span></button>
@@ -130,6 +142,18 @@ a{color:var(--blue)}
     </div>
     <div class="map" id="bigmap"></div>
   </section>
+  <section id="v-rooms" hidden>
+    <div class="row" style="margin-bottom:10px"><select id="rperiod" aria-label="Period"></select><span class="muted" id="rsum"></span></div>
+    <div class="split"><div id="rlegs"></div><div id="rplan"><p class="muted">Pick a leg.</p></div></div>
+  </section>
+  <section id="v-flags" hidden>
+    <div class="row" style="margin-bottom:10px">
+      <div class="seg" id="ffmode" role="group" aria-label="Show"><button data-m="todo" aria-pressed="true">To identify</button><button data-m="rules" aria-pressed="false">Rules</button></div>
+      <input id="ffq" type="search" placeholder="Search the rules: line, owner, flag, note" style="flex:1;min-width:200px" hidden>
+      <span class="muted" id="ffstat"></span>
+    </div>
+    <div class="split"><div id="fflist"></div><div><div class="map" id="ffmap"></div><div id="ffpanel" class="panel" style="margin-top:12px" hidden></div></div></div>
+  </section>
   <section id="v-costs" hidden></section>
   <section id="v-changes" hidden></section>
   <section id="v-posts" hidden>
@@ -142,7 +166,7 @@ a{color:var(--blue)}
   </section>
 </main>
 <dialog id="formdlg"><div id="formbody"></div></dialog>
-<datalist id="dl-services"></datalist><datalist id="dl-places"></datalist><datalist id="dl-people"></datalist><datalist id="dl-status"></datalist>
+<datalist id="dl-services"></datalist><datalist id="dl-places"></datalist><datalist id="dl-people"></datalist><datalist id="dl-status"></datalist><datalist id="dl-flags"></datalist>
 <dialog id="legdlg"><div id="legbody"></div><div class="row" style="margin-top:12px"><button class="btn ghost" id="legclose">Close</button></div></dialog>
 <dialog id="setdlg">
   <h2>Settings</h2>
@@ -247,7 +271,7 @@ async function boot() {
     if (e.path === 'snapshot/rev.json') { META.rev = JSON.parse(new TextDecoder().decode(rec.data)); continue; }
     if (e.path === 'taken/log.json') { META.taken = new TextDecoder().decode(rec.data); continue; }
     if (e.path.startsWith('outbox/')) continue;
-    if (SYNCED.includes(e.path)) py.FS.writeFile('/base/' + e.path.slice(9), rec.data);
+    if (e.path.startsWith('snapshot/')) { const b = '/base/' + e.path.slice(9); py.FS.mkdirTree(b.slice(0, b.lastIndexOf('/'))); py.FS.writeFile(b, rec.data); }
     const dst = e.path.startsWith('snapshot/') ? '/log/' + e.path.slice(9) : '/studio/' + e.path.slice(7);
     py.FS.mkdirTree(dst.slice(0, dst.lastIndexOf('/')));
     py.FS.writeFile(dst, rec.data);
@@ -292,7 +316,7 @@ function show(v) {
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.v === v);
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + v;
   localStorage.setItem('lite.view', v);
-  if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, map: renderMap, costs: renderCosts, posts: renderPost, changes: renderChanges})[v](); }
+  if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, rooms: renderRooms, map: renderMap, flags: renderFlags, costs: renderCosts, posts: renderPost, changes: renderChanges})[v](); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
 
@@ -464,12 +488,16 @@ function nowIso() {
     `${o >= 0 ? '+' : '-'}${pad(Math.floor(Math.abs(o) / 60))}:${pad(Math.abs(o) % 60)}`;
 }
 async function record(r) {
-  if (!r) return false;
-  const dev = settings().device, seq = Date.now(), d = new Date();
+  const list = Array.isArray(r) ? r : (r ? [r] : []);
+  if (!list.length) return false;
+  const dev = settings().device, t0 = Date.now(), d = new Date(), made = nowIso();
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-  Object.assign(r, {v: 1, device: dev, seq, made: nowIso(), base_rev: (META.rev && META.rev.rev) || 0});
-  const path = `outbox/${dev}/${stamp}-${seq}.json`;
-  await dbPut('queue', path, {path, rec: r});
+  for (let i = 0; i < list.length; i++) {
+    const seq = t0 + i;
+    Object.assign(list[i], {v: 1, device: dev, seq, made, base_rev: (META.rev && META.rev.rev) || 0});
+    const path = `outbox/${dev}/${stamp}-${seq}.json`;
+    await dbPut('queue', path, {path, rec: list[i]});
+  }
   await refreshAll();
   flush();
   return true;
@@ -635,6 +663,156 @@ function renderChanges() {
     <div class="row" style="margin-top:10px"><button class="btn ghost" id="sendnow">Send now</button></div></div>`;
   $('#sendnow').onclick = () => flush();
 }
+// ---------------------------------------------------------------- Rooms (the Mac's Rooms tab)
+let RLEG = localStorage.getItem('lite.rleg') || '';
+function renderRooms() {
+  const per = JSON.parse(api.room_periods());
+  const want = localStorage.getItem('lite.rperiod');
+  $('#rperiod').innerHTML = per.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).reverse().join('');
+  if (want && per.some(p => p.key === want)) $('#rperiod').value = want;
+  if (!per.length) { $('#rlegs').innerHTML = '<p class="muted">No overnight legs yet.</p>'; return; }
+  roomLegs();
+}
+$('#rperiod').onchange = () => { localStorage.setItem('lite.rperiod', $('#rperiod').value); RLEG = ''; roomLegs(); };
+function roomLegs() {
+  const legs = JSON.parse(api.room_legs($('#rperiod').value));
+  const done = legs.filter(l => !l.unassigned && !l.errors).length;
+  $('#rsum').textContent = `${done} of ${legs.length} overnight legs fully roomed`;
+  if (!legs.some(l => l.id === RLEG)) RLEG = (legs.find(l => l.unassigned || l.errors) || legs[0] || {}).id || '';
+  $('#rlegs').innerHTML = legs.map(l => {
+    const st = l.errors ? `<span class="err">${l.errors} problem${l.errors > 1 ? 's' : ''}</span>` :
+      l.unassigned ? `<span class="warn">${l.unassigned} without a room</span>` : '<span class="ok">all roomed</span>';
+    return `<button class="pick" data-rleg="${esc(l.id)}" aria-current="${l.id === RLEG}"><b>${esc(l.id)}</b>${l.new ? '<span class="badge new">new</span>' : ''} · ${esc(l.date)} · ${esc(l.from)} → ${esc(l.to)}
+      <div class="muted">${esc(l.cars)} · ${l.aboard} aboard · ${st}</div></button>`;
+  }).join('');
+  roomPlan();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-rleg]'); if (b) { RLEG = b.dataset.rleg; localStorage.setItem('lite.rleg', RLEG);
+  document.querySelectorAll('[data-rleg]').forEach(x => x.setAttribute('aria-current', x === b)); roomPlan(); } });
+let RPLAN = null;
+function roomPlan() {
+  if (!RLEG) { $('#rplan').innerHTML = ''; return; }
+  const p = RPLAN = JSON.parse(api.room_plan(RLEG));
+  const issues = p.issues.map(i => `<div class="${i.level === 'error' ? 'err' : 'warn'}">${esc(i.message)}</div>`).join('');
+  const cars = p.cars.map(c => `<div class="panel"><h2>${esc(c.name)} <span class="muted">${esc(c.code)}</span></h2><table><tbody>
+    ${c.rooms.map(r => `<tr><td><b>${esc(r.room)}</b><div class="muted">${esc(r.kind)}${r.capacity ? ' · ' + r.capacity : ''}</div></td>
+      <td>${r.people.map(n => `<span class="chip">${esc(n)}</span>`).join('') || '<span class="muted">empty</span>'}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td>
+      <td class="n"><button class="btn ghost" data-setroom="${esc(c.code)}|${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`).join('');
+  $('#rplan').innerHTML = `<div class="panel"><h2>${esc(p.label)}${p.new ? '<span class="badge new">new</span>' : ''}</h2>
+    <div class="muted">${esc(p.service)}</div>
+    <div class="row" style="margin:10px 0">
+      ${p.previous ? `<button class="btn" data-rcopy="${esc(p.previous.id)}">Copy from ${esc(p.previous.id)}</button>` : ''}
+      ${p.sources.length ? `<select id="rsrc" aria-label="Copy rooms from a leg with the same cars"><option value="">Copy from a leg with the same cars (${p.sources.length})…</option>
+        ${p.sources.map(x => `<option value="${esc(x.id)}">${esc(x.label)} · ${x.rooms} rooms</option>`).join('')}</select>` : ''}
+      <button class="btn ghost" id="rclear">Clear all rooms</button></div>
+    ${p.previous && p.previous.left_out.length ? `<div class="muted">Copying from ${esc(p.previous.id)} would leave out: ${esc(p.previous.left_out.join(', '))}</div>` : ''}
+    ${issues ? `<div style="margin:8px 0">${issues}</div>` : ''}
+    <div style="margin-top:8px"><b>Needs a room:</b> ${p.unassigned.map(n => `<span class="chip">${esc(n)}</span>`).join('') || '<span class="ok">nobody</span>'}</div>
+    <div style="margin-top:8px"><b>Extra people</b> <span class="muted">(in no post or statistic)</span>: ${p.virtual.map(n => `<span class="chip">${esc(n)}${p.can_virtual ? `<button data-rvirt="${esc(n)}" aria-label="Remove ${esc(n)}">×</button>` : ''}</span>`).join('') || '<span class="muted">none</span>'}
+      ${p.can_virtual ? `<div class="row" style="margin-top:6px"><input id="rvname" placeholder="Add an extra person (e.g. Porter #3)" list="dl-people" style="flex:1"><button class="btn ghost" id="rvadd">Add</button></div>` : ''}</div></div>${cars}`;
+  const run = async (op, args) => { await record(JSON.parse(api.rooms_change(RLEG, op, JSON.stringify(args || {})))); };
+  $('#rclear').onclick = () => confirm(`Clear every room on ${RLEG}?`) && run('clear');
+  if ($('#rsrc')) $('#rsrc').onchange = () => $('#rsrc').value && confirm(`Replace ${RLEG}'s rooms with ${$('#rsrc').value}'s?`) && run('copy', {from: $('#rsrc').value});
+  if ($('#rvadd')) $('#rvadd').onclick = () => $('#rvname').value.trim() && run('add_virtual', {name: $('#rvname').value.trim()});
+}
+document.addEventListener('click', async e => {
+  const c = e.target.closest('[data-rcopy]');
+  if (c && confirm(`Replace ${RLEG}'s rooms with ${c.dataset.rcopy}'s?`)) await record(JSON.parse(api.rooms_change(RLEG, 'copy', JSON.stringify({from: c.dataset.rcopy}))));
+  const v = e.target.closest('[data-rvirt]');
+  if (v) await record(JSON.parse(api.rooms_change(RLEG, 'remove_virtual', JSON.stringify({name: v.dataset.rvirt}))));
+  const s = e.target.closest('[data-setroom]');
+  if (s) openSetRoom(...s.dataset.setroom.split('|'));
+});
+function openSetRoom(car, room) {
+  const p = RPLAN, c = p.cars.find(x => x.code === car), r = c.rooms.find(x => x.room === room);
+  $('#formbody').oninput = null;
+  $('#formbody').innerHTML = `<h2>${esc(c.name)} ${esc(room)} · ${esc(p.id)}</h2><p class="muted">${esc(r.kind)}${r.capacity ? ', for ' + r.capacity : ''}</p>
+    <div class="checks">${p.aboard.map(n => { const at = p.assigned[n]; const here = r.people.includes(n);
+      const where = at && !here ? ` <span class="muted">(now in ${esc((p.cars.find(x => x.code === at[0]) || {name: at[0]}).name)} ${esc(at[1])})</span>` : '';
+      return `<label><input type="checkbox" value="${esc(n)}" ${here ? 'checked' : ''}> ${esc(n)}${where}</label>`; }).join('')}</div>
+    <div class="form" style="margin-top:8px">${field('Note', 'rs_note', r.note, '', 'w4')}</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="rs_save">Save</button><button class="btn ghost" id="rs_cancel">Cancel</button></div>`;
+  $('#rs_cancel').onclick = () => $('#formdlg').close();
+  $('#rs_save').onclick = async () => {
+    const names = [...document.querySelectorAll('#formbody .checks input:checked')].map(x => x.value);
+    $('#formdlg').close();
+    await record(JSON.parse(api.rooms_change(p.id, 'set', JSON.stringify({car, room, names, note: $('#rs_note').value}))));
+  };
+  $('#formdlg').showModal();
+}
+// refresh the Rooms tab in place after a change there
+const _refreshAll = refreshAll;
+refreshAll = async function () { await _refreshAll(); if (localStorage.getItem('lite.view') === 'rooms' && RLEG) roomPlan(); };
+
+// ---------------------------------------------------------------- Fallen flags (the Mac's Fallen Flags studio)
+let FFMODE = 'todo', FFCUR = '', FFCODES = null;
+function renderFlags() {
+  $('#fflist').innerHTML = '<p class="muted">Finding the track whose 1950 owner isn\'t known yet… (a little while)</p>';
+  setTimeout(() => {
+    const st = JSON.parse(api.ff_status()), gap = st.total - st.identified;
+    $('#ffstat').textContent = `${gap.toLocaleString('en-US', {maximumFractionDigits: 1})} mi of the log's ${Math.round(st.total).toLocaleString('en-US')} map miles unidentified`;
+    if (!FFCODES) { FFCODES = JSON.parse(api.ff_codes()); $('#dl-flags').innerHTML = FFCODES.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join(''); }
+    ffList();
+  }, 30);
+}
+document.querySelectorAll('#ffmode button').forEach(b => b.onclick = () => {
+  FFMODE = b.dataset.m; document.querySelectorAll('#ffmode button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('#ffq').hidden = FFMODE !== 'rules'; FFCUR = ''; $('#ffmap').innerHTML = ''; $('#ffpanel').hidden = true; ffList(); });
+$('#ffq').oninput = () => ffList();
+function ffList() {
+  if (FFMODE === 'todo') {
+    const secs = JSON.parse(api.ff_sections());
+    $('#fflist').innerHTML = secs.length ? secs.map(x => `<button class="pick" data-ff="${esc(x.key)}" aria-current="${x.key === FFCUR}"><b>${esc(x.title)}</b> <span class="muted">${esc(x.owner)}</span>
+      <div class="muted">${x.log_miles.toFixed(1)} mi of the log · ${x.track_miles.toFixed(1)} mi of track · ${x.legs.length} leg${x.legs.length === 1 ? '' : 's'}</div></button>`).join('')
+      : '<p class="ok">Every mile of the log has its fallen flag.</p>';
+    if (!FFCUR && secs.length) ffPick(secs[0].key);
+  } else {
+    const rules = JSON.parse(api.ff_rules($('#ffq').value));
+    $('#fflist').innerHTML = `<p class="muted">${rules.length} rule${rules.length === 1 ? '' : 's'}${rules.length > 80 ? ', first 80 shown: search to narrow' : ''}</p>` +
+      rules.slice(0, 80).map(r => `<button class="pick" data-ff="rule:${r.i}" aria-current="${'rule:' + r.i === FFCUR}"><b>${esc(r.flag_name)}</b> · ${esc(r.line === '(UNNAMED)' ? '(no name)' : r.line)} <span class="muted">${esc(r.owner)}</span>
+        <div class="muted">${esc(r.where || 'whole line')} · ${esc(r.certainty || '?')}${r.note ? ' · ' + esc(r.note) : ''}</div></button>`).join('');
+  }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-ff]'); if (b) { document.querySelectorAll('[data-ff]').forEach(x => x.setAttribute('aria-current', x === b)); ffPick(b.dataset.ff); } });
+function ffPick(key) {
+  FFCUR = key;
+  $('#ffmap').innerHTML = '<p class="muted" style="padding:10px">Drawing…</p>';
+  setTimeout(() => {
+    $('#ffmap').innerHTML = api.ff_map(key);
+    const st = JSON.parse(api.ff_status()), cert = c => ['sure', 'likely', 'guess'].map(x => `<option ${x === c ? 'selected' : ''}>${x}</option>`).join('');
+    const ro = st.can_edit ? '' : '<p class="warn">Editing rules here needs the Mac\'s 7 Dec update; until then this is read-only.</p>';
+    if (key.startsWith('rule:')) {
+      const i = +key.slice(5), r = JSON.parse(api.ff_rules('')).find(x => x.i === i);
+      $('#ffpanel').innerHTML = `<h2>Rule ${i + 2}: ${esc(r.line === '(UNNAMED)' ? '(no name)' : r.line)} (${esc(r.owner)})</h2>
+        <div class="muted">${esc(r.where || 'whole line')} · ${esc(r.kind)} · tags ${(+r.track_miles || 0).toFixed(1)} mi of track, ${(+r.log_miles || 0).toFixed(1)} of the log</div>${ro}
+        <div class="form" style="margin-top:8px"><label>Fallen flag<input id="ff_flag" list="dl-flags" value="${esc(r.flag)}"></label>
+          <label>Certainty<select id="ff_cert">${cert(r.certainty)}</select></label>${field('Note', 'ff_note', r.note, '', 'w4')}</div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="ff_save" ${st.can_edit ? '' : 'disabled'}>Save changes</button>
+          <button class="btn ghost" id="ff_del" ${st.can_edit ? '' : 'disabled'}>Delete rule</button></div>`;
+      $('#ff_save').onclick = async () => { if (await record(JSON.parse(api.ff_edit(i, flagCode($('#ff_flag').value), $('#ff_cert').value, $('#ff_note').value, false)))) ffAfter(); };
+      $('#ff_del').onclick = async () => { if (confirm('Delete this rule?') && await record(JSON.parse(api.ff_edit(i, '', '', '', true)))) { FFCUR = ''; ffAfter(); } };
+    } else {
+      const x = JSON.parse(api.ff_sections()).find(s => s.key === key); if (!x) return;
+      const ends = x.ends.map((e, j) => `<div><b>${j ? 'To' : 'From'}</b> ${esc(e[0])}<br><span class="muted">joins: ${esc(e[1].join(', ') || 'nothing identified')}</span></div>`).join('');
+      $('#ffpanel').innerHTML = `<h2>${esc(x.title)}</h2><div>Today: ${esc(x.today)} <span class="muted">(${esc(x.owner)})</span></div>
+        <div class="muted">${x.log_miles.toFixed(1)} mi of the log · ${x.track_miles.toFixed(1)} mi of track · ${esc(x.legs.join(', '))}</div>${ends}${ro}
+        <div class="form" style="margin-top:8px"><label>Fallen flag (c. 1950 owner)<input id="ff_flag" list="dl-flags" value="${esc(x.guess)}" placeholder="e.g. PRR"></label>
+          <label>Certainty<select id="ff_cert">${cert('likely')}</select></label>
+          ${x.line ? `<label>Tag<select id="ff_scope"><option value="">this stretch only</option><option value="1">the whole line</option></select></label>` : ''}
+          ${field('Note (optional)', 'ff_note', '', '', 'w4')}</div><p class="muted" id="ff_reach"></p>
+        <div class="row"><button class="btn" id="ff_save" ${st.can_edit ? '' : 'disabled'}>Save</button></div>`;
+      const reach = () => { $('#ff_reach').textContent = `Saving tags ${(+JSON.parse(api.ff_reach(key, !!($('#ff_scope') && $('#ff_scope').value)))).toFixed(1)} mi of track.`; };
+      if ($('#ff_scope')) $('#ff_scope').onchange = reach; reach();
+      $('#ff_save').onclick = async () => {
+        const code = flagCode($('#ff_flag').value); if (!code) { $('#ff_reach').textContent = 'Pick a fallen flag first.'; return; }
+        if (await record(JSON.parse(api.ff_assign(key, code, $('#ff_cert').value, $('#ff_note').value, !!($('#ff_scope') && $('#ff_scope').value))))) { FFCUR = ''; ffAfter(); }
+      };
+    }
+    $('#ffpanel').hidden = false;
+  }, 30);
+}
+const flagCode = v => { v = (v || '').trim(); const m = (FFCODES || []).find(c => c.code === v || c.name.toLowerCase() === v.toLowerCase()); return m ? m.code : v; };
+function ffAfter() { rendered.flags = true; show('flags'); renderFlags(); }
 
 boot().catch(e => { console.error(e); status('Could not start: ' + e.message); });
 </script>
