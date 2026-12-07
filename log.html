@@ -29,9 +29,24 @@ header a{color:rgba(255,255,255,.85);font-size:14px}
 #bar{height:4px;background:rgba(255,255,255,.15);border-radius:2px;width:140px;overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
 .ib{background:none;border:1px solid rgba(255,255,255,.3);border-radius:10px;min-width:44px;min-height:44px;color:#fff;cursor:pointer;font-size:20px}
-nav{display:flex;gap:4px;padding:8px max(3vw,10px) 0;background:var(--plat);border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:68px;z-index:4}
-nav button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;min-height:44px;color:var(--ink2);font-weight:600;cursor:pointer;white-space:nowrap}
+nav{display:flex;gap:2px;padding:0 max(3vw,10px);background:var(--plat);border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{flex:1 1 0;background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px;min-height:46px;color:var(--ink2);font-weight:600;cursor:pointer;white-space:nowrap}
 nav button[aria-selected=true]{color:var(--gold);border-bottom-color:var(--gold)}
+.supers{background:var(--raised);position:sticky;top:68px;z-index:4}
+.supers button{font-size:15px}
+.subs{position:sticky;top:114px;z-index:4}
+.subs button{font-size:14px;font-weight:500}
+nav .n{display:inline-block;background:var(--amber);color:#2b1d00;border-radius:9px;font-size:12px;padding:0 6px;margin-left:4px}
+.ta{position:fixed;z-index:1000;background:var(--plat);border:1px solid var(--blue);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);overflow:hidden;max-height:50vh;overflow-y:auto}
+.ta div{padding:10px 12px;min-height:44px;cursor:pointer;border-top:1px solid var(--line)}
+.ta div:first-child{border-top:0}
+.ta div[aria-selected=true]{background:var(--bluef);color:#fff}
+.ta small{color:var(--ink3);margin-left:6px}.ta div[aria-selected=true] small{color:rgba(255,255,255,.8)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips button{background:var(--raised);border:1px solid var(--line);border-radius:16px;min-height:40px;padding:0 14px;color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--bluef);border-color:var(--bluef);color:#fff}
+.scroll{overflow:auto;background:var(--deep);border-radius:10px}
+iframe.preview{width:100%;min-height:520px;border:0;border-radius:10px;background:#fff}
 main{padding:18px max(3vw,14px) 40px;max-width:1400px;margin:0 auto}
 section[hidden]{display:none}
 h2{margin:0 0 10px;font-size:18px;border-left:4px solid var(--gold);padding-left:10px}
@@ -100,16 +115,8 @@ a{color:var(--blue)}
   <span id="status">Starting…</span><div id="bar"><i></i></div>
   <button class="ib" id="gear" aria-label="Settings" title="Settings">⚙</button>
 </header>
-<nav role="tablist" id="tabs" hidden>
-  <button role="tab" data-v="home" aria-selected="true">Home</button>
-  <button role="tab" data-v="legs" aria-selected="false">Legs</button>
-  <button role="tab" data-v="rooms" aria-selected="false">Rooms</button>
-  <button role="tab" data-v="map" aria-selected="false">Map</button>
-  <button role="tab" data-v="flags" aria-selected="false">Fallen flags</button>
-  <button role="tab" data-v="costs" aria-selected="false">Costs</button>
-  <button role="tab" data-v="posts" aria-selected="false">Posts</button>
-  <button role="tab" data-v="changes" aria-selected="false">Changes <span id="nchanges"></span></button>
-</nav>
+<nav id="supers" class="supers" role="tablist" aria-label="Sections" hidden></nav>
+<nav id="subs" class="subs" role="tablist" aria-label="Tabs" hidden></nav>
 <main>
   <section id="setup" hidden>
     <div class="panel" style="max-width:640px">
@@ -135,7 +142,8 @@ a{color:var(--blue)}
   </section>
   <section id="v-map" hidden>
     <div class="row" style="margin-bottom:10px">
-      <select id="scope" aria-label="What to draw"></select>
+      <input id="scope" placeholder="Type a month, trip or person (e.g. July, T39, Judith)" style="flex:1;min-width:240px" aria-label="What to draw">
+      <button class="btn ghost" id="scope-all">All</button>
       <div class="seg" id="mode" role="group" aria-label="Colour by">
         <button data-m="kind" aria-pressed="true">By kind</button><button data-m="operator" aria-pressed="false">Operator</button><button data-m="owner" aria-pressed="false">Track owner</button>
       </div>
@@ -143,7 +151,7 @@ a{color:var(--blue)}
     <div class="map" id="bigmap"></div>
   </section>
   <section id="v-rooms" hidden>
-    <div class="row" style="margin-bottom:10px"><select id="rperiod" aria-label="Period"></select><span class="muted" id="rsum"></span></div>
+    <div class="chips" id="rperiod" role="group" aria-label="Period"></div><p class="muted" id="rsum"></p>
     <div class="split"><div id="rlegs"></div><div id="rplan"><p class="muted">Pick a leg.</p></div></div>
   </section>
   <section id="v-flags" hidden>
@@ -155,10 +163,15 @@ a{color:var(--blue)}
     <div class="split"><div id="fflist"></div><div><div class="map" id="ffmap"></div><div id="ffpanel" class="panel" style="margin-top:12px" hidden></div></div></div>
   </section>
   <section id="v-costs" hidden></section>
+  <section id="v-threads" hidden></section><section id="v-problems" hidden></section><section id="v-trips" hidden></section>
+  <section id="v-pv" hidden></section><section id="v-people" hidden></section><section id="v-family" hidden></section>
+  <section id="v-cars" hidden></section><section id="v-boards" hidden></section><section id="v-layovers" hidden></section>
+  <section id="v-records" hidden></section><section id="v-hooks" hidden></section><section id="v-info" hidden></section>
+  <section id="v-tbox" hidden></section>
   <section id="v-changes" hidden></section>
   <section id="v-posts" hidden>
     <div class="row" style="margin-bottom:10px">
-      <select id="period" aria-label="Period"></select>
+      <div class="chips" id="period" role="group" aria-label="Period"></div>
       <label class="row muted"><input type="checkbox" id="onlythreads" style="min-height:auto"> Only legs with threads</label>
       <button class="btn" id="copy">Copy</button>
     </div>
@@ -185,7 +198,7 @@ const num = x => x == null ? '—' : Math.round(x).toLocaleString('en-US');
 function status(t, p) { $('#status').textContent = t; if (p != null) $('#bar i').style.width = Math.round(p * 100) + '%'; }
 const MAP_FILES = ['rail_network.pkl.gz', 'basemap.pkl.gz', 'track_speeds.pkl.gz', 'places.json', 'commuter_stations.csv',
   'yard_names.csv', 'line_names.csv', 'train_stops.json', 'joint_companies.csv', 'owner_overrides.csv', 'future_tracks.json', 'fallen_flags.csv'];
-let py = null, api = null, LEGS = [], TRIPS = [], META = {}, PENDING = [], QUEUED = new Set();
+let py = null, api = null, LEGS = [], TRIPS = [], META = {}, PENDING = [], QUEUED = new Set(), TI = null;
 const SYNCED = ['snapshot/train_log.csv', 'snapshot/threads.csv', 'snapshot/rooms.csv'];
 
 // ---------------------------------------------------------------- this device's copy (IndexedDB)
@@ -297,14 +310,11 @@ lite_api.start('/log')
   META.list = list;
   await applyPending();
   const sg = JSON.parse(api.suggestions());
-  $('#dl-services').innerHTML = sg.services.map(x => `<option value="${esc(x)}">`).join('');
-  $('#dl-places').innerHTML = sg.places.map(x => `<option value="${esc(x)}">`).join('');
-  $('#dl-people').innerHTML = sg.people.map(x => `<option value="${esc(x)}">`).join('');
-  $('#dl-status').innerHTML = sg.statuses.map(x => `<option value="${esc(x)}">`).join('');
+  TI = JSON.parse(api.type_index()); TI.statuses = sg.statuses.map(x => [x, x, [], 0]);
   const rev = META.rev ? `log revision ${META.rev.rev}, sent ${new Date(META.rev.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}` : '';
   status((META.online ? 'Up to date' : 'Offline: your saved copy') + (rev ? ' · ' + rev : ''), 1);
   setTimeout(() => { $('#bar').style.display = 'none'; }, 800);
-  $('#setup').hidden = true; $('#tabs').hidden = false;
+  $('#setup').hidden = true; $('#supers').hidden = false;
   fillScopes(); fillPeriods();
   show(localStorage.getItem('lite.view') || 'home');
   flush();
@@ -312,13 +322,47 @@ lite_api.start('/log')
 
 // ---------------------------------------------------------------- views
 const rendered = {};
+const SUPER = [
+  {id: 'home', label: 'Home', subs: [['home', 'Home']]},
+  {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['threads', 'Threads'], ['problems', 'Problems']]},
+  {id: 'trips', label: 'Trip logistics', subs: [['trips', 'Trips'], ['costs', 'Costs'], ['pv', 'PV forms']]},
+  {id: 'pc', label: 'People & cars', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars']]},
+  {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['boards', 'Stations & routes'], ['flags', 'Fallen flags']]},
+  {id: 'stats', label: 'Stats', subs: [['layovers', 'Layovers & leaderboard'], ['records', 'Records'], ['hooks', 'Hooks & yearbook']]},
+  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts'], ['tbox', 'Thread box'], ['rooms', 'Rooms'], ['changes', 'Sync']]},
+];
+const superOf = v => SUPER.find(g => g.subs.some(x => x[0] === v)) || SUPER[0];
+let CHANGES_N = 0;
+function drawNav(v) {
+  const g = superOf(v), cnt = CHANGES_N ? `<span class="n">${CHANGES_N}</span>` : '';
+  $('#supers').innerHTML = SUPER.map((x, i) => `<button role="tab" data-super="${x.id}" aria-selected="${x === g}" title="Option+${i + 1}">${esc(x.label)}${x.id === 'publish' ? cnt : ''}</button>`).join('');
+  $('#subs').innerHTML = g.subs.map(([id, lab]) => `<button role="tab" data-v="${id}" aria-selected="${id === v}">${esc(lab)}${id === 'changes' ? cnt : ''}</button>`).join('');
+  $('#subs').hidden = g.subs.length < 2;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#supers [data-super]'); if (b) { const g = SUPER.find(x => x.id === b.dataset.super); show(localStorage.getItem('lite.last.' + g.id) || g.subs[0][0]); }
+  const t = e.target.closest('#subs [data-v]'); if (t) show(t.dataset.v);
+});
+document.addEventListener('keydown', e => {      // the Mac's keys: Option+1..7 a section, Option+[ and ] the tabs in it
+  if (!e.altKey || !api || document.querySelector('dialog[open]')) return;
+  const d = /^Digit([1-9])$/.exec(e.code);
+  if (d && SUPER[+d[1] - 1]) { e.preventDefault(); const g = SUPER[+d[1] - 1]; show(localStorage.getItem('lite.last.' + g.id) || g.subs[0][0]); }
+  if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+    e.preventDefault(); const v = localStorage.getItem('lite.view') || 'home', g = superOf(v), i = g.subs.findIndex(x => x[0] === v);
+    show(g.subs[(i + (e.code === 'BracketRight' ? 1 : g.subs.length - 1)) % g.subs.length][0]);
+  }
+});
 function show(v) {
-  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.v === v);
+  if (!SUPER.some(g => g.subs.some(x => x[0] === v))) v = 'home';
+  drawNav(v);
+  localStorage.setItem('lite.last.' + superOf(v).id, v);
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + v;
   localStorage.setItem('lite.view', v);
-  if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, rooms: renderRooms, map: renderMap, flags: renderFlags, costs: renderCosts, posts: renderPost, changes: renderChanges})[v](); }
+  if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, rooms: renderRooms, map: renderMap, flags: renderFlags, costs: renderCosts,
+    posts: renderPost, changes: renderChanges, threads: renderThreads, problems: renderProblems, trips: renderTrips, pv: renderPV, people: renderPeople,
+    family: renderFamily, cars: renderCars, boards: renderBoards, layovers: renderLayovers, records: renderRecords, hooks: renderHooks, info: renderInfo,
+    tbox: renderTbox})[v](); }
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
 
 function renderHome() {
   const d = JSON.parse(api.home()), k = d.kpis;
@@ -392,19 +436,20 @@ document.addEventListener('click', e => { const t = e.target.closest('[data-leg]
 $('#legclose').onclick = () => $('#legdlg').close();
 
 let mapMode = 'kind';
+let SCOPE = localStorage.getItem('lite.scope') || 'all', SCOPES = [];
 function fillScopes() {
-  const s = JSON.parse(api.map_scopes());
-  $('#scope').innerHTML = '<option value="all">All months</option>' +
-    '<optgroup label="Months">' + s.months.map(m => `<option value="${esc(m.value)}">${esc(m.label)}</option>`).join('') + '</optgroup>' +
-    '<optgroup label="Trips">' + s.trips.map(m => `<option value="${esc(m.value)}">${esc(m.label)}</option>`).join('') + '</optgroup>';
-  $('#scope').value = localStorage.getItem('lite.scope') || 'all';
-  if (!$('#scope').value) $('#scope').value = 'all';
+  const sc = JSON.parse(api.map_scopes());
+  SCOPES = [['all', 'All months', ['all'], 9]].concat(
+    sc.months.map(m => [m.value, m.label, [m.value], 3]), sc.trips.map(t => [t.value, t.label, [t.label.split(' · ')[0]], 2]),
+    (TI ? TI.people : []).map(p => ['person:' + p[0], p[0] + ' (everywhere they went)', [], 1]));
+  const cur = SCOPES.find(x => x[0] === SCOPE) || SCOPES[0]; SCOPE = cur[0]; $('#scope').value = SCOPE === 'all' ? '' : cur[1];
 }
 function renderMap() {
   $('#bigmap').innerHTML = '<p class="muted" style="padding:10px">Drawing…</p>';
-  setTimeout(() => { $('#bigmap').innerHTML = api.map_svg($('#scope').value, mapMode, ''); }, 30);
+  setTimeout(() => { $('#bigmap').innerHTML = api.map_svg(SCOPE, mapMode, ''); }, 30);
 }
-$('#scope').onchange = () => { localStorage.setItem('lite.scope', $('#scope').value); renderMap(); };
+function setScope(v) { SCOPE = v; localStorage.setItem('lite.scope', v); const it = SCOPES.find(x => x[0] === v); $('#scope').value = v === 'all' ? '' : (it ? it[1] : v); renderMap(); }
+$('#scope-all').onclick = () => setScope('all');
 document.querySelectorAll('#mode button').forEach(b => b.onclick = () => {
   mapMode = b.dataset.m; document.querySelectorAll('#mode button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderMap(); });
 
@@ -422,17 +467,20 @@ function renderCosts() {
     ${tbl('By month', d.months)}</div>${tbl('By trip', [...d.trips].reverse())}`;
 }
 
+let PERIOD = localStorage.getItem('lite.period') || '';
 function fillPeriods() {
   const p = JSON.parse(api.periods());
-  $('#period').innerHTML = p.map(x => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).reverse().join('');
+  if (!p.some(x => x.key === PERIOD)) PERIOD = (p[p.length - 1] || {}).key || '';
+  $('#period').innerHTML = p.map(x => `<button data-period="${esc(x.key)}" aria-pressed="${x.key === PERIOD}">${esc(x.label)}</button>`).reverse().join('');
 }
-function renderPost() { $('#post').value = api.period_post($('#period').value, $('#onlythreads').checked); }
-$('#period').onchange = renderPost; $('#onlythreads').onchange = renderPost;
+function renderPost() { fillPeriods(); $('#post').value = PERIOD ? api.period_post(PERIOD, $('#onlythreads').checked) : ''; }
+$('#period').onclick = e => { const b = e.target.closest('[data-period]'); if (b) { PERIOD = b.dataset.period; localStorage.setItem('lite.period', PERIOD); renderPost(); } };
+$('#onlythreads').onchange = renderPost;
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#post').value); $('#copy').textContent = 'Copied'; } catch { $('#post').select(); } setTimeout(() => $('#copy').textContent = 'Copy', 1500); };
 
 // ---------------------------------------------------------------- settings
 function showSetup(msg) {
-  $('#tabs').hidden = true;
+  $('#supers').hidden = true; $('#subs').hidden = true;
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'setup';
   $('#repo').value = settings().repo; $('#repo-name').textContent = settings().repo; $('#device').value = settings().device;
   $('#setup-msg').textContent = msg || '';
@@ -478,8 +526,8 @@ async function applyPending() {
   recs.sort((a, b) => (a[1].made || '').localeCompare(b[1].made || '') || a[0].localeCompare(b[0]));
   PENDING = JSON.parse(api.overlay(JSON.stringify(recs), META.taken || '{}'));
   LEGS = JSON.parse(api.legs()); TRIPS = JSON.parse(api.trips());
-  const n = PENDING.length;
-  $('#nchanges').textContent = n ? `(${n})` : '';
+  CHANGES_N = PENDING.length;
+  if (api && !$('#supers').hidden) drawNav(localStorage.getItem('lite.view') || 'home');
 }
 const pad = n => String(n).padStart(2, '0');
 function nowIso() {
@@ -538,10 +586,10 @@ function daySel(id, v) {
 }
 function legFormHtml(f, title) {
   return `<h2>${esc(title)}</h2><div class="form">
-    ${field('Date (MM.DD.YY)', 'f_date', f.date, 'inputmode="numeric"')}${field('Service', 'f_service', f.service, 'list="dl-services"', 'w2')}
-    ${field('From', 'f_o_name', f.o_name, 'list="dl-places"', 'w2')}${field('Departs (HHMM)', 'f_o_time', f.o_time, 'inputmode="numeric"')}${daySel('f_o_day', f.o_day)}
-    ${field('To', 'f_d_name', f.d_name, 'list="dl-places"', 'w2')}${field('Arrives (HHMM)', 'f_d_time', f.d_time, 'inputmode="numeric"')}${daySel('f_d_day', f.d_day)}
-    ${field('Aboard (names, separated by ;)', 'f_people', f.people, 'list="dl-people"', 'w4')}
+    ${field('Date (121526, 12/15…)', 'f_date', f.date, 'inputmode="numeric"')}${field('Service', 'f_service', f.service, 'autocomplete="off"', 'w2')}
+    ${field('From (type a code: NCR, WAS…)', 'f_o_name', f.o_name, 'autocomplete="off"', 'w2')}${field('Departs (HHMM)', 'f_o_time', f.o_time, 'inputmode="numeric"')}${daySel('f_o_day', f.o_day)}
+    ${field('To', 'f_d_name', f.d_name, 'autocomplete="off"', 'w2')}${field('Arrives (HHMM)', 'f_d_time', f.d_time, 'inputmode="numeric"')}${daySel('f_d_day', f.d_day)}
+    ${field('Aboard (type names; pick, and keep typing)', 'f_people', f.people, 'autocomplete="off"', 'w4')}
     <label>Miles<input id="f_miles" value="${esc(f.miles)}" inputmode="decimal"></label>
     <label>&nbsp;<button class="btn ghost" id="f_route" type="button">Route the miles</button></label>
     ${field('Duration', 'f_duration', f.duration)}${field('Consist (e.g. FC)', 'f_consist', f.consist)}
@@ -595,7 +643,11 @@ function openLegForm(id) {
     const newId = id || (LEGS.find(l => l.new && !LEGDLG_IDS.has(l.id)) || {}).id;
     if ($('#legdlg').open && id) openLeg(id); else if (newId) openLeg(newId);
   };
+  quick($('#f_o_name'), () => TI.places); quick($('#f_d_name'), () => TI.places); quick($('#f_service'), () => TI.services);
+  quick($('#f_people'), () => TI.people, {multi: true});
+  $('#f_date').addEventListener('blur', () => { $('#f_date').value = normDate($('#f_date').value); check(); });
   $('#formdlg').showModal(); check();
+  if (!id) $('#f_date').focus();
 }
 let LEGDLG_IDS = new Set();
 $('#newleg').onclick = () => { LEGDLG_IDS = new Set(LEGS.filter(l => l.new).map(l => l.id)); openLegForm(''); };
@@ -607,9 +659,10 @@ function openRoomForm(legId, car, room) {
   $('#formbody').innerHTML = `<h2>${car ? 'Edit room' : 'New room'} · ${esc(legId)}</h2><div class="form">
     <label>Car<select id="r_car" ${car ? 'disabled' : ''}>${cars.map(c => `<option value="${esc(c.code)}" ${c.code === car ? 'selected' : ''}>${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></label>
     ${field('Room', 'r_room', room || '', car ? 'disabled' : '')}
-    ${field('Who (names, separated by ;)', 'r_people', cur.people || '', 'list="dl-people"', 'w4')}${field('Note', 'r_note', cur.note || '', '', 'w4')}</div>
+    ${field('Who (type names)', 'r_people', cur.people || '', 'autocomplete="off"', 'w4')}${field('Note', 'r_note', cur.note || '', '', 'w4')}</div>
     <p class="muted">Empty the names to clear the room.</p>
     <div class="row"><button class="btn" id="r_save">Save</button><button class="btn ghost" id="r_cancel">Cancel</button></div>`;
+  quick($('#r_people'), () => TI.people, {multi: true});
   $('#r_cancel').onclick = () => $('#formdlg').close();
   $('#r_save').onclick = async () => {
     const r = JSON.parse(api.rec_room(legId, $('#r_car').value, $('#r_room').value, $('#r_people').value, $('#r_note').value));
@@ -623,10 +676,12 @@ function openThreadForm(legId, threadId) {
   if (!threadId) Object.assign(t, {kind: 'leg', leg_id: legId, date: (LEGDLG && LEGDLG.leg.date) || '', status: 'open'});
   $('#formbody').innerHTML = `<h2>${threadId ? 'Edit thread ' + esc(threadId) : 'New thread'} · ${esc(legId)}</h2><div class="form">
     ${field('Title', 't_title', t.title, '', 'w4')}${field('Link', 't_url', t.url, 'inputmode="url"', 'w4')}
-    ${field('Date', 't_date', t.date)}${field('Time', 't_time', t.time)}${field('Status', 't_status', t.status, 'list="dl-status"')}
-    ${field('Where', 't_location', t.location, 'list="dl-places"', 'w2')}${field('Who (separated by ;)', 't_participants', t.participants, 'list="dl-people"', 'w4')}
+    ${field('Date', 't_date', t.date)}${field('Time', 't_time', t.time)}${field('Status', 't_status', t.status, 'autocomplete="off"')}
+    ${field('Where', 't_location', t.location, 'autocomplete="off"', 'w2')}${field('Who (type names)', 't_participants', t.participants, 'autocomplete="off"', 'w4')}
     ${field('Notes', 't_notes', t.notes, '', 'w4')}</div>
     <div class="row"><button class="btn" id="t_save">Save</button><button class="btn ghost" id="t_cancel">Cancel</button></div>`;
+  quick($('#t_location'), () => TI.places); quick($('#t_participants'), () => TI.people, {multi: true}); quick($('#t_status'), () => TI.statuses);
+  $('#t_date').addEventListener('blur', () => { $('#t_date').value = normDate($('#t_date').value); });
   $('#t_cancel').onclick = () => $('#formdlg').close();
   $('#t_save').onclick = async () => {
     const f = {kind: t.kind || 'leg', leg_id: t.leg_id || legId, layover: t.layover || ''};
@@ -667,15 +722,18 @@ function renderChanges() {
 let RLEG = localStorage.getItem('lite.rleg') || '';
 function renderRooms() {
   const per = JSON.parse(api.room_periods());
-  const want = localStorage.getItem('lite.rperiod');
-  $('#rperiod').innerHTML = per.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).reverse().join('');
-  if (want && per.some(p => p.key === want)) $('#rperiod').value = want;
+  let want = localStorage.getItem('lite.rperiod');
+  if (!per.some(p => p.key === want)) want = (per[per.length - 1] || {}).key || '';
+  RPERIOD = want;
+  $('#rperiod').innerHTML = per.map(p => `<button data-rp="${esc(p.key)}" aria-pressed="${p.key === want}">${esc(p.label)}</button>`).reverse().join('');
   if (!per.length) { $('#rlegs').innerHTML = '<p class="muted">No overnight legs yet.</p>'; return; }
   roomLegs();
 }
-$('#rperiod').onchange = () => { localStorage.setItem('lite.rperiod', $('#rperiod').value); RLEG = ''; roomLegs(); };
+let RPERIOD = '';
+$('#rperiod').onclick = e => { const b = e.target.closest('[data-rp]'); if (!b) return; RPERIOD = b.dataset.rp; localStorage.setItem('lite.rperiod', RPERIOD); RLEG = '';
+  document.querySelectorAll('#rperiod button').forEach(x => x.setAttribute('aria-pressed', x === b)); roomLegs(); };
 function roomLegs() {
-  const legs = JSON.parse(api.room_legs($('#rperiod').value));
+  const legs = JSON.parse(api.room_legs(RPERIOD));
   const done = legs.filter(l => !l.unassigned && !l.errors).length;
   $('#rsum').textContent = `${done} of ${legs.length} overnight legs fully roomed`;
   if (!legs.some(l => l.id === RLEG)) RLEG = (legs.find(l => l.unassigned || l.errors) || legs[0] || {}).id || '';
@@ -709,10 +767,11 @@ function roomPlan() {
     ${issues ? `<div style="margin:8px 0">${issues}</div>` : ''}
     <div style="margin-top:8px"><b>Needs a room:</b> ${p.unassigned.map(n => `<span class="chip">${esc(n)}</span>`).join('') || '<span class="ok">nobody</span>'}</div>
     <div style="margin-top:8px"><b>Extra people</b> <span class="muted">(in no post or statistic)</span>: ${p.virtual.map(n => `<span class="chip">${esc(n)}${p.can_virtual ? `<button data-rvirt="${esc(n)}" aria-label="Remove ${esc(n)}">×</button>` : ''}</span>`).join('') || '<span class="muted">none</span>'}
-      ${p.can_virtual ? `<div class="row" style="margin-top:6px"><input id="rvname" placeholder="Add an extra person (e.g. Porter #3)" list="dl-people" style="flex:1"><button class="btn ghost" id="rvadd">Add</button></div>` : ''}</div></div>${cars}`;
+      ${p.can_virtual ? `<div class="row" style="margin-top:6px"><input id="rvname" placeholder="Add an extra person (e.g. Porter #3)" autocomplete="off" style="flex:1"><button class="btn ghost" id="rvadd">Add</button></div>` : ''}</div></div>${cars}`;
   const run = async (op, args) => { await record(JSON.parse(api.rooms_change(RLEG, op, JSON.stringify(args || {})))); };
   $('#rclear').onclick = () => confirm(`Clear every room on ${RLEG}?`) && run('clear');
   if ($('#rsrc')) $('#rsrc').onchange = () => $('#rsrc').value && confirm(`Replace ${RLEG}'s rooms with ${$('#rsrc').value}'s?`) && run('copy', {from: $('#rsrc').value});
+  if ($('#rvname')) quick($('#rvname'), () => TI.people);
   if ($('#rvadd')) $('#rvadd').onclick = () => $('#rvname').value.trim() && run('add_virtual', {name: $('#rvname').value.trim()});
 }
 document.addEventListener('click', async e => {
@@ -751,7 +810,7 @@ function renderFlags() {
   setTimeout(() => {
     const st = JSON.parse(api.ff_status()), gap = st.total - st.identified;
     $('#ffstat').textContent = `${gap.toLocaleString('en-US', {maximumFractionDigits: 1})} mi of the log's ${Math.round(st.total).toLocaleString('en-US')} map miles unidentified`;
-    if (!FFCODES) { FFCODES = JSON.parse(api.ff_codes()); $('#dl-flags').innerHTML = FFCODES.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join(''); }
+    if (!FFCODES) FFCODES = JSON.parse(api.ff_codes());
     ffList();
   }, 30);
 }
@@ -785,7 +844,7 @@ function ffPick(key) {
       const i = +key.slice(5), r = JSON.parse(api.ff_rules('')).find(x => x.i === i);
       $('#ffpanel').innerHTML = `<h2>Rule ${i + 2}: ${esc(r.line === '(UNNAMED)' ? '(no name)' : r.line)} (${esc(r.owner)})</h2>
         <div class="muted">${esc(r.where || 'whole line')} · ${esc(r.kind)} · tags ${(+r.track_miles || 0).toFixed(1)} mi of track, ${(+r.log_miles || 0).toFixed(1)} of the log</div>${ro}
-        <div class="form" style="margin-top:8px"><label>Fallen flag<input id="ff_flag" list="dl-flags" value="${esc(r.flag)}"></label>
+        <div class="form" style="margin-top:8px"><label>Fallen flag (type code or name)<input id="ff_flag" autocomplete="off" value="${esc(r.flag)}"></label>
           <label>Certainty<select id="ff_cert">${cert(r.certainty)}</select></label>${field('Note', 'ff_note', r.note, '', 'w4')}</div>
         <div class="row" style="margin-top:10px"><button class="btn" id="ff_save" ${st.can_edit ? '' : 'disabled'}>Save changes</button>
           <button class="btn ghost" id="ff_del" ${st.can_edit ? '' : 'disabled'}>Delete rule</button></div>`;
@@ -796,7 +855,7 @@ function ffPick(key) {
       const ends = x.ends.map((e, j) => `<div><b>${j ? 'To' : 'From'}</b> ${esc(e[0])}<br><span class="muted">joins: ${esc(e[1].join(', ') || 'nothing identified')}</span></div>`).join('');
       $('#ffpanel').innerHTML = `<h2>${esc(x.title)}</h2><div>Today: ${esc(x.today)} <span class="muted">(${esc(x.owner)})</span></div>
         <div class="muted">${x.log_miles.toFixed(1)} mi of the log · ${x.track_miles.toFixed(1)} mi of track · ${esc(x.legs.join(', '))}</div>${ends}${ro}
-        <div class="form" style="margin-top:8px"><label>Fallen flag (c. 1950 owner)<input id="ff_flag" list="dl-flags" value="${esc(x.guess)}" placeholder="e.g. PRR"></label>
+        <div class="form" style="margin-top:8px"><label>Fallen flag (c. 1950 owner)<input id="ff_flag" autocomplete="off" value="${esc(x.guess)}" placeholder="type: PRR, Reading…"></label>
           <label>Certainty<select id="ff_cert">${cert('likely')}</select></label>
           ${x.line ? `<label>Tag<select id="ff_scope"><option value="">this stretch only</option><option value="1">the whole line</option></select></label>` : ''}
           ${field('Note (optional)', 'ff_note', '', '', 'w4')}</div><p class="muted" id="ff_reach"></p>
@@ -808,11 +867,231 @@ function ffPick(key) {
         if (await record(JSON.parse(api.ff_assign(key, code, $('#ff_cert').value, $('#ff_note').value, !!($('#ff_scope') && $('#ff_scope').value))))) { FFCUR = ''; ffAfter(); }
       };
     }
+    quick($('#ff_flag'), () => (FFCODES || []).map(c => [c.code, `${c.code} · ${c.name}`, [c.name], 0]));
     $('#ffpanel').hidden = false;
   }, 30);
 }
 const flagCode = v => { v = (v || '').trim(); const m = (FFCODES || []).find(c => c.code === v || c.name.toLowerCase() === v.toLowerCase()); return m ? m.code : v; };
 function ffAfter() { rendered.flags = true; show('flags'); renderFlags(); }
+// ---------------------------------------------------------------- quick typing (7 Dec 2026)
+// Every field that used to be a long list is typed into: a few letters or a code, and the best matches show under it.
+// Enter or Tab takes the first (or the highlighted one); a code typed whole (NCR, WAS) becomes its place on its own.
+// Items: [value, label, keys, uses]; keys are codes and other names; more-used items come first on a tie.
+function tokens(s) { return (s || '').toLowerCase().split(/[\s,·()\/&;:-]+/).filter(Boolean); }
+function rank(it, q) {
+  const ql = q.toLowerCase().trim(); if (!ql) return 5;
+  const keys = (it[2] || []).map(k => String(k).toLowerCase()), v = it[0].toLowerCase(), lab = (it[1] || '').toLowerCase();
+  if (keys.includes(ql) || v === ql) return 0;
+  if (v.startsWith(ql)) return 1;
+  if (keys.some(k => k.startsWith(ql))) return 2;
+  const words = tokens(ql), have = tokens(lab + ' ' + keys.join(' '));
+  if (words.every(w => have.some(h => h.startsWith(w)))) return 3;
+  if (lab.includes(ql)) return 4;
+  return 9;
+}
+function matches(list, q, n = 8) {
+  return list.map(it => [rank(it, q), it]).filter(x => x[0] < 9)
+    .sort((a, b) => a[0] - b[0] || (b[1][3] || 0) - (a[1][3] || 0) || a[1][0].length - b[1][0].length).slice(0, n).map(x => x[1]);
+}
+function quick(input, list, opts = {}) {
+  if (!input || input.dataset.quick) return; input.dataset.quick = '1'; input.setAttribute('autocomplete', 'off');
+  const box = document.createElement('div'); box.className = 'ta'; box.setAttribute('role', 'listbox'); box.hidden = true;
+  (input.closest('dialog') || document.body).appendChild(box);
+  let items = [], sel = 0;
+  const token = () => opts.multi ? input.value.split(';').pop().trim() : input.value.trim();
+  const place = () => { const r = input.getBoundingClientRect(); Object.assign(box.style, {left: r.left + 'px', top: (r.bottom + 4) + 'px', width: Math.max(r.width, 280) + 'px'}); };
+  const draw = () => {
+    const q = token();
+    items = q ? matches(list(), q) : [];
+    if (!items.length || (items.length === 1 && items[0][0] === q)) { box.hidden = true; return; }
+    sel = Math.min(sel, items.length - 1);
+    box.innerHTML = items.map((it, i) => `<div role="option" data-i="${i}" aria-selected="${i === sel}">${esc(it[1] || it[0])}${!opts.onPick && it[1] && it[1] !== it[0] && !(it[1] || '').startsWith(it[0]) ? `<small>${esc(it[0])}</small>` : ''}</div>`).join('');
+    place(); box.hidden = false;
+  };
+  const pick = it => {
+    if (opts.onPick) { opts.onPick(it); input.value = it[1] || it[0]; }
+    else if (opts.multi) { const parts = input.value.split(';').map(x => x.trim()); parts[parts.length - 1] = it[0]; input.value = parts.join('; ') + '; '; }
+    else input.value = it[0];
+    box.hidden = true; input.dispatchEvent(new Event('input', {bubbles: true}));
+  };
+  input.addEventListener('input', e => { if (e.isTrusted) { sel = 0; draw(); } });
+  input.addEventListener('focus', () => { sel = 0; draw(); });
+  input.addEventListener('keydown', e => {
+    if (box.hidden) { if (e.key === 'Enter' && opts.onPick) { const it = matches(list(), token())[0]; if (it) { e.preventDefault(); pick(it); } } return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; draw(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { if (items[sel]) { if (e.key === 'Enter') e.preventDefault(); pick(items[sel]); } }
+    else if (e.key === 'Escape') { box.hidden = true; }
+  });
+  input.addEventListener('blur', () => setTimeout(() => {
+    box.hidden = true;
+    if (!opts.multi && !opts.onPick) {                       // a code or exact name typed whole becomes its place
+      const q = token(), best = q && matches(list(), q, 1)[0];
+      if (best && rank(best, q) === 0 && input.value !== best[0]) { input.value = best[0]; input.dispatchEvent(new Event('input', {bubbles: true})); }
+    }
+  }, 150));
+  box.addEventListener('pointerdown', e => { const d = e.target.closest('[data-i]'); if (d) { e.preventDefault(); pick(items[+d.dataset.i]); } });
+}
+function normDate(v) {
+  v = (v || '').trim(); let m;
+  const yy = () => { const l = LEGS[LEGS.length - 1]; return l ? l.date.slice(-2) : String(new Date().getFullYear()).slice(-2); };
+  const p2 = x => String(x).padStart(2, '0');
+  if ((m = /^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2}|\d{4})$/.exec(v))) return `${p2(m[1])}.${p2(m[2])}.${m[3].slice(-2)}`;
+  if ((m = /^(\d{2})(\d{2})(\d{2})$/.exec(v))) return `${m[1]}.${m[2]}.${m[3]}`;
+  if ((m = /^(\d{1,2})[.\/-](\d{1,2})$/.exec(v))) return `${p2(m[1])}.${p2(m[2])}.${yy()}`;
+  if ((m = /^(\d{2})(\d{2})$/.exec(v))) return `${m[1]}.${m[2]}.${yy()}`;
+  return v;
+}
+const _fillScopes = fillScopes;
+fillScopes = function () { _fillScopes(); quick($('#scope'), () => SCOPES, {onPick: it => setScope(it[0])}); };
+const _legsInit = renderLegs;
+
+// ---------------------------------------------------------------- more of the Mac (7 Dec 2026)
+const table = (head, rows, num = []) => `<table><thead><tr>${head.map((h, i) => `<th class="${num.includes(i) ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td class="${num.includes(i) ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const legLink = id => id ? `<a href="#" data-leg="${esc(id)}">${esc(id)}</a>` : '';
+const copyBox = (id, text) => `<div class="row" style="margin-bottom:8px"><button class="btn" data-copy="${id}">Copy</button>
+  <button class="btn ghost" data-preview="${id}">Preview</button></div><textarea id="${id}" readonly>${esc(text)}</textarea><iframe class="preview" id="${id}-pv" hidden sandbox></iframe>`;
+document.addEventListener('click', async e => {
+  const c = e.target.closest('[data-copy]');
+  if (c) { const t = $('#' + c.dataset.copy); try { await navigator.clipboard.writeText(t.value); c.textContent = 'Copied'; } catch { t.select(); } setTimeout(() => c.textContent = 'Copy', 1500); }
+  const p = e.target.closest('[data-preview]');
+  if (p) { const f = $('#' + p.dataset.preview + '-pv'); f.hidden = !f.hidden; if (!f.hidden) f.srcdoc = '<base target="_blank"><body style="font-family:Verdana,sans-serif;font-size:12px">' + $('#' + p.dataset.preview).value; }
+});
+
+function renderThreads() {
+  const all = JSON.parse(api.threads_list()), st = localStorage.getItem('lite.tstatus') || 'all';
+  const statuses = ['all', ...new Set(all.map(t => t.status).filter(Boolean))];
+  const draw = () => {
+    const q = ($('#tq').value || '').toLowerCase(), s = localStorage.getItem('lite.tstatus') || 'all';
+    const rows = all.filter(t => (s === 'all' || t.status === s) && (!q || JSON.stringify(t).toLowerCase().includes(q))).reverse();
+    $('#tlist').innerHTML = `<p class="muted">${rows.length} thread${rows.length === 1 ? '' : 's'}</p>` + table(['', 'Thread', 'Leg', 'Date', 'Status'],
+      rows.map(t => [esc(t.thread_id), (t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title || '(untitled)')}</a>` : esc(t.title || '(untitled)')) + `<div class="muted">${esc(t.participants)}</div>`,
+        legLink(t.leg_id) + (t.leg_label ? `<div class="muted">${esc(t.leg_label)}</div>` : esc(t.location || '')), esc(t.date), esc(t.status) +
+        ` <button class="btn ghost" data-tedit="${esc(t.thread_id)}" data-tleg="${esc(t.leg_id)}">Edit</button>`]));
+  };
+  $('#v-threads').innerHTML = `<div class="chips" id="tchips">${statuses.map(x => `<button data-ts="${esc(x)}" aria-pressed="${x === st}">${esc(x)}</button>`).join('')}</div>
+    <div class="row" style="margin-bottom:8px"><input id="tq" type="search" placeholder="Search threads: title, person, place" style="flex:1"></div><div class="panel" id="tlist"></div>`;
+  $('#tchips').onclick = e => { const b = e.target.closest('[data-ts]'); if (!b) return; localStorage.setItem('lite.tstatus', b.dataset.ts);
+    document.querySelectorAll('#tchips button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); };
+  $('#tq').oninput = draw; draw();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-tedit]'); if (b) { LEGDLG = b.dataset.tleg ? JSON.parse(api.leg(b.dataset.tleg)) : null; openThreadForm(b.dataset.tleg, b.dataset.tedit); } });
+
+function renderProblems() {
+  const p = JSON.parse(api.problems());
+  const row = i => [legLink(i.leg), `<span class="${i.level === 'error' ? 'err' : i.level === 'warn' ? 'warn' : 'muted'}">${esc(i.level)}</span>`, esc(i.message),
+    i.fix && i.field ? `<button class="btn ghost" data-fix="${esc(i.leg)}|${esc(i.field)}|${esc(i.fix)}">Set ${esc(i.field)} to ${esc(i.fix)}</button>` : ''];
+  $('#v-problems').innerHTML = `<div class="panel"><h2>Problems</h2>${p.active.length ? table(['Leg', '', 'What', ''], p.active.map(row)) : '<p class="ok">No problems in the log.</p>'}</div>
+    <details class="panel"><summary>Accepted on the Mac (${p.accepted.length})</summary>${table(['Leg', '', 'What', ''], p.accepted.map(row))}</details>`;
+}
+document.addEventListener('click', async e => { const b = e.target.closest('[data-fix]'); if (!b) return; const [leg, field, ...v] = b.dataset.fix.split('|');
+  if (await record(JSON.parse(api.rec_fix(leg, field, v.join('|'))))) renderProblems(); });
+
+function renderTrips() {
+  const cur = localStorage.getItem('lite.trip') || (TRIPS[0] || {}).id;
+  $('#v-trips').innerHTML = `<div class="split"><div>${TRIPS.map(t => `<button class="pick" data-trip="${esc(t.id)}" aria-current="${t.id === cur}"><b>${esc(t.id)}</b>${t.name ? ' · ' + esc(t.name) : ''}
+    <div>${esc(t.from)} → ${esc(t.to)}</div><div class="muted">${esc(t.first)} – ${esc(t.last)} · ${num(t.miles)} mi · ${t.legs.length} leg${t.legs.length === 1 ? '' : 's'}${t.status ? ' · ' + esc(t.status) : ''}</div></button>`).join('')}</div>
+    <div id="tripview"></div></div>`;
+  if (cur) tripView(cur);
+}
+function tripView(id) {
+  localStorage.setItem('lite.trip', id);
+  const t = JSON.parse(api.trip(id)); if (!t) return;
+  $('#tripview').innerHTML = `<div class="panel"><h2>${esc(t.id)}${t.name ? ' · ' + esc(t.name) : ''}</h2><div class="muted">${esc(t.first)} – ${esc(t.last)} · ${num(t.miles)} mi · ${money(t.total)}${t.status ? ' · ' + esc(t.status) : ''}</div>
+    <p>${esc(t.people)}</p><p class="muted">${esc(t.cars)}</p>${table(['Leg', 'Date', 'Route', 'Miles', 'Cost'],
+      t.legs.map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}</div>`, esc(l.miles), money(l.cost)]), [3, 4])}</div>
+    <div class="map" id="tripmap"><p class="muted" style="padding:10px">Drawing…</p></div>`;
+  setTimeout(() => { $('#tripmap').innerHTML = api.map_svg(t.scope, 'operator', ''); }, 30);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (b) { document.querySelectorAll('[data-trip]').forEach(x => x.setAttribute('aria-current', x === b)); tripView(b.dataset.trip); } });
+
+function renderPV() {
+  const fs = JSON.parse(api.pv_forms());
+  $('#v-pv').innerHTML = `<div class="split"><div>${fs.map(f => `<button class="pick" data-pv="${f.i}"><b>${esc(f.memo || 'Form ' + (f.i + 1))}</b> · ${esc(f.date)}<div class="muted">${esc(f.title)}</div></button>`).join('')}</div><div id="pvview"><p class="muted">Pick a form.</p></div></div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-pv]'); if (!b) return;
+  document.querySelectorAll('[data-pv]').forEach(x => x.setAttribute('aria-current', x === b));
+  const f = JSON.parse(api.pv_forms())[+b.dataset.pv];
+  $('#pvview').innerHTML = Array.from({length: f.pages}, (_, pg) => `<div class="scroll" style="background:#fff;margin-bottom:12px">${api.pv_svg(f.i, pg)}</div>`).join(''); });
+
+function renderPeople() {
+  const b = JSON.parse(api.people_board());
+  $('#v-people').innerHTML = `<div class="row" style="margin-bottom:8px"><input id="pq" placeholder="Type a name" style="flex:1"></div>
+    <div class="split"><div class="panel">${table(['#', 'Person', 'Miles', 'Legs'], b.map(r => [r.rank, `<a href="#" data-person="${esc(r.name)}">${esc(r.name)}</a>`, num(r.miles), r.legs]), [2, 3])}</div><div id="personview"></div></div>`;
+  quick($('#pq'), () => TI.people, {onPick: it => personView(it[0])});
+  const last = localStorage.getItem('lite.person'); if (last) personView(last);
+}
+function personView(name) {
+  localStorage.setItem('lite.person', name);
+  const p = JSON.parse(api.person(name)), r = p.row || {};
+  $('#personview').innerHTML = `<div class="panel"><h2>${esc(name)}</h2><div class="tiles">
+    <div class="tile"><div class="l">Miles</div><div class="v">${num(r.miles)}</div></div><div class="tile"><div class="l">Legs</div><div class="v">${p.legs.length}</div></div>
+    <div class="tile"><div class="l">Trips</div><div class="v">${num(r.trips)}</div></div><div class="tile"><div class="l">Threads</div><div class="v">${p.threads.length}</div></div></div>
+    <div class="map" id="personmap"><p class="muted" style="padding:10px">Drawing…</p></div>
+    <details style="margin-top:10px"><summary>Legs (${p.legs.length})</summary>${table(['Leg', 'Date', 'Route', 'Miles'], p.legs.slice().reverse().map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.service)}</div>`, esc(l.miles)]), [3])}</details>
+    <details><summary>Threads (${p.threads.length})</summary>${table(['Thread', 'Date', 'Status'], p.threads.slice().reverse().map(t => [t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a>` : esc(t.title), esc(t.date), esc(t.status)]))}</details></div>`;
+  setTimeout(() => { $('#personmap').innerHTML = api.map_svg('person:' + name, 'operator', ''); }, 30);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-person]'); if (b) { e.preventDefault(); personView(b.dataset.person); } });
+
+function renderFamily() { $('#v-family').innerHTML = `<div class="scroll" style="background:#fff">${api.family_svg()}</div><p class="muted">The family tree as on the Mac; editing it stays there.</p>`; }
+
+function renderCars() {
+  const cs = JSON.parse(api.cars());
+  $('#v-cars').innerHTML = `<div class="grid2">${cs.map(c => `<div class="panel"><h2>${esc(c.name)} <span class="muted">${esc(c.code)}</span></h2>
+    <div class="tiles"><div class="tile"><div class="l">Miles</div><div class="v">${num(c.miles)}</div></div><div class="tile"><div class="l">Legs</div><div class="v">${c.legs}</div></div>
+    <div class="tile"><div class="l">Hours</div><div class="v">${num(c.hours)}</div></div><div class="tile"><div class="l">Nights</div><div class="v">${c.nights}</div></div></div>
+    <p>Now at <b>${esc(c.where)}</b>${c.since ? ' since ' + esc(c.since) : ''} · last leg ${legLink(c.last_leg)} · first run ${esc(c.first_date || '')}</p></div>`).join('')}</div>`;
+}
+
+function renderBoards() {
+  const b = JSON.parse(api.boards());
+  $('#v-boards').innerHTML = `<div class="grid2"><div class="panel"><h2>Stations</h2>${table(['#', 'Station', 'Visits', 'Dep', 'Arr'], b.stations.map(s => [s.rank, esc(s.place), s.total, s.departures, s.arrivals]), [2, 3, 4])}</div>
+    <div class="panel"><h2>Routes</h2>${table(['#', 'Route', 'Legs', 'Miles'], b.routes.map(r => [r.rank, esc(r.route), r.legs, num(r.miles)]), [2, 3])}</div>
+    <div class="panel"><h2>Operators</h2>${table(['#', 'Operator', 'Legs', 'Miles', 'mph'], b.operators.map(o => [o.rank, esc(o.operator), o.legs, num(o.miles), num(o.mph)]), [2, 3, 4])}</div></div>`;
+}
+
+function renderLayovers() {
+  const d = JSON.parse(api.layovers());
+  $('#v-layovers').innerHTML = `<div class="panel"><h2>Leaderboard</h2>${table(['#', 'Person', 'Total', 'Transit', 'Layover', 'Miles', 'Legs', 'Trips'],
+      d.board.map(r => [r.rank, `<a href="#" data-person="${esc(r.name)}">${esc(r.name)}</a>`, esc(r.total), esc(r.transit), esc(r.layover), num(r.miles), r.legs, r.trips]), [5, 6, 7])}</div>
+    <div class="panel"><h2>Layovers</h2><input id="lq" type="search" placeholder="Search: place, leg" style="width:100%;margin-bottom:8px"><div id="llist"></div></div>`;
+  const draw = () => { const q = ($('#lq').value || '').toLowerCase();
+    $('#llist').innerHTML = table(['Between', 'Where', 'How long', 'Counts'], d.layovers.filter(x => !q || JSON.stringify(x).toLowerCase().includes(q)).reverse()
+      .map(x => [legLink(x.from) + ' → ' + legLink(x.to), esc(x.where), esc(x.text), x.counts ? 'yes' : '<span class="muted">no</span>'])); };
+  $('#lq').oninput = draw; draw();
+}
+
+function renderRecords() {
+  const r = JSON.parse(api.records());
+  $('#v-records').innerHTML = `<div class="grid2">${r.map(x => `<div class="panel"><h2>${esc(x.title)}</h2>${table(['', ''], x.rows.map(w => [`<b>${esc(w.value)}</b>`, esc(w.detail) + (w.leg ? ' · ' + legLink(w.leg) : '')]))}${x.note ? `<p class="muted">${esc(x.note)}</p>` : ''}</div>`).join('')}</div>`;
+}
+
+function renderHooks() {
+  const h = JSON.parse(api.hooks()), m = (h.months[0] || {}).key;
+  $('#v-hooks').innerHTML = `<div class="panel"><h2>Story hooks</h2>${table(['', 'Hook', 'Legs'], h.hooks.filter(x => !x.dismissed).map(x => [esc(x.icon || ''),
+      `<b>${esc(x.kind_label)}</b>: ${esc(x.text)}${x.detail ? `<div class="muted">${esc(x.detail)}</div>` : ''}`, (x.legs || []).map(legLink).join(' ')]))}</div>
+    <div class="panel"><h2>Yearbook</h2><div class="chips" id="ybm">${h.months.map(x => `<button data-yb="${esc(x.key)}" aria-pressed="${x.key === m}">${esc(x.label)}</button>`).join('')}</div><div id="ybpost"></div></div>`;
+  const show = k => { $('#ybpost').innerHTML = copyBox('ybtext', api.yearbook_post(k)); };
+  $('#ybm').onclick = e => { const b = e.target.closest('[data-yb]'); if (b) { document.querySelectorAll('#ybm button').forEach(x => x.setAttribute('aria-pressed', x === b)); show(b.dataset.yb); } };
+  if (m) show(m);
+}
+
+function renderInfo() {
+  const ps = JSON.parse(api.info_posts());
+  $('#v-info').innerHTML = `<div class="chips" id="ipc">${ps.map(p => `<button data-ip="${p.i}" aria-pressed="${p.i === 0}">${esc(p.name)}</button>`).join('')}</div><div id="ipost"></div>`;
+  const show = i => { $('#ipost').innerHTML = copyBox('iptext', api.info_post(i)); };
+  $('#ipc').onclick = e => { const b = e.target.closest('[data-ip]'); if (b) { document.querySelectorAll('#ipc button').forEach(x => x.setAttribute('aria-pressed', x === b)); show(+b.dataset.ip); } };
+  if (ps.length) show(0);
+}
+
+function renderTbox() {
+  $('#v-tbox').innerHTML = `<div class="panel"><h2>Thread box</h2><div class="form">${field('Itinerary link', 'tb_itin', '', 'inputmode="url"', 'w4')}
+    ${field('Consist (e.g. RCF)', 'tb_consist', '')}${field('Room assignment link', 'tb_rooms', '', 'inputmode="url"', 'w2')}</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="tb_go">Make the box</button></div><p class="warn" id="tb_notes"></p><div id="tb_out"></div></div>`;
+  $('#tb_go').onclick = () => { const r = JSON.parse(api.thread_box($('#tb_itin').value, $('#tb_consist').value, $('#tb_rooms').value));
+    $('#tb_notes').textContent = (r.notes || []).join(' '); $('#tb_out').innerHTML = copyBox('tbtext', r.html); };
+}
 
 boot().catch(e => { console.error(e); status('Could not start: ' + e.message); });
 </script>

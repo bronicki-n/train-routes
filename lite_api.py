@@ -633,3 +633,177 @@ def ff_edit(i: int, flag: str = '', certainty: str = '', note: str = '', delete:
         return dumps([{'file': 'flags', 'kind': 'delete', 'key': k, 'old': old}])
     new = {**old, 'flag': (flag or old['flag']).strip(), 'certainty': certainty or old['certainty'], 'note': note}
     return dumps(_diff('flags', {k: old}, {k: new}) or None)
+
+
+# ------------------------------------------------------------------ quick typing (7 Dec 2026)
+def type_index() -> str:
+    """What the page's quick-type fields search: places (Amtrak codes like NCR, station names, every place the log
+    has used, yards, commuter stations, saved places), services, people. Each item: [value, label, keys, uses]."""
+    import csv
+    import os
+    from collections import Counter
+    used = Counter()
+    for l in LOG.legs:
+        used[l.o.name] += 1
+        used[l.d.name] += 1
+    places = {}
+
+    def add(value, label='', keys=(), n=0):
+        value = (value or '').strip()
+        if not value:
+            return
+        it = places.setdefault(value, [value, label or value, set(), 0])
+        it[2].update(k for k in keys if k)
+        it[3] = max(it[3], n, used.get(value, 0))
+    for s in lk._STATIONS:
+        city, st, code = (s.get('city') or '').strip(), (s.get('state') or '').strip(), (s.get('code') or '').strip()
+        if city and st:
+            v = f'{city}, {st}'
+            add(v, f'{v} · {s.get("station") or ""} ({code})' if code else v, (code, s.get('station'), city))
+    for v in LOG.stations():
+        add(v)
+    for fn in ('commuter_stations.csv', 'yard_names.csv'):
+        p = os.path.join(MAP.dir, fn)
+        if os.path.exists(p):
+            with open(p, encoding='utf-8') as f:
+                for r in csv.DictReader(f):
+                    v = (r.get('type_this') or '').strip()
+                    if v:
+                        add(v, v + (' · yard' if fn.startswith('yard') else ''), ())
+    for k in MAP.places:
+        add(k)
+    svc = Counter(l.service for l in LOG.legs if l.service)
+    ppl = Counter(p for l in LOG.legs for p in LOG.people(l))
+    return dumps({'places': [[v, lab, sorted(keys), n] for v, lab, keys, n in places.values()],
+                  'services': [[s_, s_, [], n] for s_, n in svc.most_common()] +
+                              [[s_, s_, [], 0] for s_ in LOG.services() if s_ not in svc],
+                  'people': [[p, p, [], ppl.get(p, 0)] for p in LOG.roster]})
+
+
+# ------------------------------------------------------------------ more of the Mac, read-only (7 Dec 2026)
+def problems() -> str:
+    active, accepted = LOG.issues()
+    row = lambda i: {k: i.get(k, '') for k in ('level', 'leg', 'message', 'fix', 'field')}
+    return dumps({'active': [row(i) for i in active], 'accepted': [row(i) for i in accepted]})
+
+
+def rec_fix(leg_id: str, field: str, value: str) -> str:
+    """A problem's suggested fix as an edit record of that one field."""
+    cur = _row('train_log', leg_id) or {}
+    if field not in lk.COLUMNS or cur.get(field, '') == value:
+        return 'null'
+    return dumps({'file': 'train_log', 'kind': 'edit', 'key': _prov(leg_id), 'fields': {field: {'old': cur.get(field, ''), 'new': value}}})
+
+
+def threads_list() -> str:
+    legs = {l.leg_id: l for l in LOG.legs}
+    out = []
+    for t in LOG.threads:
+        l = legs.get(t.leg_id)
+        out.append({**t.row(), 'leg_label': f'{l.o.name} → {l.d.name}' if l else ''})
+    return dumps(out)
+
+
+def trip(trip_id: str) -> str:
+    t = next((x for x in LOG.trips() if x['id'] == trip_id), None)
+    if not t:
+        return 'null'
+    cost = {c['leg_id']: c.get('cost') for c in costs()}
+    return dumps({'id': t['id'], 'name': t.get('name') or '', 'first': t['first'].date, 'last': t['last'].date,
+                  'miles': round(t['miles']), 'status': t.get('status', ''), 'scope': f'trip:{t["first"].leg_id}',
+                  'people': LOG.show_manifest(t['people']) if t['people'] else '',
+                  'cars': ' + '.join(LOG.car_name(c) for c in t['cars']),
+                  'legs': [{'id': l.leg_id, 'date': l.date, 'service': l.service, 'from': l.o.name, 'to': l.d.name,
+                            'dep': _hm(l.o.time), 'arr': _hm(l.d.time), 'miles': l.miles,
+                            'cost': cost.get(l.leg_id)} for l in t['legs']],
+                  'total': sum(cost.get(l.leg_id) or 0 for l in t['legs'])})
+
+
+def people_board() -> str:
+    return dumps(LOG.leaderboard())
+
+
+def person(name: str) -> str:
+    legs = [l for l in LOG.legs if name in LOG.people(l)]
+    return dumps({'name': name, 'row': next((r for r in LOG.leaderboard() if r['name'] == name), None),
+                  'legs': [{'id': l.leg_id, 'date': l.date, 'service': l.service, 'from': l.o.name, 'to': l.d.name,
+                            'miles': l.miles} for l in legs],
+                  'threads': [{'id': t.thread_id, 'title': t.title, 'url': t.url, 'date': t.date, 'status': t.status}
+                              for t in LOG.threads if name in (t.participants or '')]})
+
+
+def family_svg() -> str:
+    import familytree as ft
+    d = ft.load(LOG)
+    u = ft.universe(LOG, d)
+    names = list(u)
+    return ft.svg(LOG, d, u, names, ft.positions(d, ft.default_view(), names))
+
+
+def cars() -> str:
+    import fleetview
+    out = []
+    for c in LOG.car_status():
+        nights = fleetview.car_nights(LOG, c['code'])
+        out.append({**{k: c[k] for k in ('code', 'name', 'legs', 'miles', 'where', 'since', 'first_date')},
+                    'hours': round((c.get('minutes') or 0) / 60), 'nights': len(nights),
+                    'last_leg': c['last_leg'].leg_id if hasattr(c.get('last_leg'), 'leg_id') else c.get('last_leg')})
+    return dumps(out)
+
+
+def boards() -> str:
+    return dumps({'stations': LOG.station_board(), 'routes': LOG.route_board(), 'operators': LOG.operator_board()})
+
+
+def layovers() -> str:
+    out = []
+    for x in LOG.layovers():
+        out.append({'from': x.from_leg, 'to': x.to_leg, 'where': x.location, 'minutes': x.minutes, 'counts': x.counts,
+                    'credited': ', '.join(x.credited) if isinstance(x.credited, (list, tuple)) else x.credited,
+                    'text': x.describe() if callable(getattr(x, 'describe', None)) else ''})
+    return dumps({'layovers': out, 'board': LOG.leaderboard()})
+
+
+def records() -> str:
+    return dumps(LOG.records())
+
+
+def hooks() -> str:
+    import yearbook
+    return dumps({'hooks': [{k: h.get(k) for k in ('kind_label', 'icon', 'text', 'detail', 'legs', 'dismissed')}
+                            for h in yearbook.hooks(LOG)],
+                  'months': [{'key': m, 'label': yearbook.month_label(m)} for m in reversed(yearbook.yearbook_months(LOG))]})
+
+
+def yearbook_post(ym: str) -> str:
+    import yearbook
+    return yearbook.yearbook_post(LOG, ym)
+
+
+def info_posts() -> str:
+    import infopost
+    return dumps([{'i': i, 'name': p['name'], 'group': p['group']} for i, p in enumerate(infopost.load_all(LOG))])
+
+
+def info_post(i: int) -> str:
+    import infopost
+    return infopost.render(LOG, infopost.load_all(LOG)[int(i)])
+
+
+def thread_box(itinerary_url: str = '', consist: str = '', rooms_url: str = '') -> str:
+    import threadbox
+    html, notes = threadbox.build(LOG, itinerary_url, consist, rooms_url)
+    return dumps({'html': html, 'notes': notes})
+
+
+def pv_forms() -> str:
+    import pvform
+    return dumps([{'i': i, 'title': f['title'], 'date': f.get('date', ''), 'memo': f.get('memo', ''),
+                   'pages': len(f['pages']), 'legs': [l.leg_id for pg in f['pages'] for r in pg for l in [r.get('leg')]
+                                                       if hasattr(l, 'leg_id')]}
+                  for i, f in enumerate(pvform.forms(LOG))])
+
+
+def pv_svg(i: int, page: int = 0) -> str:
+    import pvform
+    return pvform.svg(pvform.forms(LOG)[int(i)], int(page))
