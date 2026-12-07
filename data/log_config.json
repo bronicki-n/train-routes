@@ -1,0 +1,23 @@
+{
+ "home_cities": [
+  "Philadelphia, PA",
+  "Washington, DC"
+ ],
+ "station_tz": {
+  "Bulls Gap": "America/New_York",
+  "Knoxville": "America/New_York",
+  "Chattanooga": "America/New_York",
+  "Fulton, KY": "America/Chicago",
+  "El Paso": "America/Denver"
+ },
+ "operator_aliases": {},
+ "same_place": [
+  [
+   "Penn Station",
+   "New York, NY"
+  ]
+ ],
+ "amtrak_station_links": "every",
+ "link_mode": "first",
+ "via_word": "Via"
+}

@@ -1,0 +1,919 @@
+line,owner,where,flag,certainty,note
+NORTHEAST CORRIDOR,AMTK,lon<-73.6,PRR,sure,Washington - New York
+NORTHEAST CORRIDOR,AMTK,lon>=-73.6,NH,sure,New Haven - Boston
+MID-ATLANTIC,AMTK,,PRR,sure,Washington area (PRR Magruder Branch / NEC north of Washington Terminal) [audit 2026-11-28]
+NEW YORK TERMINAL,AMTK,,PRR,sure,Penn Station and tunnels (Pennsylvania Tunnel & Terminal RR)
+WASHINGTON TERMINAL,AMTK,,WT,sure,Washington Terminal Co. (owned by PRR and B&O)
+HELLGATE LINE,AMTK,,NH,sure,"Harlem River & Port Chester RR (Oak Point - New Rochelle), owned/operated by New Haven; Hell Gate Bridge is FREMONT SECONDARY in NARN (Wikipedia Harlem River and Port Chester Railroad) [audit 2026-11-28]"
+HARTFORD LINE,AMTK,,NH,sure,
+KEYSTONE CORRIDOR,AMTK,,PRR,sure,
+HUDSON LINE,AMTK,,NYC,sure,Poughkeepsie - Schenectady
+NEW HAVEN LINE,MNCW,,NH,sure,
+HUDSON LINE,MNCW,,NYC,sure,
+(MBTA) HAVERHILL,MBTA,,B&M,sure,
+PITTSBURGH LINE,NS,,PRR,sure,
+CONEMAUGH LINE,NS,,PRR,sure,
+FORT WAYNE LINE,NS,,PRR,sure,
+CLEVELAND LINE,NS,,PRR,sure,
+PORT ROAD BRANCH,NS,,PRR,sure,
+CHICAGO LINE,NS,,NYC,sure,Lake Shore route
+MARION BRANCH,NS,,NYC,sure,"Big Four (NYC system; Cincinnati, Wabash & Michigan Ry, Anderson - Goshen/Elkhart) (chicagorailfan) [audit 2026-11-28]"
+HARRISBURG LINE,NS,,RDG,sure,
+READING LINE,NS,,RDG,sure,
+LEHIGH LINE,NS,,LV,sure,
+LEHIGH LINE,CSAO,,LV,sure,
+SOUTHERN TIER LINE,NS,,ERIE,sure,
+WASHINGTON DISTRICT,NS,,SOU,sure,
+WASHINGTON DISTRICT,NS/VPRA,,SOU,sure,
+DANVILLE DISTRICT,NS,,SOU,sure,
+CHARLOTTE DISTRICT,NS,,SOU,sure,
+KNOXVILLE DISTRICT,NS,,SOU,sure,"Southern Railway Knoxville Division lines (Bristol, River, West End, Oakdale/CNO&TP, K&A) [audit 2026-11-28]"
+NORFOLK DISTRICT,NS,,N&W,sure,
+PULASKI DISTRICT,NS,,N&W,sure,
+CHRISTIANSBURG DISTRICT,NS,,N&W,sure,
+ROANOKE DISTRICT,NS,,N&W,sure,Norfolk & Western Shenandoah Valley line (Roanoke - Shenandoah) [audit 2026-11-28]
+HAGERSTOWN DISTRICT,NS,,N&W,sure,Norfolk & Western Shenandoah Valley line (Shenandoah - Hagerstown) [audit 2026-11-28]
+LIMA (CFE),CFE,,PRR,sure,Fort Wayne route
+FORT WAYNE,CFE,,PRR,sure,Fort Wayne route
+KEYSTONE (CSXT),CSXT,,B&O,sure,
+CUMBERLAND,CSXT,,B&O,sure,
+METROPOLITAN,CSXT,,B&O,sure,
+CAPITAL,CSXT,,B&O,sure,
+PHILADELPHIA,CSXT,,B&O,sure,
+PITTSBURGH (CSXT),CSXT,,P&LE,sure,Sinns/McKeesport - New Castle: former Pittsburgh & Lake Erie (acquired by CSX 1993); B&O only held trackage rights from 1934 (Wikipedia Pittsburgh Subdivision (CSX)) [audit 2026-11-28]
+NEW CASTLE,CSXT,,B&O,sure,
+WILLARD,CSXT,,B&O,sure,
+INDIANAPOLIS (CSXT),CSXT,,B&O,sure,"Former B&O (CI&W / CH&D, controlled by B&O from 1917) Hamilton - Indianapolis (Wikipedia Indianapolis Subdivision (CSX); chicagorailfan) [audit 2026-11-28]"
+TRENTON,CSXT,,RDG,sure,"Reading Company New York Branch (North Pennsylvania & Delaware & Bound Brook RRs, Philadelphia - Bound Brook) (Wikipedia Trenton Subdivision) [audit 2026-11-28]"
+ERIE WEST,CSXT,,NYC,sure,
+BUFFALO TERMINAL,CSXT,,NYC,sure,NYC Water Level Route Rochester - Buffalo - Blasdell [audit 2026-11-28]
+ROCHESTER,CSXT,,NYC,sure,
+MOHAWK,CSXT,,NYC,sure,
+BOSTON,CSXT,,NYC,sure,Boston & Albany (NYC)
+INDIANAPOLIS LINE,CSXT,,NYC,sure,Big Four (NYC system)
+MONON,CSXT,,MONON,sure,
+CINCINNATI,CSXT,,C&O,sure,
+KANAWHA,CSXT,,C&O,sure,
+NEW RIVER,CSXT,,C&O,sure,
+ALLEGHANY,CSXT,,C&O,sure,
+NORTH END,CSXT,,ACL,sure,
+SOUTH END,CSXT,,ACL,sure,
+RF&P,CSXT,lat>=38.876,PRR,sure,"the Washington end north of the Long Bridge (PRR / Philadelphia, Baltimore & Washington RR; RF&P ended at RO/Long Bridge) [audit 2026-11-28]"
+RF&P,CSXT,lat<38.876,RF&P,sure,
+VS-2 MAP 49,CSXT,,B&M,sure,
+VS-2 MAP 65,CSXT,,B&M,sure,
+RICHMOND & ALLEGHANY DIVISION,BB,,C&O,sure,
+B&P MAIN LINE,BPRR,,B&O,sure,ex-Buffalo Rochester & Pittsburgh
+BESSEMER,CN,,B&LE,sure,
+SOUTH BEND,CN,,GTW,sure,
+WAUKESHA,CN,,SOO,sure,"Wisconsin Central (Schiller Park - Fond du Lac), leased and operated by Soo Line in 1950 (chicagorailfan) [audit 2026-11-28]"
+MAIN LINE (WNYP),WNYP,,ERIE,sure,
+STAPLES,BNSF,,NP,sure,
+GLASGOW,BNSF,,GN,sure,
+HI LINE,BNSF,,GN,sure,
+MILK RIVER,BNSF,,GN,sure,
+KOOTENAI RIVER,BNSF,,GN,sure,
+KO,BNSF,,GN,sure,
+DEVILS LAKE,BNSF,,GN,sure,
+HILLSBORO,BNSF,,GN,sure,
+FOURTH,BNSF,,NP,sure,
+THIRD,BNSF,,NP,sure,
+TENTH,BNSF,,NP,sure,"Northern Pacific main line via Evaro Hill (MRL 10th Subdivision, Missoula - Paradise) (Federal Register; railfan.com) [audit 2026-11-28]"
+10TH,BNSF,,NP,sure,"Northern Pacific main line via Evaro Hill (MRL 10th Subdivision, Missoula - Paradise) (Federal Register; railfan.com) [audit 2026-11-28]"
+AURORA,BNSF,,CB&Q,sure,
+MENDOTA,BNSF,,CB&Q,sure,
+CHICAGO (BNSF),BNSF,,CB&Q,sure,
+OTTUMWA,BNSF,,CB&Q,sure,
+CRESTON,BNSF,,CB&Q,sure,
+OMAHA (BNSF),BNSF,,CB&Q,sure,
+HASTINGS,BNSF,,CB&Q,sure,
+AKRON,BNSF,,CB&Q,sure,
+BRUSH,BNSF,,CB&Q,sure,
+ST. CROIX,BNSF,,CB&Q,sure,
+RIVER,CPKC,,MILW,sure,
+TOMAH,CPKC,,MILW,sure,
+WATERTOWN,CPKC,,MILW,sure,
+C&M,CPKC,,MILW,sure,
+C&M,NIRC,,MILW,sure,
+MOFFAT TUNNEL,UP,,D&RGW,sure,
+GLENWOOD SPRINGS,UP,,D&RGW,sure,
+GREEN RIVER,UP,,D&RGW,sure,
+PROVO,UP,,D&RGW,sure,
+MONTANA,UP,,UP,sure,"Union Pacific (Oregon Short Line, Pocatello - Butte/Silver Bow) [audit 2026-11-28]"
+OGDEN,UP,,UP,sure,"Union Pacific (Oregon Short Line, Ogden - Pocatello) [audit 2026-11-28]"
+ROCKLAND,CKRR,,MEC,sure,
+(UNNAMED),AMTK,lon>=-77.012&lon<=-77.0&lat>=38.893&lat<=38.912,WT,sure,Union Station platform tracks
+MAIN,CSXT,lon>=-77.005&lon<=-76.994&lat>=38.905&lat<=38.925,B&O,sure,B&O Metropolitan Branch approach north of K Bridge/Florida Ave: still CSX (B&O successor) owned; the Washington Terminal's own throat tracks passed to Amtrak (OSM old_railway_operator=B&O; FRA WUS EIS Terminal Infrastructure report) [research 2026-11-29]
+CHICAGO (AMTK),AMTK,lat>=41.867,CUS,sure,Chicago Union Station and the south approach to Roosevelt Road
+CHICAGO (AMTK),AMTK,lat<41.867,PRR,sure,Roosevelt Road to 21st Street (PFW&C)
+C&M,NIRC,lon>=-87.688&lat>=41.880&lat<=41.892,PMJT,sure,"Kinzie St curve - Western Ave (Tower A-2): PRR (PCC&StL) / Milwaukee Road joint track, not Chicago Union Station Co. (whose north end is the Kinzie St curve) (Wikipedia Chicago Union Station Company; trains.com forum ""North Joint approach (PRR+MILW)"") [research 2026-11-29]"
+CINCINNATI TERMINAL,CSXT,lat>=39.100&lat<=39.125&lon<=-84.528,CUT,sure,"Cincinnati Union Terminal and approaches (7 equal owners: B&O, C&O, L&N, N&W, NYC/Big Four, PRR, SOU/CNO&TP) (Wikipedia; STB) [audit 2026-11-28]"
+INDIANAPOLIS TERMINAL,CSXT,lat>=39.758&lat<=39.770&lon>=-86.172&lon<=-86.150,IU,sure,"Indianapolis Union Station tracks (PRR 60%, NYC 40%) (Wikipedia Indianapolis Union Railway) [audit 2026-11-28]"
+BOSTON,MBTA,,NYC,sure,Boston & Albany (NYC)
+ST PAUL,BNSF,lon>=-93.095&lon<=-93.075&lat>=44.940&lat<=44.955,SPUD,sure,St. Paul Union Depot (9 proprietary railroads) (MNHS; RCHS) [audit 2026-11-28]
+GREELEY,BNSF,lat<=39.760&lon<=-104.990,DUT,sure,Denver Union Station approach (6 equal owners) (Wikipedia Denver Union Terminal) [audit 2026-11-28]
+WEST,AMTK,lon>=-74.01&lon<=-73.90&lat>=40.735&lat<=40.76,PRR,sure,Penn Station - East River tunnels - Sunnyside
+(UNNAMED),AMTK,lon>=-75.205&lon<=-75.175&lat>=39.95&lat<=39.985,PRR,sure,Philadelphia connections north of 30th Street
+BALTIMORE TERMINAL,CSXT,,B&O,sure,
+P AND W,CSXT,,B&O,sure,Pittsburgh & Western (B&O) (Wikipedia P&W Subdivision) [audit 2026-11-28]
+P&W,AVR,,B&O,sure,Pittsburgh & Western (B&O) (Wikipedia P&W Subdivision) [audit 2026-11-28]
+NORFOLK TERMINAL LAMBERTS POINT,NS,,N&W,sure,
+NORFOLK TERMINAL SEWELLS POINT,NS,,VGN,sure,Virginian Railway Sewells Point Branch (tidewater terminal) [audit 2026-11-28]
+MERRIAM PARK,CPKC,,MILW,sure,Milwaukee Road St. Paul - Minneapolis Short Line (Duluth misnamed edges overridden by SOO rule) [audit 2026-11-28]
+EAST,MBTA,lon>=-71.065&lat>=42.335,BTC,sure,"South Station tracks (Boston Terminal Co.: NH 70%, NYC/B&A 30%) (PRRTHS) [audit 2026-11-28]"
+EAST,MBTA,,NH,sure,Boston - Providence (New Haven)
+NORTHEAST CORRIDOR,MBTA,,NH,sure,Boston - Providence (New Haven)
+(UNNAMED),MBTA,lon>=-71.33&lon<=-71.10&lat>=41.90&lat<=42.30,NH,sure,"NEC Attleboro - Readville and branches (Boston & Providence RR, New Haven) [audit 2026-11-28]"
+(UNNAMED),AMTK,lon>=-71.14&lon<=-71.11&lat>=42.24&lat<=42.30,NH,sure,"Readville - Forest Hills (Boston & Providence RR, New Haven) [audit 2026-11-28]"
+(MBTA) LOWELL,MBTA,,B&M,sure,
+LURGAN BRANCH (NS),NS,lon>=-77.767&lon<=-76.861&lat>=39.640&lat<=40.270,RDG,sure,Harrisburg - Shippensburg: Reading (PHP); Shippensburg - Hagerstown overridden to PRR by split rule (Wikipedia Lurgan Branch) [audit 2026-11-28]
+(UNNAMED),CSXT,lon>=-70.853&lon<=-69.958&lat>=43.218&lat<=43.921,B&M,sure,Dover NH - Rigby Yard: B&M Western Route; Rigby Yard - Portland - Brunswick overridden to MEC by split rule (Wikipedia Portland Terminal Company) [audit 2026-11-28]
+FOX RIVER,CN,lon>=-88.492&lon<=-88.003&lat>=44.188&lat<=44.546,C&NW,sure,CN Fox River Sub (Neenah - Appleton - Green Bay): former C&NW Valley Line (FRVR 1988 -> WC 1993 -> CN 2001) (chicagorailfan; Wikipedia) [audit 2026-11-28]
+(UNNAMED),DL,lon>=-75.686&lon<=-75.085&lat>=40.911&lat<=41.425,DL&W,sure,Fallen Flags Studio 2026-11-28
+LEHIGH SECONDARY,LRWY,lon>=-76.536&lon<=-76.037&lat>=41.561&lat<=41.975,LV,sure,Fallen Flags Studio 2026-11-28
+PROSPER,BNSF,lon>=-97.571&lon<=-96.737&lat>=46.858&lat<=47.190,GN,sure,Fallen Flags Studio 2026-11-28
+(UNNAMED),RBMN,lon>=-76.061&lon<=-75.923&lat>=40.370&lat<=40.842,RDG,sure,Fallen Flags Studio 2026-11-28
+GREENWICH,CSXT,lon>=-82.536&lon<=-81.876&lat>=41.024&lat<=41.374,NYC,sure,CSX Greenwich Sub (Cleveland - Greenwich): former NYC / Big Four (CCC&StL) main line [audit 2026-11-28]
+SALT LAKE,UP,lon>=-112.055&lon<=-111.882&lat>=40.767&lat<=41.221,UP,sure,UP Salt Lake Sub (SLC North Yard - Ogden): active ex-UP (Utah Central / OSL) main line; parallel D&RGW line is now abandoned D&RGW Rail Trail (utahrails.net) [audit 2026-11-28]
+ST PAUL,BNSF,lon>=-93.082&lon<=-92.852&lat>=44.749&lat<=44.960,CB&Q,sure,BNSF St. Paul Sub (St. Paul - Hastings): former CB&Q (paired track with MILW River Sub) [audit 2026-11-28]
+MOUNT VICTORY,CSXT,lon>=-83.770&lon<=-82.503&lat>=40.374&lat<=41.044,NYC,sure,Fallen Flags Studio 2026-11-28
+NORTHERN,CSXT,lon>=-83.003&lon<=-82.815&lat>=38.559&lat<=39.929,C&O,sure,CSX Northern Sub (Russell KY - Parsons Yard Columbus OH): Chesapeake & Ohio Northern Ry (built 1917) [audit 2026-11-28]
+ASHEVILLE DISTRICT ASHEVILLE TO FLATROCK,BLU/NS,lon>=-82.554&lon<=-82.413&lat>=35.268&lat<=35.578,SOU,sure,Fallen Flags Studio 2026-11-28
+KEYSTONE,CSXT,lon>=-78.799&lon<=-78.752&lat>=39.646&lat<=39.733,B&O,sure,Fallen Flags Studio 2026-11-28
+POCATELLO,UP,lon>=-112.452&lon<=-109.957&lat>=41.579&lat<=42.867,UP,sure,Fallen Flags Studio 2026-11-28
+ROYALTON BRANCH,NS,lon>=-76.887&lon<=-76.612&lat>=40.054&lat<=40.272,PRR,sure,Fallen Flags Studio 2026-11-28
+MORRISTOWN LINE,NJT,lon>=-74.494&lon<=-74.018&lat>=40.705&lat<=40.894,DL&W,sure,Fallen Flags Studio 2026-11-28
+RUSSELL,CSXT,lon>=-82.835&lon<=-82.686&lat>=38.521&lat<=38.579,C&O,sure,Fallen Flags Studio 2026-11-28
+COPPER CITY,BNSF,lon>=-112.817&lon<=-112.510&lat>=45.984&lat<=46.534,NP,sure,BNSF Copper City Sub (Butte - Garrison): owned by UP (Utah & Northern) and leased 999 years to NP from 1898 (utahrails.net) [audit 2026-11-28]
+P & W,CSXT,lon>=-79.960&lon<=-79.867&lat>=40.389&lat<=40.431,B&O,sure,CSX P&W (Glenwood - Kenney/McKeesport): former B&O Pittsburgh Division main line [audit 2026-11-28]
+PORTLAND SECONDARY,NS,lon>=-75.220&lon<=-75.077&lat>=40.675&lat<=40.931,DL&W,sure,Martins Creek - Bangor - Portland/Slateford: DL&W Bangor & Portland Ry; Phillipsburg - Martins Creek overridden to PRR by split rule [audit 2026-11-28]
+FRANKFORT DISTRICT,NS,lon>=-85.932&lon<=-84.970&lat>=40.175&lat<=40.442,NKP,sure,NS Frankfort District (Tipton - Muncie - Portland/Redkey): former Nickel Plate (Lake Erie & Western) (nkphts.org; chicagorailfan) [audit 2026-11-28]
+RARITAN VALLEY LINE,NJT,lon>=-75.014&lon<=-74.294&lat>=40.549&lat<=40.720,CNJ,sure,NJT Raritan Valley Line (Aldene - High Bridge): Central Railroad of New Jersey main line (Wikipedia Raritan Valley Line) [audit 2026-11-28] [audit njt: trimmed east end to exclude 1967 Aldene Connection ramp e=69106 2026-11-28]
+INDIANAPOLIS TERMINAL CRAWFORDSVILLE BRANCH,CSXT,lon>=-86.323&lon<=-86.165&lat>=39.728&lat<=39.818,PRR,sure,CSX Indianapolis Terminal Crawfordsville Branch (Indianapolis - Transfer - Clermont): former PRR (Vandalia / PRR Crawfordsville Branch) (chicagorailfan) [audit 2026-11-28]
+ST MARYS,BPRR,lon>=-78.745&lon<=-78.662&lat>=41.415&lat<=41.487,PRR,sure,"Fallen Flags Studio 2026-11-28. NARN's one Johnsonburg-Ridgway line follows the ex-Philadelphia & Erie (PRR) alignment, today's A&E Main Line Sub (82% of it within OSM way 11878580, old_railway_operator=PRR); the parallel ex-BR&P B&P main is not drawn separately in NARN [research 2026-11-29]"
+SUNBURY,NS,"lon>=-75.942&lon<=-75.655&lat>=41.221&lat<=41.545&from=-75.93207,41.23074&cut=-75.67343,41.41440",WBCRR,sure,Buttonwood - Hudson: Wilkes-Barre Connecting RR (50% PRR / 50% D&H); Hudson - Pittston - Taylor - Scranton overridden to D&H by split rule (Wikipedia Sunbury Line) [audit 2026-11-28]
+SUNBURY,NS,"lon>=-75.942&lon<=-75.655&lat>=41.221&lat<=41.545&from=-75.66887,41.46449&cut=-75.67343,41.41440",DL&W,sure,NS Sunbury Line north of Scranton via Clarks Summit: former DL&W Nicholson Cutoff / main line (Wikipedia Sunbury Line) [audit 2026-11-28]
+CHICAGO DISTRICT,NS,lon>=-87.649&lon<=-85.017&lat>=41.062&lat<=41.765,NKP,sure,NS Chicago District (East Wayne / Fort Wayne - Park Manor / Chicago): former Nickel Plate main line [audit 2026-11-28]
+FOSTORIA DISTRICT,NS,lon>=-85.037&lon<=-82.827&lat>=41.062&lat<=41.280,NKP,sure,Fallen Flags Studio 2026-11-28
+BERKSHIRE,CSXT,lon>=-73.772&lon<=-72.585&lat>=42.082&lat<=42.515,NYC,sure,Fallen Flags Studio 2026-11-28
+NEW CASTLE DISTRICT,NS,lat<39.93,PRR,sure,"Cincinnati-Richmond-New Castle: Cincinnati & Richmond and Cincinnati Logansport & Chicago, part of the PRR system (Wikipedia New Castle District) [agent 2026-11-29]"
+NEW CASTLE DISTRICT,NS,lat>=39.93,NKP,sure,"New Castle-Muncie-Fort Wayne: Lake Erie & Western / Fort Wayne Muncie & Cincinnati, Nickel Plate (chicagorailfan, Wikipedia) [agent 2026-11-29]"
+CRAWFORDSVILLE BRANCH,CSXT,lon>=-86.896&lon<=-86.302&lat>=39.798&lat<=40.046,NYC,sure,Clermont-Crawfordsville: Peoria & Eastern (NYC system); Indianapolis-Clermont is the PRR line (chicagorailfan CSX Crawfordsville Branch) [agent 2026-11-29]
+NEENAH,CN,lon>=-89.542&lon<=-88.458&lat>=43.823&lat<=44.524,SOO,sure,"Neenah-Stevens Point: Wisconsin Central, leased and run by the Soo Line (chicagorailfan CN Neenah Sub) [agent 2026-11-29]"
+CLEVELAND TERMINAL,CSXT,lon>=-81.720&lon<=-81.521&lat>=41.490&lat<=41.594,NYC,sure,Former New York Central main line (Lake Shore & Michigan Southern) (Wikipedia Cleveland Terminal Subdivision) [agent 2026-11-29]
+INDIANA,BPRR,lon>=-79.198&lon<=-78.921&lat>=40.508&lat<=40.948,B&O,sure,"Buffalo Rochester & Pittsburgh Indiana Branch, operated by the B&O from 1932 (Wikipedia B&P; american-rails BR&P) [agent 2026-11-28]"
+PEMBERVILLE,CSXT,lon>=-83.494&lon<=-83.397&lat>=41.144&lat<=41.547,C&O,sure,Walbridge-Fostoria: former C&O (Hocking Valley) Columbus-Toledo main line (Wikipedia Columbus Subdivision) [agent 2026-11-28]
+ELSDON,CSXT,lon>=-87.690&lon<=-87.510&lat>=41.536&lat<=41.645,GTW,sure,"Grand Trunk Western Elsdon line, Chicago-Munster (chicagorailfan CSX Elsdon Sub) [agent 2026-11-28]"
+HARTLAND,WE,lon>=-82.848&lon<=-82.112&lat>=41.093&lat<=41.278,NKP,sure,"Bellevue-Spencer: Wheeling & Lake Erie Toledo District, leased to the Nickel Plate 1 Dec 1949 (case.edu ECH; chicagorailfan). Use W&LE instead if you prefer owner over lessee [agent 2026-11-28]"
+EAST CAROLINA BUS UNIT GOLDSBORO TO FETNER,NS,lon>=-78.660&lon<=-78.160&lat>=35.461&lat<=35.787,SOU,sure,"Raleigh-Selma-Goldsboro: North Carolina Railroad, leased to the Southern 1895-1999 [agent 2026-11-28]"
+US-6 MAP 20,CSXT,lon>=-71.811&lon<=-71.580&lat>=42.292&lat<=42.567,B&M,sure,"Worcester-Ayer: Boston & Maine Worcester, Nashua & Portland line [agent 2026-11-28]"
+CLEVELAND SHORT LINE,CSXT,lon>=-81.896&lon<=-81.578&lat>=41.354&lat<=41.567,NYC,sure,"Cleveland Short Line Railway, absorbed by the NYC in 1915 (Wikipedia Cleveland Short Line Railway) [agent 2026-11-28]"
+C&S,CSKR,lon>=-76.054&lon<=-75.744&lat>=40.818&lat<=40.884,CNJ,sure,"Tamaqua-Nesquehoning-Jim Thorpe: Nesquehoning Valley RR (Lehigh Coal & Navigation), leased to the Jersey Central; now Carbon County's line run by C&S (Wikipedia; tnonline) [agent 2026-11-28]"
+BLUE ISLAND,CSXT,lon>=-87.701&lon<=-87.660&lat>=41.637&lat<=41.877,B&O,sure,B&O Chicago Terminal Blue Island line (chicagorailfan CSX Blue Island Sub: formerly B&O) [agent 2026-11-28]
+SELKIRK,CSXT,lon>=-74.182&lon<=-73.868&lat>=42.577&lat<=42.935,NYC,sure,NYC West Shore / Selkirk lines around Selkirk yard [agent 2026-11-28]
+ERIE,CN,lon>=-80.360&lon<=-80.290&lat>=41.904&lat<=42.026,B&LE,sure,Bessemer & Lake Erie line to Erie (Albion) [agent 2026-11-28]
+US 16 MAP 3,CSXT,lon>=-71.554&lon<=-71.400&lat>=42.548&lat<=42.621,B&M,sure,Ayer-Lowell: Boston & Maine Stony Brook line [agent 2026-11-28]
+P&W,BPRR,lon>=-79.990&lon<=-79.955&lat>=40.550&lat<=40.665,B&O,sure,"Pittsburgh & Western, part of the B&O (Wikipedia P&W Subdivision) [agent 2026-11-28]"
+P&W,BPRR,lon>=-80.376&lon<=-79.960&lat>=40.652&lat<=40.949,B&O,sure,"Pittsburgh & Western, part of the B&O (Wikipedia P&W Subdivision) [agent 2026-11-28]"
+ELSDON,CSXT,lon>=-87.724&lon<=-87.676&lat>=41.639&lat<=41.816,GTW,sure,Grand Trunk Western Elsdon line (chicagorailfan) [agent 2026-11-28]
+NORTH SIDE,CSXT,lon>=-71.319&lon<=-71.151&lat>=42.607&lat<=42.639,B&M,sure,Lowell-Lawrence: Boston & Maine [agent 2026-11-28]
+ELGIN,NIRC,lon>=-88.339&lon<=-87.715&lat>=41.904&lat<=42.069,MILW,sure,Milwaukee Road Chicago-Elgin line (Metra Milwaukee District West) [agent 2026-11-28]
+POTTSVILLE BRANCH,NS,lon>=-75.943&lon<=-75.911&lat>=40.330&lat<=40.386,RDG,sure,Reading Company Pottsville Branch at Reading [agent 2026-11-28]
+ROANOKE TERMINAL VINTON TO WEST ROANOKE,NS,lon>=-80.032&lon<=-79.908&lat>=37.260&lat<=37.291,N&W,sure,"Norfolk & Western, Roanoke terminal [agent 2026-11-28]"
+LANDOVER,CSXT,lon>=-76.965&lon<=-76.891&lat>=38.883&lat<=38.935,PRR,sure,PRR Landover line to Anacostia (CSX Landover Sub: former PRR) [agent 2026-11-28]
+LEHIGH SECONDARY,NS,lon>=-76.548&lon<=-76.504&lat>=41.955&lat<=42.011,LV,sure,Lehigh Valley at Sayre [agent 2026-11-28]
+VS 15 MAP 1,CSXT,lon>=-71.388&lon<=-71.306&lat>=42.627&lat<=42.651,B&M,sure,Boston & Maine at Lowell [agent 2026-11-28]
+GARDNER,PW,lon>=-72.008&lon<=-71.786&lat>=42.250&lat<=42.577,B&M,sure,"Worcester-Gardner: Boston & Maine (Boston, Barre & Gardner), now Providence & Worcester [agent 2026-11-28]"
+(MBTA) CONNECTOR,MBTA,lon>=-71.185&lon<=-71.157&lat>=42.537&lat<=42.597,B&M,sure,"Wilmington (Wildcat) connector, Boston & Maine [agent 2026-11-28]"
+VILLA GROVE,UP,lon>=-87.649&lon<=-87.597&lat>=41.485&lat<=41.759,CWI,sure,"Chicago & Western Indiana (Dearborn Station line), jointly owned by C&EI, Erie, GTW, Monon and Wabash (chicagorailfan UP Villa Grove Sub (C&WI)) [agent 2026-11-28]"
+SOUTHWEST,NIRC,lon>=-87.669&lon<=-87.626&lat>=41.748&lat<=41.828,CWI,sure,North of 74th St this was the Chicago & Western Indiana; the Wabash began at 74th St (Metra SouthWest Service history; chicagorailfan) [agent 2026-11-28]
+KENTON LINE,BRC,lon>=-87.755&lon<=-87.537&lat>=41.683&lat<=41.924,BRC,sure,Belt Railway of Chicago's own Kenton Line (OSM old_railway_operator=BRC) [agent 2026-11-28]
+MIDWAY,BNSF,lon>=-93.278&lon<=-93.069&lat>=44.945&lat<=45.038,GN,sure,BNSF Midway Sub: former Great Northern (Wikipedia Midway Subdivision) [agent 2026-11-28]
+ST PAUL,BNSF,lon>=-93.283&lon<=-93.067&lat>=44.942&lat<=45.057,NP,sure,BNSF St. Paul Sub between Minneapolis and St. Paul: former Northern Pacific (Wikipedia St. Paul Subdivision) [agent 2026-11-28]
+VILLA GROVE,UP,lon>=-87.649&lon<=-87.597&lat>=41.485&lat<=41.759&lat<41.637,C&EI,sure,South of Dolton Jct the line is the Chicago & Eastern Illinois' own (chicagorailfan UP Villa Grove Sub) [agent 2026-11-28]
+LAKE ERIE DISTRICT,NS,lon>=-81.934&lon<=-80.127&lat>=41.466&lat<=42.105,NKP,sure,NS Lake Erie District: former Nickel Plate main line Cleveland-Buffalo (chicagorailfan) [agent 2026-11-28]
+DAYTON DISTRICT,NS,lon>=-84.515&lon<=-82.991&lat>=39.160&lat<=39.980,NYC,sure,"Ivorydale end of the Dayton District: Big Four (CCC&StL), NYC system (chicagorailfan; jjakucyk.com) [agent 2026-11-28]"
+WHITETHORNE DISTRICT,NS,lon>=-80.322&lon<=-80.007&lat>=37.191&lat<=37.298,VGN,sure,NS Whitethorne District is the ex-Virginian main line west of Roanoke (railpictures.net) [agent 2026-11-28]
+TOLEDO TERMINAL,CSXT,lon>=-83.625&lon<=-83.377&lat>=41.528&lat<=42.072,TTR,sure,"Toledo Terminal Railroad belt (6 owners in 1950: NYC 29.0%, C&O 25.8%, B&O 16.1%, PRR/NKP/GTW 9.7% each); Walbridge south & MI north overridden to C&O (Wikipedia; alphabetroute.com) [audit 2026-11-28]"
+WST,WW,lon>=-78.175&lon<=-77.804&lat>=39.186&lat<=39.593,PRR,sure,"Winchester-Martinsburg-Hagerstown: Cumberland Valley RR, absorbed by the PRR in 1919; W&W bought it from Conrail in 1986 (virginiaplaces.org; Wikipedia W&W) [agent 2026-11-28]"
+HAGERSTOWN,NS,lon>=-77.824&lon<=-77.726&lat>=39.573&lat<=39.645,PRR,sure,NS's few miles of the former Cumberland Valley (PRR) line out of Hagerstown (nw-mailing-list; virginiaplaces.org) [agent 2026-11-28]
+RICHMOND TERMINAL,CSXT,lon>=-77.505&lon<=-77.453&lat>=37.555&lat<=37.624,RF&P,sure,Dumbarton-Acca: RF&P main line and Acca Yard (boundary with ACL Belt Line was AY Tower at south throat of Acca) (richmondrailroadmuseum.com) [audit 2026-11-28]
+HELLGATE LINE,CSXT,lon>=-73.924&lon<=-73.895&lat>=40.790&lat<=40.818,NYCN,sure,Port Morris to Oak Point freight approach of New York Connecting RR (PRR & NH); Oak Point Yard northeast of lat 40.808 overridden to NH (Wikipedia New York Connecting Railroad) [audit 2026-11-28]
+PITTSBURGH LINE #2 (CSXT),CSXT,lon>=-80.381&lon<=-80.354&lat>=40.911&lat<=40.978,P&LE,sure,New Castle: CSX Pittsburgh Sub is former Pittsburgh & Lake Erie (Wikipedia Pittsburgh Subdivision (CSX)) [audit 2026-11-28]
+INDIANAPOLIS TERMINAL,CSXT,lon>=-86.164&lon<=-86.015&lat>=39.754&lat<=39.852,NYC,sure,Northeast Indianapolis through Brightwood & Lawrence toward Anderson: Big Four (NYC) Indianapolis Line (not PRR Hawthorne Yard) [audit 2026-11-28]
+INDIANAPOLIS TERMINAL,CSXT,lon>=-86.443&lon<=-86.155&lat>=39.747&lat<=39.774,NYC,sure,Indianapolis-Avon yard: Big Four (NYC) St. Louis line (railfanguides.us) [audit 2026-11-28]
+1,LI,lon>=-73.905&lon<=-73.677&lat>=40.729&lat<=40.840,PRR,sure,LIRR Port Washington Branch; LIRR was a PRR subsidiary 1900-1966 (use LIRR if keeping subsidiaries separate) [audit 2026-11-28]
+PASSAIC AND HARSIMUS LINE,CSAO,lon>=-74.209&lon<=-74.110&lat>=40.681&lat<=40.753,PRR,sure,Waverly-Meadows: PRR Harsimus Branch (Conrail P&H Line) [audit 2026-11-28]
+(UNNAMED),SEPA,lon>=-75.223&lon<=-75.173&lat>=39.947&lat<=39.983,PRR,sure,SEPTA track around 30th Street toward Wynnefield & Penn Medicine: former PRR [audit 2026-11-28]
+ABERDEEN,CSXT/NS,lon>=-78.786&lon<=-78.640&lat>=35.767&lat<=35.805,SOU,likely,"Raleigh-Cary paired track. This rule now covers only the track that joins just the North Carolina RR at Fetner (Cary): NCRR, leased to Southern in 1950. The track that continues onto the Seaboard's line toward Apex is tagged SAL by the split rule below. NCRR and CSX settled their 140-year dispute over the shared corridor in 2001 (Progressive Railroading 12/10/2001). OSM tags the two tracks inconsistently, so which NARN track is which rests on how they join at Fetner [research 2026-11-29]"
+(UNNAMED),RBMN,lon>=-75.797&lon<=-75.697&lat>=41.331&lat<=41.395,DL&W,sure,"Pittston-Duryea-Old Forge-Taylor: DL&W Bloomsburg Branch, run by Reading & Northern as its Scranton Branch (railpace.com; Wikipedia Lackawanna & Bloomsburg) [agent 2026-11-28]"
+(UNNAMED),RBMN,lon>=-75.899&lon<=-75.697&lat>=40.932&lat<=41.335,LV,likely,"RBMN Lehigh Division. Penn Haven-White Haven and Laurel Run-Coxton (Mountain Cut-Off) are ex-Lehigh Valley; White Haven-Mountain Top-Laurel Run is ex-Lehigh & Susquehanna, leased to CNJ in 1950 (Wikipedia Lehigh Division; OSM old_railway_operator; Railpace Jul 2022). The Mountain Top tracks are CNJ (rule below). Stays ""likely"" only because NARN draws two long single edges across the LV/CNJ changes: e76556 (~69% LV gorge, ~31% CNJ White Haven-Mountain Top climb) and e81524 (~58% LV, ~42% CNJ); each takes its larger share [research 2026-11-29]"
+(UNNAMED),RBMN,lon>=-76.058&lon<=-75.818&lat>=41.385&lat<=41.581,LV,sure,Pittston-Tunkhannock-Mehoopany: Lehigh Valley main line north of Coxton/Pittston (RBMN Susquehanna Branch) [audit 2026-11-28]
+BREWSTER,WE,lon>=-82.132&lon<=-81.321&lat>=40.548&lat<=41.113,NKP,sure,"Spencer-Brewster: Wheeling & Lake Erie, leased to the Nickel Plate 1 Dec 1949 (chicagorailfan W&LE) [agent 2026-11-28]"
+HARTLAND,NS,lon>=-82.846&lon<=-82.798&lat>=41.256&lat<=41.282,NKP,sure,"Wheeling & Lake Erie at Bellevue, leased to the Nickel Plate 1949 [agent 2026-11-28]"
+LEHIGH,LS,lon>=-75.835&lon<=-75.777&lat>=41.295&lat<=41.351,LV,sure,"Lehigh Valley West Pittston Branch (Pittston - West Pittston - Wyoming), now Luzerne & Susquehanna (PennDOT Route 11 Sec. 350 study: ""Former Lehigh Valley Railroad"" at the Water St bridge; Trains Scranton map ""LV West Pittston Branch"") [research 2026-11-29]"
+NAMPA,UP,lon>=-116.562&lon<=-112.432&lat>=42.695&lat<=43.586,UP,sure,Union Pacific (Oregon Short Line) Pocatello-Nampa [agent 2026-11-28]
+LYNNDYL,UP,lon>=-113.026&lon<=-111.895&lat>=38.375&lat<=40.787,UP,sure,Union Pacific (Los Angeles & Salt Lake) south of Salt Lake City [agent 2026-11-28]
+US 16 MAP 12,CSXT,lon>=-71.420&lon<=-71.367&lat>=42.601&lat<=42.650,B&M,sure,Boston & Maine at Lowell [agent 2026-11-28]
+(MBTA) FITCHBURG,MBTA,lon>=-71.819&lon<=-71.075&lat>=42.352&lat<=42.594,B&M,sure,Boston & Maine Fitchburg route [agent 2026-11-28]
+(MBTA) LOWELL,ST,lon>=-71.326&lon<=-71.298&lat>=42.619&lat<=42.648,B&M,sure,Boston & Maine at Lowell [agent 2026-11-28]
+ROANOKE TERMINAL NORTH ROANOKE TO BROADWAY,NS,lon>=-79.951&lon<=-79.918&lat>=37.263&lat<=37.311,N&W,sure,"Norfolk & Western, Roanoke terminal [agent 2026-11-28]"
+NORTHEAST CORRIDOR,CSAO,lon>=-74.142&lon<=-74.099&lat>=40.733&lat<=40.754,PRR,sure,Harrison-Meadows: PRR main line corridor (Conrail freight tracks beside the NEC) [audit 2026-11-28]
+MORRISTOWN LINE,CSAO,lon>=-74.140&lon<=-74.107&lat>=40.733&lat<=40.754,DL&W,sure,DL&W Morristown line at Harrison [agent 2026-11-28]
+BUFFALO LINE,WNYP,lon>=-78.485&lon<=-78.323&lat>=41.989&lat<=42.421,PRR,sure,"WNYP Buffalo Line near Olean: former PRR (WNY&P, absorbed by PRR 1900) Buffalo-Emporium line [audit 2026-11-28]"
+MAIN LINE,WNYP,lon>=-77.817&lon<=-77.787&lat>=42.144&lat<=42.168,ERIE,sure,Erie main line at Olean [agent 2026-11-28]
+MILWAUKEE,WSOR,lon>=-88.297&lon<=-87.942&lat>=43.026&lat<=43.339,MILW,sure,WSOR Northern Division Milwaukee Sub (North Milwaukee - Slinger - Horicon): former Milwaukee Road (Wikipedia WSOR) [audit 2026-11-28]
+(UNNAMED),CSXT,lon>=-76.977&lon<=-76.944&lat>=38.871&lat<=38.903,PRR,sure,Benning DC: PRR trackage joining PRR Landover Sub at both ends [audit 2026-11-28]
+P AND W,AVR,lon>=-79.973&lon<=-79.939&lat>=40.512&lat<=40.548,B&O,sure,Pittsburgh & Western (B&O) at Etna [agent 2026-11-28]
+A&E,BPRR,lon>=-80.078&lon<=-78.662&lat>=41.467&lat<=42.137,PRR,sure,"Allegheny & Eastern (Johnsonburg-Erie): former PRR Philadelphia & Erie RR (leased 1862, merged 1907) [audit 2026-11-28]"
+(UNNAMED),JVRR,lon>=-77.595&lon<=-77.569&lat>=40.577&lat<=40.599,PRR,sure,Juniata Valley RR at Lewistown-Burnham: all former PRR (Mifflin & Centre County / Milroy Branch) (nshr.com; Wikipedia JVRR) [audit 2026-11-28]
+(UNNAMED),CKRR,lon>=-69.978&lon<=-69.950&lat>=43.901&lat<=43.922,MEC,sure,Maine Central at Brunswick (Rockland branch) [agent 2026-11-28]
+(UNNAMED),CKRR,lon>=-69.129&lon<=-69.101&lat>=44.091&lat<=44.111,MEC,sure,Maine Central Rockland branch [agent 2026-11-28]
+LURGAN,CSXT,lon>=-78.044&lon<=-77.712&lat>=39.596&lat<=39.660,WM,sure,CSX Lurgan Sub Hagerstown-Cherry Run: former Western Maryland Railway [audit 2026-11-28]
+MOHAWK,CSXT/FGLK,lon>=-76.214&lon<=-76.189&lat>=43.054&lat<=43.075,NYC,sure,NYC Mohawk line at Syracuse [agent 2026-11-28]
+POST ROAD BRANCH,AMTK,lon>=-73.754&lon<=-73.682&lat>=42.468&lat<=42.653,NYC,sure,"Boston & Albany (NYC) Post Road branch, Rensselaer-Selkirk [agent 2026-11-28]"
+YOUNGSTOWN LINE,NS,lon>=-80.384&lon<=-80.248&lat>=40.679&lat<=40.931,PRR,sure,PRR Youngstown line (Erie & Pittsburgh / PY&A) Conway-New Castle [audit 2026-11-28]
+LAKE ERIE,NS,lon>=-80.147&lon<=-80.120&lat>=42.085&lat<=42.109,NKP,sure,Nickel Plate main line at Erie PA [audit 2026-11-28]
+APPALACHIA DISTRICT,NS,lon>=-83.098&lon<=-82.543&lat>=36.241&lat<=36.649,SOU,sure,Southern Railway Appalachia Division (Virginia & Southwestern) Bulls Gap TN - Yuma VA [audit 2026-11-28]
+FREMONT SECONDARY,AMTK,,NYCN,sure,New York Connecting RR (PRR & NH): Hell Gate Bridge and approaches Astoria/Woodside to Port Morris/Oak Point (Wikipedia New York Connecting Railroad) [audit 2026-11-28]
+FREMONT SECONDARY,CSXT,,NYCN,sure,New York Connecting RR (PRR & NH): freight branch Fresh Pond Jct to Astoria/Hell Gate Bridge (Wikipedia New York Connecting Railroad) [audit 2026-11-28]
+NEW YORK TERMINAL,AMTK,lat>=40.76,NYC,sure,"NYC West Side Line (34th St to Spuyten Duyvil), connected to Penn Station via 1991 Empire Connection (Wikipedia West Side Line) [audit 2026-11-28]"
+NEW YORK TERMINAL,AMTK,lon>=-73.91&lat>=40.753,NYCN,sure,New York Connecting RR passenger viaduct from Sunnyside/Harold to Bowery Bay/Hell Gate approach (Wikipedia New York Connecting Railroad) [audit 2026-11-28]
+CINCINNATI TERMINAL BUTLER ST TO WINTON PLACE,CSXT,,B&O,sure,Former B&O (CH&D) Toledo Sub Winton Place to Hamilton; overrides CINCINNATI prefix rule (botecomm.com; cincyrails.com) [audit 2026-11-28]
+CINCINNATI TERMINAL HAMILTON TO BELT JCT,CSXT,,B&O,sure,Former B&O (CH&D) at Hamilton; overrides CINCINNATI prefix rule (cincyrails.com) [audit 2026-11-28]
+CINCINNATI TERMINAL NA TOWER TO CT JCT,CSXT,lat>39.125,B&O,sure,Former B&O Mill Creek/Toledo line north of CUT (Queensgate to NA Tower/Winton Place); overrides CINCINNATI prefix rule (botecomm.com; cincyrails.com) [audit 2026-11-28]
+CINCINNATI TERMINAL CT JCT TO SPRING LAKE,CSXT,lat<39.072,L&N,sure,Former L&N Kentucky Central / Cincinnati Div south of KC Jct to Latonia/Spring Lake; CT Jct to KC Jct stays C&O (botecomm.com; cincyrails.com) [audit 2026-11-28]
+CINCINNATI TERMINAL NX CABIN TO SOUTH LATONIA,CSXT,,L&N,sure,Former L&N at Latonia KY; overrides CINCINNATI prefix rule (cincyrails.com) [audit 2026-11-28]
+CINCINNATI BELT,CSXT,,B&O,sure,Hamilton Belt Railway (B&O); overrides CINCINNATI prefix rule (cincyrails.com) [audit 2026-11-28]
+MERRIAM PARK,CPKC,lat>=46.0,SOO,sure,"Duluth Rice's Point track misnamed MERRIAM PARK in NARN: former Soo Line, not Milwaukee Road [audit 2026-11-28]"
+HELLGATE LINE,CSXT,lon>=-73.924&lon<=-73.895&lat>=40.790&lat<=40.818&lat>=40.808,NH,sure,Oak Point Yard & Harlem River Branch northeast of Port Morris/Oak Point: New Haven (Wikipedia Oak Point Yard); 5th condition overrides L201 [audit 2026-11-28]
+(UNNAMED),AMTK,lon>=-73.945&lon<=-73.905&lat>=40.744&lat<=40.753,PRR,sure,Sunnyside Yard and Harold Interlocking approach tracks: PRR (Pennsylvania Tunnel & Terminal RR); explicit rule restores link broken when NYCN viaduct was tagged [audit 2026-11-28]
+(UNNAMED),LI,lon>=-73.93&lon<=-73.89&lat>=40.735&lat<=40.753,PRR,sure,LIRR Main Line Harold-Woodside: PRR subsidiary 1900-1966; explicit rule restores link broken when NYCN viaduct was tagged [audit 2026-11-28]
+LURGAN BRANCH (NS),NS,"lon>=-77.767&lon<=-76.861&lat>=39.640&lat<=40.270&from=-77.72242,39.64975&cut=-77.50679,40.04959",PRR,sure,Shippensburg - Chambersburg - Greencastle - Hagerstown: former PRR Cumberland Valley RR (split of L129 at Shippensburg) (Wikipedia Lurgan Branch; Cumberland Valley Railroad) [audit 2026-11-28]
+(UNNAMED),CSXT,"lon>=-70.853&lon<=-69.958&lat>=43.218&lat<=43.923&from=-69.96816,43.91121&cut=-70.29674,43.62613",MEC,sure,Rigby Yard - Portland - Freeport - Brunswick: Maine Central (incl. wholly owned Portland Terminal Co.; split of L130 at Rigby Yard) (Wikipedia Portland Terminal Company) [audit 2026-11-28]
+PORTLAND SECONDARY,NS,"lon>=-75.220&lon<=-75.077&lat>=40.675&lat<=40.931&from=-75.20988,40.68525&cut=-75.18154,40.78102",PRR,sure,Phillipsburg - Martins Creek: former PRR Belvidere-Delaware RR (Bel-Del; split of L149 at Martins Creek) (Wikipedia Belvidere Delaware Railroad) [audit 2026-11-28]
+SUNBURY,NS,"lon>=-75.942&lon<=-75.655&lat>=41.221&lat<=41.545&from=-75.72496,41.35586&cut=-75.67343,41.41440&cut=-75.80830,41.28961",D&H,sure,Hudson - Pittston - Taylor - Scranton: former Delaware & Hudson (split of L154 at Hudson) (Wikipedia Sunbury Line) [audit 2026-11-28]
+TOLEDO TERMINAL,CSXT,lon>=-83.625&lon<=-83.377&lat>=41.528&lat<=42.072&lat<41.59,C&O,sure,Walbridge Yard north to Toledo Terminal belt: former C&O (Hocking Valley); 5th condition overrides L197 [audit 2026-11-28]
+TOLEDO TERMINAL,CSXT,lon>=-83.625&lon<=-83.377&lat>=41.528&lat<=42.072&lat>41.725,C&O,sure,Toledo north into Michigan toward Flat Rock: former Pere Marquette (merged into C&O June 1947); 5th condition overrides L197 [audit 2026-11-28]
+VILLA GROVE,UP,lat<41.637,C&EI,sure,Dolton Jct south to Villa Grove IL: Chicago & Eastern Illinois main line (chicagorailfan) [phase1 2026-11-28]
+SUNBURY,NS,lat<41.225,PRR,sure,Sunbury/Northumberland to Buttonwood: PRR North & West Branch Ry (Wikipedia Sunbury Line) [phase1 2026-11-28]
+SUNBURY,NS,lat>=41.415,DL&W,sure,Scranton north via Clarks Summit & Nicholson Cutoff to Binghamton: DL&W main line (Wikipedia Sunbury Line) [phase1 2026-11-28]
+LAKE ERIE DISTRICT,NS,,NKP,sure,Cleveland - Erie - Buffalo: Nickel Plate Road main line (chicagorailfan) [phase1 2026-11-28]
+YOUNGSTOWN LINE,NS,lat<41.10,PRR,sure,"Conway - New Castle - Youngstown: PRR Pittsburgh, Youngstown & Ashtabula (trumbullcountyhistory.com) [phase1 2026-11-28]"
+YOUNGSTOWN LINE,NS,lat>=41.10,NYC,sure,Youngstown - Hubbard - Andover - Ashtabula Harbor: NYC Franklin Div Youngstown Branch (abandonedrails.com; railpace.com) [phase1 2026-11-28]
+BUFFALO LINE (WNYP),WNYP,,PRR,sure,Emporium/Driftwood - Olean: former PRR (WNY&P) Buffalo Line [phase1 2026-11-28]
+WHITETHORNE DISTRICT,NS,,VGN,sure,Roanoke - Narrows - Kellysville: Virginian Railway main line (railsinva.com) [phase1 2026-11-28]
+APPALACHIA DISTRICT,NS,,SOU,sure,Bulls Gap TN - Appalachia/Andover VA: Southern Railway Appalachia Div (Virginia & Southwestern) [phase1 2026-11-28]
+SOUTHWEST,NIRC,lat<41.7575,WAB,sure,CP 74th St/Forest Hill south to Orland Park & Manhattan: Wabash 6th District (chicagorailfan) [phase1 2026-11-28]
+SOUTHWEST,NIRC,lat>=41.7575,CWI,sure,CP 74th St north to 21st St/Canal St: Chicago & Western Indiana (chicagorailfan) [phase1 2026-11-28]
+FRANKFORT DISTRICT,NS,,NKP,sure,Frankfort - Tipton - Muncie - Ansonia: Nickel Plate (Lake Erie & Western) (chicagorailfan) [phase1 2026-11-28]
+MILWAUKEE,WSOR,,MILW,sure,North Milwaukee - Slinger - Horicon: Milwaukee Road Old Line (Wikipedia WSOR) [phase1 2026-11-28]
+BREWSTER,WE,,NKP,sure,"Spencer - Brewster - Minerva: Wheeling & Lake Erie, leased to Nickel Plate 1 Dec 1949 [phase1 2026-11-28]"
+EAST CAROLINA BUS UNIT GOLDSBORO TO FETNER,NS,,SOU,sure,"Raleigh - Selma - Goldsboro: North Carolina Railroad, leased to Southern 1895-1999 [phase1 2026-11-28]"
+ST MARYS,BPRR,lon>-78.718,PRR,sure,Ridgway east to St. Marys: PRR Philadelphia & Erie Railroad [phase1 2026-11-28]
+LURGAN,CSXT,,WM,sure,Cherry Run - Hagerstown - Shippensburg: Western Maryland Railway Lurgan Subdivision [phase1 2026-11-28]
+DAYTON DISTRICT,NS,,NYC,sure,Cincinnati/Ivorydale - Dayton - Columbus: Big Four (NYC system) [phase1 2026-11-28]
+ROANOKE TERMINAL NORTH ROANOKE TO BROADWAY,NS,,N&W,sure,Norfolk & Western Roanoke terminal [phase1 2026-11-28]
+NORTHEAST CORRIDOR,CSAO,,PRR,sure,Conrail Shared Assets freight tracks on the PRR Northeast Corridor [phase1 2026-11-28]
+ST LOUIS LINE,CSXT,,NYC,sure,"Avon/Indianapolis - East St. Louis: Big Four (CCC&StL), NYC system [phase2 2026-11-28]"
+OHIO RIVER,CSXT,,B&O,sure,Huntington - Parkersburg - Benwood WV: B&O Ohio River Division [phase2 2026-11-28]
+OHIO RIVER SECONDARY,CSXT,,P&LE,sure,Aliquippa/Monaca/Beaver PA industrial tracks: P&LE; prevents OHIO RIVER prefix match [phase2 2026-11-28]
+GARRETT,CSXT,,B&O,sure,Burns Harbor/Willow Creek IN - Garrett - Deshler OH: B&O Chicago main line [phase2 2026-11-28]
+CC,CSXT,,L&N,sure,DeCoursey/Covington - Winchester - Corbin KY: L&N Kentucky Central / CC Sub [phase2 2026-11-28]
+TOLEDO,CSXT,,B&O,sure,Hamilton/New River - Dayton - Lima - Toledo OH: B&O (CH&D) Toledo Subdivision [phase2 2026-11-28]
+ILLINOIS,CSXT,,B&O,sure,East St. Louis - Flora - Vincennes/Ashby: B&O St. Louis Division (Ohio & Mississippi) [phase2 2026-11-28]
+INDIANA (CSXT),CSXT,,B&O,sure,Vincennes/Ashby - Seymour - Cincinnati/Ludlow: B&O St. Louis Division (Ohio & Mississippi) [phase2 2026-11-28]
+ST. LAWRENCE,CSXT,,NYC,sure,Syracuse - Watertown - Massena NY: NYC St. Lawrence Division (RW&O) [phase2 2026-11-28]
+CED,CSXT,,C&EI,sure,Evansville/Wansford - Terre Haute - Danville/Brewer IL: Chicago & Eastern Illinois main line [phase2 2026-11-28]
+LH&STL,CSXT,,L&N,sure,"Louisville - Owensboro - Henderson/Evansville: Louisville, Henderson & St. Louis, leased by L&N 1929 [phase2 2026-11-28]"
+RIVER,CSXT,lat>=40.5,NYC,sure,North Bergen NJ - Selkirk NY: NYC West Shore Railroad (lat>=40.5 excludes NC River Spur) [phase2 2026-11-28]
+BIG SANDY,CSXT,,C&O,sure,Ashland/Catlettsburg - Pikeville - Elkhorn City KY: C&O Big Sandy Subdivision [phase2 2026-11-28]
+PLYMOUTH,CSXT,,C&O,sure,"Grand Rapids - Lansing - Plymouth/Detroit MI: Pere Marquette, merged into C&O June 1947 [phase2 2026-11-28]"
+MOUNTAIN,CSXT,,B&O,sure,Cumberland MD - Grafton - Clarksburg WV: B&O West End / Mountain Subdivision [phase2 2026-11-28]
+COAL RIVER,CSXT,,C&O,sure,St. Albans/Institute - Danville - Sproul WV: C&O Coal River Subdivision [phase2 2026-11-28]
+EK,CSXT,,L&N,sure,Winchester/Paris - Ravenna - Hazard KY: L&N Eastern Kentucky Subdivision [phase2 2026-11-28]
+RIVANNA,CSXT,,C&O,sure,Gladstone - Richmond VA: C&O James River / Rivanna Subdivision [phase2 2026-11-28]
+HANOVER,CSXT,,WM,sure,Baltimore/Mt Winans - Hanover - Gettysburg - Hagerstown MD: Western Maryland Railway Dutch Line [phase2 2026-11-28]
+GRAND RAPIDS (CSXT),CSXT,,C&O,sure,"Porter/New Buffalo - Holland - Grand Rapids MI: Pere Marquette, merged into C&O June 1947 [phase2 2026-11-28]"
+JAMES RIVER,CSXT,,C&O,sure,Clifton Forge - Lynchburg - Gladstone VA: C&O James River Subdivision [phase2 2026-11-28]
+MAIN LINE,CSXT,,L&N,sure,Louisville KY - Bowling Green - Nashville TN: L&N Main Stem [phase2 2026-11-28]
+LCL,CSXT,,L&N,sure,"Louisville - La Grange - Latonia/Cincinnati: L&N Short Line (Louisville, Cincinnati & Lexington) [phase2 2026-11-28]"
+COLUMBUS,CSXT,,C&O,sure,"Columbus/Parsons - Marion - Fostoria OH: C&O (Hocking Valley, merged 1930) [phase2 2026-11-28]"
+LOGAN,CSXT,,C&O,sure,Logan WV coal lines and Columbus-Logan OH (Hocking Valley): C&O [phase2 2026-11-28]
+TOLEDO BRANCH,CSXT,,NYC,sure,Ridgeway/Honda - Kenton - Findlay - Stanley/Toledo OH: NYC (Toledo & Ohio Central) [phase2 2026-11-28]
+SAGINAW (CSXT),CSXT,,C&O,sure,"Plymouth/New Boston - Flint - Saginaw MI: Pere Marquette, merged into C&O June 1947 [phase2 2026-11-28]"
+MONTREAL,CSXT,,NYC,sure,Massena NY - Huntingdon - Adirondack Jct QC: NYC (St. Lawrence & Adirondack Ry) (Wikipedia) [phase2 2026-11-28]
+PENINSULA,CSXT,,C&O,sure,Richmond - Williamsburg - Newport News VA: C&O Peninsula Subdivision [phase2 2026-11-28]
+HENDERSON,CSXT,,L&N,sure,Nashville TN - Madisonville - Henderson KY - Evansville IN: L&N Henderson Division [phase2 2026-11-28]
+OLD MAIN LINE,CSXT,,B&O,sure,Halethorpe/Baltimore - Ellicott City - Point of Rocks MD: B&O Old Main Line [phase2 2026-11-28]
+SHORT LINE,CSXT,,B&O,sure,Clarksburg - New Martinsville/Brooklyn Jct WV: B&O West Virginia Short Line [phase2 2026-11-28]
+COLUMBUS LINE,CSXT,,NYC,sure,Columbus/Parsons - Delaware - Galion - Crestline OH: Big Four (NYC system); longer name beats COLUMBUS [phase2 2026-11-28]
+NEW ROCK,CSXT,,RI,sure,Joliet - Morris - Ottawa - Bureau IL: Rock Island main line (chicagorailfan) [phase2 2026-11-28]
+SHENANDOAH,CSXT,,B&O,sure,Harpers Ferry WV - Winchester - Strasburg VA: B&O (Winchester & Potomac / Strasburg) [phase2 2026-11-28]
+BUFFALO LINE (NS),NS,,PRR,sure,Sunbury/Northumberland - Williamsport - Emporium/Driftwood: PRR Philadelphia & Erie / Susquehanna Div [phase2 2026-11-28]
+LAFAYETTE DISTRICT,NS,,WAB,sure,Decatur IL - Danville - Lafayette - Peru IN: Wabash Railroad main line [phase2 2026-11-28]
+SOUTHERN-WEST DISTRICT,NS,,SOU,sure,East St. Louis - Mt. Vernon IL - Princeton IN: Southern Railway St. Louis-Louisville Line [phase2 2026-11-28]
+MICHIGAN LINE (NS),AMTK/NS,,NYC,sure,Kalamazoo - Jackson - Ann Arbor - Detroit MI: Michigan Central (NYC system) [phase2 2026-11-28]
+FREIGHT MAIN LINE,NS,,D&H,sure,Binghamton - Oneonta - Schenectady NY: Delaware & Hudson Susquehanna Division [phase2 2026-11-28]
+KANKAKEE BRANCH,NS,,NYC,sure,Zearing/Streator IL - Kankakee - Schneider - Wheatfield IN: NYC Kankakee Belt (CI&S / III) [phase2 2026-11-28]
+BLUE RIDGE DISTRICT CREWE TO ROANOKE,NS,,N&W,sure,Crewe - Lynchburg - Roanoke VA: Norfolk & Western main line [phase2 2026-11-28]
+SPRINGFIELD-HANNIBAL DISTRICT,NS,,WAB,sure,Moberly MO - Hannibal - Springfield - Decatur IL: Wabash Railroad main line [phase2 2026-11-28]
+KENOVA DISTRICT,NS,,N&W,sure,Williamson WV - Kenova - Portsmouth OH: Norfolk & Western main line [phase2 2026-11-28]
+FIRST DISTRICT CNO&TP,NS,,SOU,sure,"Cincinnati/Ludlow - Lexington - Danville KY: CNO&TP, operated as Southern Railway System [phase2 2026-11-28]"
+SECOND DISTRICT CNO&TP,NS,,SOU,sure,"Danville KY - Oakdale TN: CNO&TP, operated as Southern Railway System [phase2 2026-11-28]"
+BROOKLYN DISTRICT,NS,,WAB,sure,East St. Louis/Venice - Decatur IL: Wabash Railroad St. Louis main line [phase2 2026-11-28]
+SANDUSKY DISTRICT,NS,,PRR,sure,Columbus - Marion - Bellevue - Sandusky OH: PRR Sandusky Branch (sold to N&W in 1964) [phase2 2026-11-28]
+BLOOMINGTON DISTRICT,NS,,NKP,sure,East Peoria - Bloomington - Gibson City - Paxton IL: Nickel Plate (Lake Erie & Western) [phase2 2026-11-28]
+SOUTHERN-EAST DISTRICT,NS,,SOU,sure,Princeton IN - Huntingburg - Louisville KY: Southern Railway St. Louis-Louisville Line [phase2 2026-11-28]
+HUNTINGTON DISTRICT,NS,,WAB,sure,Peru - Huntington - Fort Wayne - Montpelier OH: Wabash Railroad main line [phase2 2026-11-28]
+MON LINE (NS),NS,lat>=40.02,PRR,sure,Pittsburgh/McKees Rocks - Shire Oaks - Brownsville PA: PRR Monongahela Division (Wikipedia) [phase2 2026-11-28]
+MON LINE (NS),NS,lat<40.02,MGA,sure,"Brownsville south to Waynesburg/Maidsville: Monongahela Railway (1/3 each PRR, P&LE, B&O) (Wikipedia) [phase2 2026-11-28]"
+POCAHONTAS DISTRICT,NS,,N&W,sure,Bluefield - Williamson WV: Norfolk & Western main line [phase2 2026-11-28]
+ALTAVISTA DISTRICT,NS,,VGN,sure,Roanoke - Altavista - Victoria/Abilene VA: Virginian Railway main line (railsinva.com) [phase2 2026-11-28]
+COLUMBUS DISTRICT,NS,lat>=38.5,N&W,sure,Portsmouth - Chillicothe - Columbus OH: Norfolk & Western Scioto Div (lat>=38.5 excludes Columbus GA) [phase2 2026-11-28]
+DETROIT DISTRICT,NS,,WAB,sure,Montpelier OH - Milan - Detroit MI: Wabash Railroad Detroit main line [phase2 2026-11-28]
+RICHMOND DISTRICT BURKEVILLE TO WEST POINT,NS,,SOU,sure,Burkeville - Richmond - West Point VA: Southern Railway Richmond Division (R&D) [phase2 2026-11-28]
+LOUISVILLE DISTRICT (NS),NS,,SOU,sure,Louisville - Shelbyville - Danville KY: Southern Railway Louisville-Danville Line [phase2 2026-11-28]
+LOVERIDGE SECONDARY,NS,,MGA,sure,"West Brownsville PA - Fairmont WV: Monongahela Railway (1/3 each PRR, P&LE, B&O) (american-rails.com) [phase2 2026-11-28]"
+PORT JERVIS LINE,MNCW/NS,,ERIE,sure,Suffern/Harriman - Middletown - Port Jervis NY: Erie Railroad main line & Graham Line [phase2 2026-11-28]
+RIVER LINE,NS,,PRR,sure,Bellaire/Benwood - Mingo Jct - Weirton/Yellow Creek OH: PRR Cleveland & Pittsburgh River Div (railpace.com) [phase2 2026-11-28]
+CLEVELAND DISTRICT,NS,,NKP,sure,Bellevue - Lorain - Cleveland/Rockport OH: Nickel Plate Road main line [phase2 2026-11-28]
+CORNING SECONDARY,NS,,NYC,sure,Corning - Watkins Glen - Geneva NY: NYC Pennsylvania Div (Fall Brook / SG&C) (railpace.com) [phase2 2026-11-28]
+ST LOUIS DISTRICT,NS,,WAB,sure,Moberly MO - St. Charles - St. Louis/Venice: Wabash Railroad St. Louis-Kansas City main line [phase2 2026-11-28]
+TOLEDO DISTRICT,NS,,NKP,sure,"Bellevue - Fremont - Toledo OH: Wheeling & Lake Erie Toledo Dist, leased to Nickel Plate 1 Dec 1949 (nkphts.org) [phase2 2026-11-28]"
+INDIANAPOLIS (INRD),INRD,,IC,sure,Indianapolis - Bloomington - Switz City - Palestine - Newton IL: Illinois Central Indianapolis Dist [phase2 2026-11-28]
+MAIN LINE,CUOH,lon>-82.40,PRR,sure,Newark - Coshocton - Dennison - Mingo Jct/Gould OH: PRR Panhandle main line (Wikipedia CUOH) [phase2 2026-11-28]
+MAIN LINE,CUOH,lon<=-82.40,CNDIV,sure,"Columbus - Newark OH: Columbus & Newark Division, jointly owned 50/50 by PRR & B&O (columbusrailroads.com) [phase2 2026-11-28]"
+MONTAUK BRANCH,LI,,PRR,sure,Jamaica - Babylon - Patchogue - Montauk NY: LIRR (PRR subsidiary 1900-1966) [phase2 2026-11-28]
+MIDLAND,IORY,,B&O,sure,Cincinnati/Ivorydale - Midland City - Columbus OH: B&O Midland Subdivision (Wikipedia; cincyrails.com) [phase2 2026-11-28]
+LOUISVILLE SECONDARY,CSXT/LIRC,,PRR,sure,Louisville KY - Seymour - Columbus - Indianapolis IN: PRR Louisville Branch (Wikipedia LIRC) [phase2 2026-11-28]
+MICHIGAN LINE (AMTK),AMTK,,NYC,sure,Porter/Burns Harbor IN - Niles - Kalamazoo MI: Michigan Central (NYC system) [phase2 2026-11-28]
+MAIN LINE (LI),LI,,PRR,sure,Long Island City - Jamaica - Hicksville - Greenport/Southold NY: LIRR (PRR subsidiary 1900-1966) [phase2 2026-11-28]
+UTICA MAIN,NYSW,,DL&W,sure,Binghamton - Norwich - Utica NY: DL&W Utica Branch (Wikipedia NYSW) [phase2 2026-11-28]
+NEW JERSEY,NYSW,,NYSW,sure,"Little Ferry - Butler - Sparta/Port Morris NJ: New York, Susquehanna & Western (independent in 1950) [phase2 2026-11-28]"
+MAIN LINE (NYSW),NYSW,,DL&W,sure,Binghamton - Cortland - Syracuse NY: DL&W Syracuse Branch (Wikipedia NYSW) [phase2 2026-11-28]
+CIND,CIND,,NYC,sure,Cincinnati/Ludlow - Lawrenceburg - Greensburg - Shelbyville IN: Big Four (NYC system) (cincyrails.com) [phase2 2026-11-28]
+HARLEM LINE,MNCW,,NYC,sure,Harlem 125th St - White Plains - Brewster - Wassaic NY: NYC Harlem Division (NY&H) [phase2 2026-11-28]
+DT&I MIDDLE,IORY,,DT&I,sure,"Springfield - Quincy - Lima OH: Detroit, Toledo & Ironton Railroad (independent Class I in 1950) [phase2 2026-11-28]"
+BEESLEYS POINT SECONDARY,CSAO,,PRSL,sure,"Camden/Pavonia - Winslow Jct - Tuckahoe/Beesleys Point NJ: Pennsylvania-Reading Seashore Lines (2/3 PRR, 1/3 RDG) [phase2 2026-11-28]"
+OHCR SUBDIVISION,OHCR,,NKP,sure,"Zanesville - Coshocton - Harmon/Brewster OH: Wheeling & Lake Erie Zanesville Branch, leased to NKP 1949 [phase2 2026-11-28]"
+ATLANTIC CITY LINE,NJT,,PRSL,sure,"Cherry Hill/Camden - Winslow Jct - Atlantic City NJ: Pennsylvania-Reading Seashore Lines (2/3 PRR, 1/3 RDG) [phase2 2026-11-28]"
+LEHIGH LINE,NS,lon<-75.383&lat<40.885,CNJ,sure,CP Bethlehem-Allentown Yard-East Allentown-Catasauqua-Northampton-Walnutport-Palmerton-Weissport-Jim Thorpe-Nesquehoning Jct: Lehigh & Susquehanna RR (leased to CNJ); LV kept east of CP Bethlehem and north of Nesquehoning Jct to Penn Haven Jct [audit p3-p4 2026-11-28]
+BUCHANAN BRANCH,NS,,N&W,sure,Norfolk & Western Buchanan Branch [audit p3-p4 2026-11-28]
+SCOTTSLAWN SECONDARY,CSXT,,NYC,sure,Toledo & Ohio Central Western Branch (Columbus-Marysville-Ridgeway) [audit p3-p4 2026-11-28]
+S&C,CSXT,,B&O,sure,"Somerset & Cambria RR (B&O S&C Sub, Rockwood-Johnstown) [audit p3-p4 2026-11-28]"
+CLINCH VALLEY DISTRICT,NS,,N&W,sure,Norfolk & Western Clinch Valley District (Bluefield-Norton) [audit p3-p4 2026-11-28]
+NORTH JERSEY COAST LINE,NJT,lat>=40.524,PRR,sure,Perth Amboy & Woodbridge RR (Rahway/Union-Woodbridge Jct/Perth Amboy north of 40.524) [audit njt 2026-11-28]
+NORTH JERSEY COAST LINE,NJT,lat<40.524,NY&LB,sure,New York & Long Branch RR (Woodbridge Jct/Perth Amboy across Raritan River to Bay Head; 50/50 PRR/CNJ) [audit njt 2026-11-28]
+EVANSVILLE BRANCH,NS,,SOU,sure,Southern Railway Evansville Branch (Huntingburg-Evansville) [audit p3-p4 2026-11-28]
+WOODLAND,CSXT,lon<-80,C&EI,sure,Chicago & Eastern Illinois (Woodland Jct-Villa Grove IL) [audit p3-p4 2026-11-28]
+WOODLAND,CSXT,lon>-75,MEC,sure,Maine Central Woodland/Princeton Branch (Woodland ME) [audit p3-p4 2026-11-28]
+MONTCLAIR-BOONTON LINE,NJT,lon>-74.285,ERIE,sure,New York & Greenwood Lake Ry / Erie (Bay Street Montclair-Mountain View) [audit p3-p4 2026-11-28]
+MONTCLAIR-BOONTON LINE,NJT,lon<=-74.285,DL&W,sure,DL&W Boonton Line and Morris & Essex (Mountain View-Dover-Hackettstown) [audit p3-p4 2026-11-28]
+MEADVILLE LINE,NS,,ERIE,sure,Erie Main Line (Youngstown/Haselton-Meadville) [audit p3-p4 2026-11-28]
+MON (CSXT),CSXT,,P&LE,sure,Pittsburgh & Lake Erie Monongahela Division (Monongahela Jct-West Brownsville) [audit p3-p4 2026-11-28]
+POPES CREEK,CSXT,,PRR,sure,PRR Popes Creek Branch (Bowie-Morgantown MD) [audit p3-p4 2026-11-28]
+ROCKHOUSE,CSXT,,L&N,sure,L&N Eastern Kentucky Div Rockhouse Creek Branch (Hazard-Deane) [audit p3-p4 2026-11-28]
+LAUREL,BPRR,,PRR,sure,PRR Low Grade Branch (DuBois-Driftwood; Mountain Laurel RR) [audit p3-p4 2026-11-28]
+LIMA DISTRICT,NS,,NKP,sure,Nickel Plate Lake Erie & Western (Lima-Findlay-Fostoria) [audit p3-p4 2026-11-28]
+THOMAS,CSXT,,WM,sure,Western Maryland Thomas Sub / West Virginia Central & Pittsburg (Keyser-Thomas) [audit p3-p4 2026-11-28]
+DRY FORK BRANCH,NS,,N&W,sure,Norfolk & Western Dry Fork Branch (Iaeger/Auville-Cedar Bluff) [audit p3-p4 2026-11-28]
+LOGAN,IORY,,C&O,sure,C&O Hocking Valley (Columbus-Lancaster-Logan) [audit p3-p4 2026-11-28]
+GUYANDOT RIVER BRANCH,NS,,VGN,sure,Virginian & Western Ry (leased to Virginian Ry; Elmore-Gilbert) [audit p3-p4 2026-11-28]
+CL&W,CSXT,,B&O,sure,"Cleveland, Lorain & Wheeling Ry (B&O; Warwick/Brewster-Lorain) [audit p3-p4 2026-11-28]"
+CINCINNATI DISTRICT,NS,,N&W,sure,Norfolk & Western Cincinnati District (Clare-Peebles/Portsmouth) [audit p3-p4 2026-11-28]
+E&BV,CSXT,,C&O,sure,C&O Elkhorn & Beaver Valley Ry (Martin-Deane) [audit p3-p4 2026-11-28]
+FRANKFORT SECONDARY,CSXT,,PRR,sure,PRR Indianapolis & Frankfort RR (Avon/Clermont-Frankfort IN) [audit p3-p4 2026-11-28]
+SHIPPENSBURG SECONDARY,NS,,PRR,sure,PRR Cumberland Valley RR (Harrisburg-Shiremanstown-Carlisle) [audit p3-p4 2026-11-28]
+DT&I NORTH,CFE/IORY,,DT&I,sure,"Detroit, Toledo & Ironton main line (Lima-Delta OH) [audit p3-p4 2026-11-28]"
+SOUTHERN EAST,NS,,SOU,sure,Southern Railway St. Louis-Louisville Line (Princeton-Huntingburg IN) [audit p3-p4 2026-11-28]
+W&P,AVR,,B&O,sure,B&O Wheeling & Pittsburgh Sub (Glenwood-Washington PA) [audit p3-p4 2026-11-28]
+MACHIAS,BPRR,,PRR,sure,PRR WNY&P Buffalo Line (Olean-Machias-Buffalo NY) [audit p3-p4 2026-11-28]
+KINGSPORT,CSXT,,CRR,sure,Clinchfield Railroad (leased 50/50 by ACL & L&N; Elkhorn City-Erwin) [audit p3-p4 2026-11-28]
+CAMBRIDGE SUBDIVISION,CUOH,,B&O,sure,B&O Central Ohio RR (Zanesville-Cambridge OH) [audit p3-p4 2026-11-28]
+DURHAM DISTRICT KINNEY YARD TO END OF TRACK,NS,,N&W,sure,Norfolk & Western Durham District / Lynchburg & Durham RR [audit p3-p4 2026-11-28]
+URBANA,IORY,,NYC,sure,NYC Big Four Sandusky Div (Springfield-Urbana-Bellefontaine OH) [audit p3-p4 2026-11-28]
+PORT JEFFERSON BRANCH,LI,,PRR,sure,Long Island Rail Road (PRR subsidiary; Hicksville-Port Jefferson) [audit p3-p4 2026-11-28]
+VINELAND SECONDARY,CSAO,,PRSL,sure,Pennsylvania-Reading Seashore Lines (Camden/Pavonia-Millville NJ) [audit p3-p4 2026-11-28]
+PENNS GROVE SECONDARY,CSAO,,PRSL,sure,Pennsylvania-Reading Seashore Lines (Woodbury-Penns Grove/Deepwater NJ) [audit p3-p4 2026-11-28]
+DT&I NORTH,IORY,,DT&I,sure,"Detroit, Toledo & Ironton main line (Delta OH-Milan MI) [audit p3-p4 2026-11-28]"
+FITCHBURG (CSXT),CSXT,,NH,sure,New Haven / Old Colony Framingham-Fitchburg Secondary [audit p3-p4 2026-11-28]
+SOUTH FORK SECONDARY,NS,,PRR,sure,PRR South Fork Branch (South Fork-Windber PA) [audit p3-p4 2026-11-28]
+DETROIT LINE (NS TRK 1),NS,,NYC,sure,NYC Lake Shore & Michigan Southern (Toledo-Flat Rock/Detroit Trk 1) [audit p3-p4 2026-11-28]
+DETROIT LINE (NS TRK 2),NS,,NYC,sure,NYC Michigan Central (Toledo-Flat Rock/Detroit Trk 2) [audit p3-p4 2026-11-28]
+MAIN LINE,NJT,,ERIE,sure,Erie Railroad Main Line (Croxton/Secaucus-Suffern) [audit p3-p4 2026-11-28]
+PRINCETON-DEEPWATER DISTRICT,NS,,VGN,sure,Virginian Railway main line (Elmore-Princeton/Kellysville WV) [audit p3-p4 2026-11-28]
+COAL RUN,CSXT,,C&O,sure,C&O Big Sandy / Coal Run Sub (Martin-Pikeville/Weller KY) [audit p3-p4 2026-11-28]
+RIVER LINE,NJT,,PRR,sure,PRR Camden & Amboy RR (Pennsauken-Trenton NJ) [audit p3-p4 2026-11-28]
+FULTON,CSXT,,NYC,sure,"NYC Rome, Watertown & Ogdensburg (Syracuse-Phoenix-Fulton-Oswego NY) [audit p3-p4 2026-11-28]"
+BARR,CSXT,,B&O,sure,B&O / B&OCT Main Line (Blue Island/Barr Yard-Burns Harbor) [audit p3-p4 2026-11-28]
+DT&I SOUTH,IORY,,DT&I,sure,"Detroit, Toledo & Ironton main line (Springfield-Washington C.H. OH) [audit p3-p4 2026-11-28]"
+GREENFIELD,IORY,,B&O,sure,B&O Main Line West / Marietta & Cincinnati (Midland City-Greenfield-Chillicothe OH) [audit p3-p4 2026-11-28]
+MOUNT VERNON,CUOH,,B&O,sure,"B&O Sandusky, Mansfield & Newark / Lake Erie Div (Newark-Mt. Vernon OH) [audit p3-p4 2026-11-28]"
+SHELBYVILLE SECONDARY,CSXT,,NYC,sure,NYC Big Four Cincinnati-Indianapolis line (Indianapolis-Shelbyville-Greensburg) [audit p3-p4 2026-11-28]
+NIAGARA BRANCH,CSXT,,NYC,sure,NYC Niagara Falls Branch (Buffalo-Niagara Falls NY) [audit p3-p4 2026-11-28]
+WATERBURY BRANCH,MNCW,,NH,sure,New Haven Naugatuck RR / Waterbury Branch (Stratford-Waterbury CT) [audit p3-p4 2026-11-28]
+FAIRMONT,CSXT,,B&O,sure,B&O Fairmont Sub (Grafton-Fairmont WV) [audit p3-p4 2026-11-28]
+CLEVELAND (CSXT),CSXT,,B&O,sure,B&O Cleveland Sub / CL&W (Lester-Parma-Cleveland OH) [audit p3-p4 2026-11-28]
+BROOKVILLE,IORY,,NYC,sure,NYC Big Four / White Water RR (Valley Jct-Brookville-Connersville IN) [audit p3-p4 2026-11-28]
+WINSTON-SALEM DISTRICT BROADWAY TO WINSTON-SALEM,NS,,N&W,sure,Norfolk & Western Winston-Salem District (Roanoke-Winston-Salem) [audit p3-p4 2026-11-28]
+SHAWMUT,BPRR,lat<41.15,P&S,sure,Pittsburg & Shawmut Railroad main line (Freeport-Mahoning PA) [audit p3-p4 2026-11-28]
+KANKAKEE LINE (NS),NS,,NYC,sure,"NYC Chicago, Indiana & Southern / Danville Line (Highland/Griffith-Schneider IN) [audit p3-p4 2026-11-28]"
+MORRISVILLE LINE (NS),NS,,PRR,sure,PRR Trenton Cutoff east half (Norristown/Ernest-Morrisville PA) [audit p3-p4 2026-11-28]
+AMBOY SECONDARY,CSAO,,PRR,sure,PRR Camden & Amboy RR (Jamesburg/Monmouth Jct-South Amboy NJ) [audit p3-p4 2026-11-28]
+NEWARK-CAMBRIDGE,CUOH,,B&O,sure,B&O Central Ohio RR (Newark-Zanesville OH) [audit p3-p4 2026-11-28]
+FRANKFORT BRANCH,NS,,NKP,sure,Nickel Plate Lake Erie & Western (Lafayette-Frankfort IN) [audit p3-p4 2026-11-28]
+PORT READING SECONDARY,CSAO,,RDG,sure,Port Reading RR (Reading subsidiary; Bound Brook-Port Reading NJ) [audit p3-p4 2026-11-28]
+CHESAPEAKE WESTERN ELKTON TO DAYTON,NS,,CW,sure,Chesapeake Western Ry (independent in 1950; acquired by N&W in 1954) [audit p3-p4 2026-11-28]
+SARNIA,CSXT,,C&O,sure,C&O Pere Marquette Sarnia Sub (St. Clair-Port Huron MI) [audit p3-p4 2026-11-28]
+CEMENT SECONDARY,NS,,L&NE,sure,Lehigh & New England RR (Bethlehem-Bath-Nazareth-Stockertown PA) [audit p3-p4 2026-11-28]
+ALTON DISTRICT (T&E LINE),NS,,IT,sure,"Illinois Terminal RR / St. Louis, Troy & Eastern (Granite City-Alton IL) [audit p3-p4 2026-11-28]"
+DANBURY BRANCH,MNCW,,NH,sure,New Haven Danbury & Norwalk RR (South Norwalk-Danbury CT) [audit p3-p4 2026-11-28]
+WEST SHORE BRANCH,CSXT,,NYC,sure,NYC West Shore RR (Rochester-Fairport NY) [audit p3-p4 2026-11-28]
+GLADSTONE BRANCH,NJT,,DL&W,sure,DL&W Passaic & Delaware RR (Summit-Gladstone NJ) [audit p3-p4 2026-11-28]
+MONTEREY BRANCH,NS,lon>=-89.799,IT,sure,Illinois Terminal main line (Staunton-Gillespie-Benld IL; excludes 1970 Monterey Mine spur west of -89.799) [audit p3-p4 2026-11-28]
+ALLEGHENY,AVR,,PRR,sure,PRR Allegheny Valley Ry (Pittsburgh-New Kensington/West Tarentum PA) [audit p3-p4 2026-11-28]
+LENORE BRANCH,NS,,N&W,sure,Norfolk & Western Lenore Branch (Naugatuck-Lenore WV) [audit p3-p4 2026-11-28]
+LINCOLN SECONDARY,CSAO/CSXT,,PRR,sure,PRR Pennsylvania-Detroit RR (Carleton/New Boston-River Rouge MI) [audit p3-p4 2026-11-28]
+DETROIT,CSXT,,C&O,sure,C&O Pere Marquette Detroit Sub (Plymouth-Detroit MI) [audit p3-p4 2026-11-28]
+BROOKVILLE BRANCH,BPRR,,PRR,sure,PRR Low Grade Branch (Brookville-DuBois PA) [audit p3-p4 2026-11-28]
+PORTER,CSXT,,NYC,sure,NYC Michigan Central main line (Gibson-Porter IN) [audit p3-p4 2026-11-28]
+GRAND RAPIDS,CSXT,,C&O,sure,C&O Pere Marquette Chicago-Grand Rapids main line (Porter-New Buffalo) [audit p3-p4 2026-11-28]
+MANSFIELD BRANCH,NS,,NYC,sure,NYC Peoria & Eastern Ry (Mansfield-Champaign/Urbana IL) [audit p3-p4 2026-11-28]
+ALTON DISTRICT (A&E LINE),NS,,IT,sure,Illinois Terminal RR / Alton & Eastern (East St. Louis-Wood River IL) [audit p3-p4 2026-11-28]
+MAIN LINE (SEPA),SEPA,,RDG,sure,Reading / North Pennsylvania RR Bethlehem Branch (Fern Rock-Lansdale PA) [audit p3-p4 2026-11-28]
+MECHANICSBURG,IORY,,NYC,sure,NYC Big Four Springfield/Delaware Branch (Springfield-Mechanicsburg OH) [audit p3-p4 2026-11-28]
+HUDSON SECONDARY,MNJ,,L&HR,sure,Lehigh & Hudson River Ry (Warwick-Greycourt-Campbell Hall NY) [audit p3-p4 2026-11-28]
+PASCACK VALLEY LINE,NJT,,ERIE,sure,Erie / New Jersey & New York RR (Rutherford-Pearl River/Spring Valley) [audit p3-p4 2026-11-28]
+CHEMICAL COAST SECONDARY,CSAO,,CNJ,sure,CNJ Elizabethport & Perth Amboy / Sound Shore RR (Perth Amboy-Oak Island NJ) [audit p3-p4 2026-11-28]
+OASIS,IORY,,PRR,sure,PRR Little Miami RR (Cincinnati-Clare/Sharonville OH) [audit p3-p4 2026-11-28]
+DISMAL CREEK BRANCH,NS,,N&W,sure,Norfolk & Western Dismal Creek Branch (Buchanan Co VA) [audit p3-p4 2026-11-28]
+EVANSVILLE TERMINAL,CSXT,lat<37.971,L&N,sure,L&N Howell Yard & Evansville approaches south of Belt Jct [audit p3-p4 2026-11-28]
+EVANSVILLE TERMINAL,CSXT,lat>=37.971,C&EI,sure,C&EI Belt Jct-Harwood-Wansford Yard (Evansville IN) [audit p3-p4 2026-11-28]
+RIVER LINE,CSAO,,PRR,sure,PRR Camden & Amboy RR (Pennsauken-Trenton NJ freight) [audit p3-p4 2026-11-28]
+DALE SECONDARY,NS,,PRR,sure,PRR Trenton Cutoff west half (Glenloch/Exton-Ernest/Norristown PA) [audit p3-p4 2026-11-28]
+DECATUR (CFE),CFE,,PRR,sure,PRR Grand Rapids & Indiana RR (Decatur-Fort Wayne IN) [audit p3-p4 2026-11-28]
+CASTLETON,CSXT,,NYC,sure,NYC Hudson River Connecting RR / Castleton Cutoff (Selkirk NY) [audit p3-p4 2026-11-28]
+PORT HURON,CSXT,,C&O,sure,C&O Pere Marquette Port Huron Sub (St. Clair-Port Huron MI) [audit p3-p4 2026-11-28]
+BELLWOOD,CSXT,,SAL,sure,Seaboard Air Line Richmond-Bellwood Sub (Acca-Bellwood VA) [audit p3-p4 2026-11-28]
+BIG CREEK BRANCH,NS,,N&W,sure,"Norfolk & Western Big Creek Branch (Dry Fork, WV/VA) [audit p3-p4 2026-11-28]"
+BUFFALO,CSXT,lat<39,C&O,sure,"C&O Buffalo Creek Sub (Man/Gilbert-Lorado, Logan Co WV; lat<39 avoids NY Buffalo Terminal) [audit p3-p4 2026-11-28]"
+NORTHERN,BPRR,,B&O,sure,B&O Pittsburgh & Western Northern Sub (East Butler-Calvin/Foxburg PA) [audit p3-p4 2026-11-28]
+HOPEWELL,CSXT,,SAL,sure,Seaboard Air Line Hopewell Sub (Bellwood-Hopewell VA) [audit p3-p4 2026-11-28]
+3,LI,,PRR,sure,Long Island Rail Road Oyster Bay Branch (PRR subsidiary; Mineola-Oyster Bay NY) [audit p3-p4 2026-11-28]
+BERGEN COUNTY LINE,NJT,,ERIE,sure,Erie Bergen County RR (Secaucus-Glen Rock/Ridgewood Jct NJ) [audit p3-p4 2026-11-28]
+SOUTHERN TIER,NS,lat>42.5,NYC,sure,NYC Pennsylvania Div / Fall Brook (Geneva-Lyons NY) [audit p3-p4 2026-11-28]
+SOUTHERN TIER,NS,lat<=42.5,ERIE,sure,Erie Main Line connector at Gang Mills NY [audit p3-p4 2026-11-28]
+SOUTHERN TIER,LI,,PRR,sure,Long Island Rail Road Atlantic Branch (PRR subsidiary; Atlantic Terminal-Elmont NY) [audit p3-p4 2026-11-28]
+KOPPEL SECONDARY,NS,,PRR,sure,PRR Beaver Valley / Youngstown Line (Koppel-Wampum-New Castle PA) [audit p3-p4 2026-11-28]
+NEW CASTLE SECONDARY,NS,,PRR,sure,PRR Delaware RR (Wilmington-New Castle-Bear DE) [audit p3-p4 2026-11-28]
+BALDWINSVILLE,CSXT,,DL&W,sure,DL&W Oswego & Syracuse RR (Syracuse-Baldwinsville NY) [audit p3-p4 2026-11-28]
+GRAND RAPIDS TERMINAL,CSXT,,C&O,sure,C&O Pere Marquette Wyoming Yard / Grand Rapids Terminal MI [audit p3-p4 2026-11-28]
+IHB MAINLINE (BOCT),CSXT/IHB,,B&O,sure,"B&O Chicago Terminal RR (B&OCT-owned Argo-Blue Island/Burr Oak, IHB trackage rights) [audit p3-p4 2026-11-28]"
+MAUMEE BRANCH,NS,,NKP,sure,Nickel Plate Clover Leaf District (Toledo-Maumee OH) [audit p3-p4 2026-11-28]
+TUG FORK BRANCH,NS,,N&W,sure,Norfolk & Western Tug Fork Branch (Welch-Wilcoe/Gary WV) [audit p3-p4 2026-11-28]
+WINDING GULF BRANCH,NS,,VGN,sure,Virginian Railway Winding Gulf Branch (Elmore/Mullens-Pemberton WV) [audit p3-p4 2026-11-28]
+DETROIT LINE (CSAO TRK 2),CSAO,,NYC,sure,NYC Michigan Central (Flat Rock-River Rouge/Detroit Trk 2) [audit p3-p4 2026-11-28]
+CHESAPEAKE WESTERN HARRISONBURG TO BOWMAN,NS,,CW,sure,Chesapeake Western Ry (independent in 1950; acquired by N&W in 1954) [audit p3-p4 2026-11-28]
+DETROIT LINE (CSAO TRK 1),CSAO,,NYC,sure,NYC Lake Shore & Michigan Southern (Flat Rock-River Rouge/Detroit Trk 1) [audit p3-p4 2026-11-28]
+ROCKPORT BRANCH,NS,,SOU,sure,Southern Railway Rockport Branch (Lincoln City-Rockport IN) [audit p3-p4 2026-11-28]
+BAY RIDGE BRANCH,LI,,PRR,sure,Long Island Rail Road Bay Ridge Branch (PRR subsidiary; 65th St-Fresh Pond NY) [audit p3-p4 2026-11-28]
+CARROTHERS SECONDARY,CSXT,,PRR,sure,PRR Toledo Branch / TWV&O (Walbridge-Clay Center OH) [audit p3-p4 2026-11-28]
+LOCKPORT,CSXT,,NYC,sure,NYC Falls Road Branch (Niagara Falls-Lockport NY) [audit p3-p4 2026-11-28]
+NEW HOLLAND SECONDARY,NS,,PRR,sure,PRR Downingtown & Lancaster / New Holland Branch (Lancaster-New Holland PA) [audit p3-p4 2026-11-28]
+YORK SECONDARY,NS,,PRR,sure,PRR Northern Central Ry (York-Wago Jct/Cly PA) [audit p3-p4 2026-11-28]
+ELLSWORTH SECONDARY,NS,,PRR,sure,PRR Monongahela Div Ellsworth Branch (Shire Oaks-Ellsworth PA) [audit p3-p4 2026-11-28]
+INDIANAPOLIS BELT,CSXT,,IU,sure,Indianapolis Union Railway Belt Railroad (Indianapolis IN) [audit p3-p4 2026-11-28]
+NATIONAL DOCKS BRANCH,CSAO,,LV,sure,Lehigh Valley / National Docks Ry (Oak Island-Jersey City NJ) [audit p3-p4 2026-11-28]
+MADISON BRANCH,NS,,NKP,sure,Nickel Plate Clover Leaf District (Sorento-Coffeen IL) [audit p3-p4 2026-11-28]
+STERLING SECONDARY,CSAO,,NYC,sure,NYC Michigan Central Bay City Div (Detroit-Sterling Heights/Utica MI) [audit p3-p4 2026-11-28]
+LOUISVILLE TERMINAL,CSXT,,L&N,sure,L&N Louisville Terminal (Osborn Yard-Louisville/Short Line Jct KY) [audit p3-p4 2026-11-28]
+COLUMBIA SECONDARY,NS,,PRR,sure,PRR Columbia Branch (Dillerville/Lancaster-Columbia PA) [audit p3-p4 2026-11-28]
+HEBRON LINE,CUOH,,NYC,sure,NYC Toledo & Ohio Central Eastern Branch (Newark-Heath-Hebron OH) [audit p3-p4 2026-11-28]
+GILBERT BRANCH,NS,,N&W,sure,Norfolk & Western Guyandot & Tug River / Gilbert Branch (Wharncliffe-Gilbert WV) [audit p3-p4 2026-11-28]
+FREMONT (CSXT),CSXT,,C&O,sure,C&O Pere Marquette (Waverly/Holland-West Olive/Grand Haven MI) [audit p3-p4 2026-11-28]
+WINDING GULF BRANCH,CSXT,,C&O,sure,C&O Raleigh Southwestern & Winding Gulf Sub (Pemberton-Raleigh WV) [audit p3-p4 2026-11-28]
+MIDDLETOWN,CSXT,,B&O,sure,B&O Middletown Branch (New Miami-Middletown OH) [audit p3-p4 2026-11-28]
+PETERSBURG OLD LINE,NS,,N&W,sure,Norfolk & Western Petersburg Old Main / City Point Line (Petersburg-Poe VA) [audit p3-p4 2026-11-28]
+C & F SECONDARY,NS,,RDG,sure,Reading / Catasauqua & Fogelsville RR (Alburtis/Chapman-Catasauqua PA) [audit p3-p4 2026-11-28]
+WHEATLAND INDUSTRIAL TRACK,NS,,PRR,sure,PRR Erie & Pittsburgh / Wheatland Yard industrial trackage (Sharon-Wheatland PA); OSM tags the Wheatland Industrial Track old_railway_operator=PRR throughout [research 2026-11-29]
+ASHMORE SECONDARY,NS,,LV,sure,Lehigh Valley Hazleton Branch (Penn Haven Jct-Ashmore/Hazleton PA) [audit p3-p4 2026-11-28]
+BUFFALO LINE,NS,,PRR,sure,PRR Buffalo Line (Buffalo Jct-West Seneca-Blasdell & Williamsport PA) [audit p3-p4 2026-11-28]
+NESHAMINY LINE,SEPA,,RDG,sure,Reading / North Pennsylvania RR New York Branch (Jenkintown-Neshaminy Falls PA) [audit p3-p4 2026-11-28]
+BLUE ASH,IORY,,PRR,sure,"PRR Cincinnati, Lebanon & Northern Ry (McCullough-Blue Ash-Sharonville OH) [audit p3-p4 2026-11-28]"
+CITY POINT BRANCH,NS,,N&W,sure,Norfolk & Western City Point Branch (Petersburg-Hopewell VA) [audit p4-lower 2026-11-28]
+POMEROY,CSXT,,C&O,sure,C&O Hocking Valley Pomeroy Sub (Hobson/Middleport-Pomeroy OH) [audit p4-lower 2026-11-28]
+WALDEN SECONDARY,MNJ,,NYC,sure,NYC Wallkill Valley RR (Campbell Hall-Montgomery-Walden NY) [audit p4-lower 2026-11-28]
+DETROIT LINE (NS),NS,,NYC,sure,NYC Lake Shore & Michigan Southern / MC Detroit Line (Toledo OH) [audit p4-lower 2026-11-28]
+MASON,IORY,,PRR,sure,"PRR Cincinnati, Lebanon & Northern Ry (Mason-Lebanon OH) [audit p4-lower 2026-11-28]"
+CLOVERDALE BRANCH,NS,,N&W,sure,"Norfolk & Western Cloverdale Branch (built 1949-51 for Lone Star Cement, Roanoke VA) [audit p4-lower 2026-11-28]"
+VS 17 MAP 11,CSXT,,B&M,sure,Boston & Maine Hillsborough/Milford Branch (Nashua-Milford NH; Pan Am/CSX valuation sec) [audit p4-lower 2026-11-28]
+4,LI,,PRR,sure,Long Island Rail Road Long Beach Branch (PRR subsidiary; Floral Park-Long Beach NY) [audit p4-lower 2026-11-28]
+WARMINSTER LINE,SEPA,,RDG,sure,Reading / Northeast Pennsylvania RR (Glenside-Hatboro-Warminster PA) [audit p4-lower 2026-11-28]
+WOODBURN BRANCH,NS,,WAB,sure,Wabash Main Line (New Haven/East Wayne-Woodburn IN) [audit p4-lower 2026-11-28]
+CLOGGSVILLE LINE,NS,,NYC,sure,"NYC Big Four Cleveland Union Terminal approach (Rockport-Clark Ave, Cleveland OH) [audit p4-lower 2026-11-28]"
+ROANOKE TERMINAL DEMUTH TO SALEM CONNECTION,NS,,VGN,sure,Virginian Railway main line through South Roanoke (CP Demuth MP V-240 to Salem Connection MP V-251) [audit p4-lower 2026-11-28]
+BELT LINE BRANCH,CSXT,,NYC,sure,NYC Buffalo Belt Line (Kenmore/Black Rock-East Buffalo NY) [audit p4-lower 2026-11-28]
+THIRD,BPRR,,B&O,sure,B&O / BR&P main line (Buffalo Creek-Blasdell/Orchard Park NY) [audit p4-lower 2026-11-28]
+COVE SECONDARY,NS,,PRR,sure,PRR Hollidaysburg & Petersburg Branch (Altoona-Hollidaysburg PA) [audit p4-lower 2026-11-28]
+WEST VIRGINIA SECONDARY,NS,,NYC,sure,NYC Toledo & Ohio Central Eastern Branch (Bannon-Truro/Canal Winchester OH) [audit p4-lower 2026-11-28]
+LOUISVILLE SECONDARY,CSXT,,PRR,sure,"PRR Jeffersonville, Madison & Indianapolis / Louisville Branch (Indianapolis-Southport IN) [audit p4-lower 2026-11-28]"
+OHCR,OHCR,,NKP,sure,Nickel Plate / Wheeling & Lake Erie Ry (Coshocton-Morgan Run OH) [audit p4-lower 2026-11-28]
+BABYLON CONNECTOR,LI,,PRR,sure,Long Island Rail Road Central Branch (PRR subsidiary; Bethpage-Babylon NY) [audit p4-lower 2026-11-28]
+CHICAGO HEIGHTS,CSXT,,B&O,sure,B&O Chicago Terminal RR Chicago Heights Sub (Blue Island/Burr Oak-Chicago Heights IL) [audit p4-lower 2026-11-28]
+PORT,CSXT,lat>42&lon>-75,NYC,sure,NYC West Shore RR / Port of Albany branch (Selkirk-Port of Albany NY; guarded from other PORT* lines) [audit p4-lower 2026-11-28]
+CHESTER SECONDARY,CSAO,,PRR,sure,PRR Chester & Philadelphia Branch (East Side-Prospect Park/Eddystone PA) [audit p4-lower 2026-11-28]
+REYBOLD INDUSTRIAL TRACK,NS,,PRR,sure,PRR Delaware City Branch (Porter/Reybold-Delaware City DE) [audit p4-lower 2026-11-28]
+WEIRTON SECONDARY,NS,,PRR,sure,"PRR Pittsburgh, Wheeling & Kentucky / New Cumberland Branch (Mingo/Steubenville-Weirton WV) [audit p4-lower 2026-11-28]"
+NORTH YARD BRANCH,CSAO,,NYC,sure,NYC Michigan Central Detroit Belt / Bay City Div (West Detroit-North Yard MI) [audit p4-lower 2026-11-28]
+PASCACK VALLEY LINE,MNCW,,ERIE,sure,Erie / New Jersey & New York RR (Pearl River-Spring Valley NY) [audit p4-lower 2026-11-28]
+WESTERN BRANCH,NS,,NYC,sure,"NYC Toledo & Ohio Central Western Branch (Parsons-Bannon, Columbus OH) [audit p4-lower 2026-11-28]"
+CAIRO BRANCH,NS,,NYC,sure,"NYC Big Four Cairo, Vincennes & Chicago Ry (Mt. Carmel IL) [audit p4-lower 2026-11-28]"
+BINGHAMTON TERMINAL,NS,lon<-75.891,D&H,sure,Delaware & Hudson Bevier Street Yard and Binghamton approach [audit p4-lower 2026-11-28]
+BINGHAMTON TERMINAL,NS,lon>=-75.891,DL&W,sure,DL&W East Binghamton Yard and Conklin approach [audit p4-lower 2026-11-28]
+BUFFALO CONSOLIDATED TERMINAL,NS,lat<42.87,NKP,sure,Nickel Plate Road main line approach into Buffalo (Blasdell-Tifft/Buffalo Creek NY) [audit p4-lower 2026-11-28]
+BUFFALO CONSOLIDATED TERMINAL,NS,lat>=42.87,DL&W,sure,DL&W East Buffalo Yard / Bison Yard approach (Buffalo NY) [audit p4-lower 2026-11-28]
+PINE CREEK,CSXT,,C&O,sure,C&O Logan Sub / Island Creek / Pine Creek Branch (Peach Creek-Omar WV) [audit p4-lower 2026-11-28]
+SHELLPOT SECONDARY,NS,,PRR,sure,"PRR Shellpot Cutoff freight bypass (Wilsmere-Edgemoor, Wilmington DE) [audit p4-lower 2026-11-28]"
+ALTENHEIM,CSXT,,B&O,sure,"B&O Chicago Terminal RR Altenheim Sub (Forest Park/Norpaul-Western Ave, Chicago IL) [audit p4-lower 2026-11-28]"
+DELMARVA SECONDARY,NS,,PRR,sure,PRR Newark & Delaware City / Delmarva Secondary (Newark-Bear DE) [audit p4-lower 2026-11-28]
+CR&I IND TRACK,NS,,NYC,sure,"Chicago River & Indiana RR (100% NYC subsidiary; Western Ave-37th St, Chicago IL) [audit p4-lower 2026-11-28]"
+US 21 MAP 18,CSXT,,B&M,sure,Boston & Maine New Hampshire Main Line (Nashua-Manchester-Concord NH; Pan Am/CSX valuation sec) [audit p4-lower 2026-11-28]
+BERGEN,CSXT,,NYC,sure,NYC West Shore RR / River Line (North Bergen-Ridgefield Park NJ) [audit p4-lower 2026-11-28]
+LAKE (CSXT),CSXT,,B&O,sure,B&O Lake Sub (South Chicago IL-Whiting/Pine Jct IN) [audit p4-lower 2026-11-28]
+V&C BELT DISTRICT,NS,,SOU,sure,Southern Railway / Venice & Carondelet Belt Ry (East St. Louis-Venice IL) [audit p4-lower 2026-11-28]
+RALEIGH SOUTHWESTERN & WINDING GULF,CSXT,,C&O,sure,C&O Raleigh & Southwestern Ry (Raleigh-Beckley WV) [audit p4-lower 2026-11-28]
+HAZLETON RUNNING TRACK,NS,,LV,sure,Lehigh Valley Hazleton Branch (Ashmore-Hazleton PA) [audit p4-lower 2026-11-28]
+(UNNAMED),RBMN,lon>=-76.55&lon<=-76.025&lat>=40.55&lat<=40.84,RDG,sure,"Reading Co. Schuylkill & Susquehanna, Mine Hill, Tremont, Frackville, and Mahanoy & Shamokin branches (Port Clinton/Cressona-Tremont-Tower City, Frackville, and Tamaqua-Mahanoy City-Ashland-Shamokin) [audit p5-rbmn 2026-11-28]"
+(UNNAMED),RBMN,lon>=-76.045&lon<=-75.97&lat>=40.835&lat<=40.945,RDG,sure,"Reading Co. Catawissa / Tamaqua, Hazleton & Northern branch (East Mahanoy Jct-Haucks-Lofty-McAdoo-Hazleton) [audit p5-rbmn 2026-11-28]"
+(UNNAMED),RBMN,lon>=-75.97&lon<=-75.94&lat>=40.97&lat<=40.995,LV,sure,Lehigh Valley Hazleton/Ashmore branch connector northeast of Hazleton [audit p5-rbmn 2026-11-28]
+(UNNAMED),RBMN,lon>=-75.77&lon<=-75.75&lat>=40.87&lat<=40.89,CNJ,sure,CNJ Lehigh & Susquehanna / Nesquehoning Valley connector at Nesquehoning Jct [audit p5-rbmn 2026-11-28]
+(UNNAMED),RBMN,lon>=-75.805&lon<=-75.67&lat>=41.396&lat<=41.445,DL&W,sure,DL&W Taylor Yard and Keyser Valley Branch (Taylor-West Scranton/Keyser Valley PA) [audit p5-rbmn 2026-11-28]
+(UNNAMED),RBMN,lon>=-75.805&lon<=-75.795&lat>=41.348&lat<=41.355,DL&W,sure,DL&W Bloomsburg Branch stub at Pittston PA [audit p5-rbmn 2026-11-28]
+D&H SOUTH,RBMN,,D&H,sure,Delaware & Hudson Avoca/Pittston connector [audit p5-rbmn 2026-11-28]
+MONTCLAIR LINE,NJT,,DL&W,sure,DL&W Newark & Bloomfield / Montclair Branch (Roseville/Newark-Bloomfield-Bay St Montclair) [audit p5-njt-unassigned 2026-11-28]
+PRINCETON LINE,NJT,,PRR,sure,PRR Princeton Branch / The Dinky (Princeton Jct-Princeton NJ) [audit p5-njt-unassigned 2026-11-28]
+NORTHEAST CORRIDOR,NJT,,PRR,sure,PRR Main Line / UNJRR&CC (Hunter-North Elizabeth and Harrison yard track) [audit p5-njt-unassigned 2026-11-28]
+PORT JERVIS LINE,NJT,,ERIE,sure,Erie Railroad Main Line (Suffern-Hillburn NY/NJ border) [audit p5-njt-unassigned 2026-11-28]
+MONTVILLE-BOONTON LINE,NJT,,DL&W,sure,DL&W Boonton/Morris & Essex junction track at Denville NJ (NARN typo for Montclair-Boonton) [audit p5-njt-unassigned 2026-11-28]
+PEMBERTON INDUSTRIAL TRACK,NJT,,PRR,sure,PRR Camden & Burlington County / Pemberton Branch (Cherry Hill NJ) [audit p5-njt-unassigned 2026-11-28]
+WASHINGTON SECONDARY,NJT,,DL&W,sure,DL&W Morris & Essex RR west end at Hackettstown NJ [audit p5-njt-unassigned 2026-11-28]
+DELAIR BRANCH,CSAO,,PRR,sure,PRR Delaware River RR & Bridge Co. (Frankford Jct-Delair Bridge-Pennsauken; used by NJT Atlantic City Line) [audit p5-njt-unassigned 2026-11-28]
+PEMBERTON INDUSTRIAL TRACK,CSAO,,PRR,sure,PRR Camden & Burlington County / Pemberton Branch (Pennsauken-Mt. Holly NJ; used by NJT Atlantic City Line in Pennsauken) [audit p5-njt-unassigned 2026-11-28]
+HUNTER CONNECTOR,CSAO,,PRR,likely,"Hunter Connection (Newark): used by LV trains to and from Penn Station from 1918 to 1961, on PRR overhead wire and signals (Wikipedia Lehigh Line Connection). OSM tags its eastern part old_railway_operator=PRR. Who owned it is not documented, and its west end was rebuilt when NJT's new connection opened in 1997 [research 2026-11-29]"
+MONTCLAIR-BOONTON,NJT,lon<-74.6,DL&W,sure,DL&W Port Morris Yard / Morris & Essex (explicit rule for non-LINE suffix) [audit p5-njt 2026-11-28]
+RARITAN VALLEY LINE,NJT,lon>=-74.290&lon<=-74.285,CNJ,sure,CNJ main line stub east of Aldene (keeps 1967 Aldene Connection ramp e=69106 unflagged) [audit p5-njt 2026-11-28]
+PHILA,SEPA,,RDG,sure,Reading Main Line / Wayne Jct (Fern Rock-Wayne Jct PA) [audit p5-commuters 2026-11-28]
+NORRISTOWN LINE (NS),SEPA,,RDG,sure,"Reading / Phila, Germantown & Norristown RR (Norristown PA) [audit p5-commuters 2026-11-28]"
+STONEY CREEK BRANCH,SEPA,,RDG,sure,Reading / Stony Creek RR (Norristown Elm St PA) [audit p5-commuters 2026-11-28]
+WHEELER HILL CONNECTING TRK,SEPA,,RDG,likely,North Philadelphia: siding beside the Reading main line from the NEC toward 16th St Jct (OSM: untagged siding). Ownership in 1950 not found. 0 log mi [research 2026-11-29]
+SEPTA COMMUTER,SEPA,,RDG,sure,Reading Main Line trackage at Wayne Jct PA [audit p5-commuters 2026-11-28]
+TRENTON,SEPA,,RDG,sure,Reading New York / West Trenton approach at Fern Rock PA [audit p5-commuters 2026-11-28]
+(UNNAMED),SEPA,lat>=39.89&lat<39.962&lon<-75.20,PRR,sure,PRR West Chester & Philadelphia RR (Media/Elwyn/Wawa/West Chester Line; excludes 1985 Airport Line) [audit p5-commuters 2026-11-28]
+(UNNAMED),SEPA,lat>=39.97&lat<=40.01&lon<-75.21,PRR,sure,PRR Schuylkill Valley / Cynwyd Line (Wynnefield Ave-Cynwyd PA) [audit p5-commuters 2026-11-28]
+(UNNAMED),SEPA,lat>=40.025&lat<=40.05&lon>=-75.20&lon<=-75.18,PRR,sure,PRR Chestnut Hill West Line (North Phila-Tulpehocken-Chestnut Hill West PA) [audit p5-commuters 2026-11-28]
+(UNNAMED),SEPA,lon>-74.85&lat>40.15,PRR,sure,PRR Morrisville / Tyburn Yard SEPTA trackage [audit p5-commuters 2026-11-28]
+(UNNAMED),SEPA,lat>=39.965&lat<=40.09&lon>=-75.180&lon<=-75.08,RDG,sure,"Reading Viaduct, North Broad, Allegheny, Wayne Jct, Chestnut Hill East, and Fox Chase lines (excludes 1984 Center City tunnel) [audit p5-commuters 2026-11-28]"
+(UNNAMED),SEPA,lat>=40.00&lat<=40.12&lon<-75.20,RDG,sure,"Reading / Phila, Germantown & Norristown RR (Manayunk-Conshohocken-Norristown PA) [audit p5-commuters 2026-11-28]"
+WEST HEMPSTEAD BRANCH,LI,,PRR,sure,Long Island Rail Road West Hempstead Branch (PRR subsidiary) [audit p5-commuters 2026-11-28]
+MAIN LINE,LI,,PRR,sure,Long Island Rail Road Main Line (PRR subsidiary) [audit p5-commuters 2026-11-28]
+BUSHWICK BRANCH,LI,,PRR,sure,Long Island Rail Road Bushwick Branch (PRR subsidiary) [audit p5-commuters 2026-11-28]
+6,LI,,PRR,sure,Long Island Rail Road Montauk Branch east end (PRR subsidiary) [audit p5-commuters 2026-11-28]
+MAIN LINE (LIRR),LI,,PRR,sure,Long Island Rail Road Main Line at Sunnyside Yard (PRR subsidiary) [audit p5-commuters 2026-11-28]
+(UNNAMED),LI,,PRR,sure,Long Island Rail Road unnamed tracks and 1910 PRR East River Tunnels (PRR subsidiary) [audit p5-commuters 2026-11-28]
+RIVER,MNCW,,NYC,sure,NYC Grand Central-Mott Haven-Highbridge approach [audit p5-commuters 2026-11-28]
+NEW YORK TERMINAL,MNCW,,NYC,sure,"NYC West Side Line (11th Ave / 30th-38th St, Manhattan) [audit p5-commuters 2026-11-28]"
+(UNNAMED),MNCW/PAS,,NH,sure,New Haven Naugatuck / Waterbury Branch (Waterbury CT) [audit p5-commuters 2026-11-28]
+(UNNAMED),MNCW,lon>=-73.7,NH,sure,New Haven New Canaan Branch and Danbury/Bethel tracks [audit p5-commuters 2026-11-28]
+(UNNAMED),MNCW,lon<-73.7&lat<41.0,NYC,sure,NYC Highbridge Yard tracks (Bronx NY) [audit p5-commuters 2026-11-28]
+(UNNAMED),MNCW,lon<-73.95&lat>=41.0,ERIE,sure,Erie / NJ&NY Pascack Valley Line stub at Spring Valley NY [audit p5-commuters 2026-11-28]
+BALTIMORE TERMINAL,MARC,,B&O,sure,B&O Camden Station terminal trackage (Baltimore MD) [audit p5-commuters 2026-11-28]
+(MBTA) MIDDLEBOROUGH,MBTA,,NH,sure,New Haven / Old Colony Main Line (Braintree-Middleboro MA) [audit p5-commuters 2026-11-28]
+(MBTA) FRANKLIN,MBTA,,NH,sure,New Haven / New York & New England RR (Readville-Franklin MA) [audit p5-commuters 2026-11-28]
+(MBTA) CONCURRENT,MBTA,,B&M,sure,Boston & Maine Eastern Route (North Station-Salem-Beverly MA) [audit p5-commuters 2026-11-28]
+NEW BEDFORD,MBTA/MC,,NH,sure,New Haven / Old Colony New Bedford Branch [audit p5-commuters 2026-11-28]
+(MBTA) NEWBURYPORT,MBTA,,B&M,sure,Boston & Maine Eastern Route (Beverly-Newburyport MA) [audit p5-commuters 2026-11-28]
+(MBTA) ROCKPORT,MBTA,,B&M,sure,Boston & Maine Gloucester / Rockport Branch [audit p5-commuters 2026-11-28]
+FALL RIVER,MBTA/MC,,NH,sure,New Haven / Old Colony Fall River Branch [audit p5-commuters 2026-11-28]
+(MBTA) OLD COLONY,MBTA,,NH,sure,New Haven / Old Colony Main Line (South Station-Braintree MA) [audit p5-commuters 2026-11-28]
+(MBTA) FAIRMOUNT,MBTA,,NH,sure,New Haven / Midland Division Fairmount Line (South Station-Readville MA) [audit p5-commuters 2026-11-28]
+MIDDLEBORO,MBTA/MC,,NH,sure,New Haven / Old Colony Middleboro connector [audit p5-commuters 2026-11-28]
+(MBTA) NEEDHAM,MBTA,,NH,sure,New Haven Needham Branch (Forest Hills-Needham MA) [audit p5-commuters 2026-11-28]
+SOUTH SIDE,MBTA,,NH,sure,New Haven / Old Colony South Side branches [audit p5-commuters 2026-11-28]
+PATRIOT CORRIDOR,MBTA,,B&M,sure,Boston & Maine Fitchburg Main Line (Ayer/Devens-Fitchburg MA) [audit p5-commuters 2026-11-28]
+(MBTA) STOUGHTON,MBTA,,NH,sure,New Haven / Boston & Providence Stoughton Branch [audit p5-commuters 2026-11-28]
+NEW ENGLAND DV,MBTA/MC,,NH,sure,New Haven / Old Colony Middleboro trackage [audit p5-commuters 2026-11-28]
+VS 1 MAP 14,MBTA,,B&M,sure,Boston & Maine North Station approach (Valuation Sec 1) [audit p5-commuters 2026-11-28]
+MIDDLEBORO,MBTA,,NH,sure,New Haven / Old Colony Middleboro trackage [audit p5-commuters 2026-11-28]
+NORTH SIDE,MBTA,,NYC,sure,NYC / Boston & Albany Grand Junction Branch at Beacon Park MA [audit p5-commuters 2026-11-28]
+(MBTA) GREENBUSH,MBTA,,NH,sure,New Haven / Old Colony Greenbush Branch [audit p5-commuters 2026-11-28]
+(UNNAMED),MBTA,lat>=42.36,B&M,sure,Boston & Maine North Station / Eastern & Western Route unnamed trackage [audit p5-commuters 2026-11-28]
+(UNNAMED),MBTA,lat<42.36&lon<-71.30,NYC,sure,NYC / Boston & Albany unnamed trackage at Worcester MA [audit p5-commuters 2026-11-28]
+(UNNAMED),MBTA,lat<42.36&lon>=-71.30,NH,sure,"New Haven / Old Colony South Station, Braintree, Middleboro, and Fore River unnamed trackage [audit p5-commuters 2026-11-28]"
+ROCK ISLAND DISTRICT,NIRC,,RI,sure,Rock Island Main Line & Beverly Branch (Chicago-Joliet IL) [audit p5-commuters 2026-11-28]
+FOX LAKE,NIRC,,MILW,sure,Milwaukee Road Janesville / Fox Lake Sub (Rondout-Fox Lake IL) [audit p5-commuters 2026-11-28]
+CHICAGO,NIRC,,IC,sure,Illinois Central Electric main line (97th St-University Park IL) [audit p5-commuters 2026-11-28]
+UNIV. PARK,NIRC,,IC,sure,Illinois Central Electric main line (14th St-Park Manor IL) [audit p5-commuters 2026-11-28]
+MED UP,NIRC,,IC,sure,Illinois Central Electric Metra Electric District (97th St IL) [audit p5-commuters 2026-11-28]
+S. CHICAGO,NIRC,,IC,sure,Illinois Central Electric South Chicago Branch [audit p5-commuters 2026-11-28]
+BLUE IS.,NIRC,,IC,sure,Illinois Central Electric Blue Island Branch [audit p5-commuters 2026-11-28]
+(UNNAMED),NIRC,lat>=41.95,MILW,sure,Milwaukee Road unnamed trackage at Glenview IL [audit p5-commuters 2026-11-28]
+(UNNAMED),NIRC,lat>=41.84&lat<41.95&lon>=-87.625,IC,sure,Illinois Central Electric 14th St yard/lead [audit p5-commuters 2026-11-28]
+(UNNAMED),NIRC,lat<41.84&lon>=-87.64,RI,sure,"Rock Island Main Line unnamed trackage (37th-55th St, Chicago IL) [audit p5-commuters 2026-11-28]"
+(UNNAMED),NIRC,lon<-87.64&lon>=-87.80,RI,sure,Rock Island Burr Oak / Blue Island yard & leads [audit p5-commuters 2026-11-28]
+(UNNAMED),NIRC,lon<-87.95,RI,sure,Rock Island Joliet / East Joliet leads [audit p5-commuters 2026-11-28]
+(UNNAMED),NIRC,lon<-87.80&lon>=-87.95&lat>=41.60&lat<=41.70,WAB,sure,Wabash Southwest Service unnamed trackage (Orland Park / Coach IL) [audit p5-commuters 2026-11-28]
+(UNNAMED),NIRC,lon<-87.80&lon>=-87.95&lat<41.60,RI,sure,Rock Island Mokena / New Lenox unnamed trackage [audit p5-commuters 2026-11-28]
+(UNNAMED),NICD,,CSS&SB,sure,Chicago South Shore & South Bend RR (independent electric Class I in 1950; East Chicago-South Bend IN) [audit p5-commuters 2026-11-28]
+SOUTH SHORE,NICD,,CSS&SB,sure,Chicago South Shore & South Bend RR (South Bend IN) [audit p5-commuters 2026-11-28]
+(UNNAMED),CN/NICD,,IC,sure,Illinois Central / Kensington & Eastern RR (leased to CSS&SB; Kensington-Burnham IL) [audit p5-commuters 2026-11-28]
+CHICAGO,CN/NICD,,IC,sure,Illinois Central Electric / Kensington & Eastern RR (97th St / Kensington IL) [audit p5-commuters 2026-11-28]
+NORTHEAST CORRIDOR,PATH,,PRR,sure,"PRR Newark-Harrison rapid transit trackage (joint PRR/H&M operation, PRR-owned) [audit p5-commuters 2026-11-28]"
+(UNNAMED),PATH,lon<=-74.08,PRR,sure,PRR Harrison-Kearny rapid transit trackage (joint PRR/H&M) [audit p5-commuters 2026-11-28]
+(UNNAMED),PATH,lon>-74.08,H&M,sure,Hudson & Manhattan Railroad (Journal Square-Hoboken-Manhattan; independent in 1950) [audit p5-commuters 2026-11-28]
+VALLEY (SCAX),SCAX,,SP,sure,Southern Pacific Saugus / Valley Line (Burbank-Lancaster CA) [audit p5-commuters 2026-11-28]
+VENTURA,SCAX,,SP,sure,Southern Pacific Coast Line (Burbank-Moorpark-Ventura CA) [audit p5-commuters 2026-11-28]
+MONTALVO,SCAX,,SP,sure,Southern Pacific Coast Line (Oxnard/Montalvo CA) [audit p5-commuters 2026-11-28]
+MOJAVE,SCAX,,SP,sure,Southern Pacific Saugus/Mojave Line (Palmdale/Lancaster CA) [audit p5-commuters 2026-11-28]
+SAN GABRIEL,SCAX,lon<-117.73,SP,sure,Southern Pacific / Pacific Electric San Bernardino Line (LA-El Monte-Covina-Claremont CA) [audit p5-commuters 2026-11-28]
+SAN GABRIEL,SCAX,lon>=-117.73,ATSF,sure,Santa Fe Pasadena Sub / 2nd District (Claremont-San Bernardino CA) [audit p5-commuters 2026-11-28]
+SAN GABRIEL,BNSF/SCAX,,ATSF,sure,Santa Fe 2nd District (Kaiser Yard / Fontana CA) [audit p5-commuters 2026-11-28]
+ORANGE,SCAX,,ATSF,sure,Santa Fe Surf Line / 4th District (Fullerton-San Clemente CA) [audit p5-commuters 2026-11-28]
+PERRIS VALLEY,SCAX,,ATSF,sure,Santa Fe San Jacinto Branch (Riverside-Perris CA) [audit p5-commuters 2026-11-28]
+PASADENA,SCAX,,ATSF,sure,Santa Fe Pasadena Sub / 2nd District (Irwindale-Pomona/Claremont CA) [audit p5-commuters 2026-11-28]
+REDLANDS,SCAX,,ATSF,sure,Santa Fe Redlands Loop (San Bernardino-Redlands CA) [audit p5-commuters 2026-11-28]
+OLIVE,SCAX,,ATSF,sure,Santa Fe Olive District (Atwood-Orange CA) [audit p5-commuters 2026-11-28]
+SAN BERNARDINO,SCAX,,ATSF,sure,Santa Fe San Bernardino Sub (Riverside CA) [audit p5-commuters 2026-11-28]
+AZUSA IND LD,SCAX,,ATSF,sure,Santa Fe Azusa Industrial Lead (Irwindale/Azusa CA) [audit p5-commuters 2026-11-28]
+PENINSULA,JPBX,,SP,sure,Southern Pacific Peninsula Commute (San Francisco-San Jose-Gilroy CA) [audit p5-commuters 2026-11-28]
+(UNNAMED),JPBX,,SP,sure,Southern Pacific Peninsula Commute unnamed tracks [audit p5-commuters 2026-11-28]
+SAN DIEGO,NCTD/SDNR,,ATSF,sure,Santa Fe Surf Line / San Diego Sub (San Clemente-San Diego CA) [audit p5-commuters 2026-11-28]
+ESCONDIDO,NCTD/SDNR,,ATSF,sure,Santa Fe Escondido Branch (Oceanside-Escondido CA) [audit p5-commuters 2026-11-28]
+ESCONDIDO,BNSF/NCTD/SDNR,,ATSF,sure,Santa Fe Escondido Branch junction at Oceanside CA [audit p5-commuters 2026-11-28]
+MIRAMAR IND PA,NCTD/SDNR,,ATSF,sure,Santa Fe Miramar Industrial Spur (San Diego CA) [audit p5-commuters 2026-11-28]
+(UNNAMED),NCTD/SDNR,,ATSF,sure,Santa Fe San Diego / Escondido unnamed tracks [audit p5-commuters 2026-11-28]
+(UNNAMED),BNSF/NCTD/SDNR,,ATSF,sure,Santa Fe Surf Line (San Clemente-Oceanside CA) [audit p5-commuters 2026-11-28]
+MIAMI,SFRC,,SAL,sure,Seaboard Air Line Miami Sub (West Palm Beach-Hialeah/Miami FL) [audit p5-commuters 2026-11-28]
+(UNNAMED),SFRC,,SAL,sure,Seaboard Air Line Miami Sub unnamed tracks [audit p5-commuters 2026-11-28]
+ORLANDO,CFCR,,ACL,sure,Atlantic Coast Line A-Line / Orlando Sub (Sanford-Orlando-Kissimmee FL) [audit p5-commuters 2026-11-28]
+DFW,TRE,,RI,sure,Rock Island Dallas-Fort Worth line (Fort Worth-Irving TX) [audit p5-commuters 2026-11-28]
+DFW,DART/TRE,,RI,sure,Rock Island Dallas-Fort Worth line (Irving-Dallas TX) [audit p5-commuters 2026-11-28]
+DFW,TEXR/TRE,,RI,sure,Rock Island Fort Worth downtown trackage [audit p5-commuters 2026-11-28]
+(UNNAMED),TRE,lat>32,RI,sure,Rock Island Dallas-Fort Worth unnamed trackage [audit p5-commuters 2026-11-28]
+(UNNAMED),TEXR/TRE,,RI,sure,Rock Island Tower 55 trackage (Fort Worth TX) [audit p5-commuters 2026-11-28]
+DENTON,DART,,MKT,sure,Missouri-Kansas-Texas (Katy) Denton Division (Dallas-Carrollton-Denton TX) [audit p5-commuters 2026-11-28]
+LEWISVILLE INDUSTRIAL TRACK,DART,,MKT,sure,Missouri-Kansas-Texas (Katy) Denton Division (Carrollton-Lewisville TX) [audit p5-commuters 2026-11-28]
+DFW,DART,,RI,sure,Rock Island Irving-Dallas line [audit p5-commuters 2026-11-28]
+GLORIETA,NMRX,,ATSF,sure,Santa Fe Glorieta Sub (Albuquerque-Lamy NM) [audit p5-commuters 2026-11-28]
+SANTA FE,NMRX,,ATSF,sure,Santa Fe Santa Fe Branch (Lamy-Santa Fe NM) [audit p5-commuters 2026-11-28]
+EL PASO,NMRX,,ATSF,sure,Santa Fe El Paso Sub (Belen-Albuquerque NM) [audit p5-commuters 2026-11-28]
+ALBUQUERQUE,NMRX,,ATSF,sure,Santa Fe Albuquerque trackage [audit p5-commuters 2026-11-28]
+MAIN LINE,SMRT,,SP,sure,Northwestern Pacific RR (100% SP subsidiary since 1929; Marin-Sonoma CA) [audit p5-commuters 2026-11-28]
+BRAZOS JCT.,SMRT,,SP,sure,Northwestern Pacific RR Brazos Branch (SP subsidiary) [audit p5-commuters 2026-11-28]
+SCHELLVILLE,SMRT,,SP,sure,Northwestern Pacific RR / SP Schellville Branch [audit p5-commuters 2026-11-28]
+DENVER RTD N LINE,RTDC,,UP,sure,Union Pacific Boulder / Dent Branch (Denver-Thornton CO) [audit p5-commuters 2026-11-28]
+NM,RTDC,,UP,sure,Union Pacific Denver approach [audit p5-commuters 2026-11-28]
+(UNNAMED),RTDC,,UP,sure,Union Pacific Boulder / Dent Branch unnamed trackage [audit p5-commuters 2026-11-28]
+MADAWASKA,MNR,,BAR,sure,Bangor & Aroostook Railroad main line (Oakfield - Fort Kent / Madawaska ME) [ne-pass 2026-11-28]
+PRESQUE ISLE,MNR,,BAR,sure,Bangor & Aroostook Railroad Presque Isle Branch (ME) [ne-pass 2026-11-28]
+VAN BUREN,MNR,,BAR,sure,Bangor & Aroostook Railroad Van Buren Sub (St. John River line ME) [ne-pass 2026-11-28]
+EXEMPT,MNR,,BAR,sure,Bangor & Aroostook Railroad Fort Fairfield / Limestone area branches (ME) [ne-pass 2026-11-28]
+HOULTON,MNR,,BAR,sure,Bangor & Aroostook Railroad Houlton / Oakfield line (ME) [ne-pass 2026-11-28]
+LIMESTONE,MNR,,BAR,sure,Bangor & Aroostook Railroad Limestone Branch (Caribou - Limestone ME) [ne-pass 2026-11-28]
+(UNNAMED),MNR,,BAR,sure,Bangor & Aroostook Railroad unnamed branches and spurs (Aroostook County ME) [ne-pass 2026-11-28]
+MILLINOCKET,CPKC,,BAR,sure,Bangor & Aroostook Railroad Southern Main Line (Northern Maine Jct - Millinocket ME) [ne-pass 2026-11-28]
+SEARSPORT,CPKC,,BAR,sure,Bangor & Aroostook Railroad Searsport Branch (Northern Maine Jct - Searsport ME) [ne-pass 2026-11-28]
+MOOSEHEAD,CPKC,,CP,sure,Canadian Pacific International Railway of Maine (Megantic QC - Brownville Jct - Mattawamkeag ME) [ne-pass 2026-11-28]
+MATTAWAMKEAG,NBSR,lon<-67.33,MEC,sure,Maine Central Railroad European & North American main line (Mattawamkeag - Vanceboro ME; CP trackage rights) [ne-pass 2026-11-28]
+(UNNAMED),MEDOT,lon>=-68.80&lon<=-68.35&lat>=44.50&lat<=44.82,MEC,sure,Maine Central Railroad Calais Branch (Brewer Jct - Ellsworth / Washington Jct ME) [ne-pass 2026-11-28]
+(UNNAMED),MEDOT,lon>=-69.85&lon<=-69.70&lat>=44.24&lat<=44.36,MEC,sure,Maine Central Railroad Lower Road (Augusta - Hallowell ME) [ne-pass 2026-11-28]
+(UNNAMED),CSXT,lon>=-70.15&lon<=-69.95&lat>=43.90&lat<=44.05,MEC,sure,Maine Central Railroad Lewiston Lower Road (Brunswick - Lisbon Falls - Lewiston ME) [ne-pass 2026-11-28]
+BERLIN,SLR,,CN,sure,"Canadian National (Grand Trunk / Atlantic & St. Lawrence RR, Portland ME - Berlin NH - Island Pond VT) [ne-pass 2026-11-28]"
+(UNNAMED),SLR,,CN,sure,"Canadian National (Grand Trunk / Atlantic & St. Lawrence RR unnamed tracks, ME/NH/VT) [ne-pass 2026-11-28]"
+(UNNAMED),NEGS,,B&M,sure,Boston & Maine Railroad White Mountains Division (Concord - Tilton - Plymouth - Lincoln NH) [ne-pass 2026-11-28]
+(UNNAMED),CONW,lon<-71.115&lat<44.07,B&M,sure,Boston & Maine Railroad Conway Branch (Intervale - North Conway - Conway NH) [ne-pass 2026-11-28]
+(UNNAMED),CONW,,MEC,sure,Maine Central Railroad Mountain Division (Whitefield - Crawford Notch - Intervale - Fryeburg NH/ME) [ne-pass 2026-11-28]
+(UNNAMED),NHN,,B&M,sure,Boston & Maine Railroad Conway Branch (Rollinsford - Rochester - Ossipee NH) [ne-pass 2026-11-28]
+VS 24.6 MAP 12,NHCR,,B&M,sure,Boston & Maine Railroad Groveton / White Mountains Branch (Littleton - Whitefield - Groveton NH) [ne-pass 2026-11-28]
+MOUNTAIN,NHCR,,MEC,sure,Maine Central Railroad Upper Coos / Beecher Falls line (North Stratford NH - Beecher Falls VT) [ne-pass 2026-11-28]
+(UNNAMED),MBRX,,B&M,sure,Boston & Maine Railroad Milford / Hillsborough Branch (Milford - Wilton - Bennington NH) [ne-pass 2026-11-28]
+VS 17 MAP 11,MBRX,,B&M,sure,Boston & Maine Railroad Milford Branch (NH) [ne-pass 2026-11-28]
+VS 3 MAP 55,CSXT,lon>=-71.00&lon<=-70.70&lat>=43.00&lat<=43.12,B&M,sure,Boston & Maine Railroad Portsmouth / Rockingham Branch (Newfields - Portsmouth NH) [ne-pass 2026-11-28]
+VS 15 MAP 14,CSXT,lon>=-71.50&lon<=-71.35&lat>=42.60&lat<=42.80,B&M,sure,Boston & Maine Railroad New Hampshire Main / Nashua-Manchester line (NH) [ne-pass 2026-11-28]
+ROXBURY,NECR,,CV,sure,Central Vermont Railway main line (White River Jct - Montpelier - St. Albans VT; CN subsidiary) [ne-pass 2026-11-28]
+PALMER,NECR,,CV,sure,Central Vermont Railway Southern Division (New London CT - Palmer MA - Brattleboro - White River Jct VT) [ne-pass 2026-11-28]
+SWANTON,NECR,,CV,sure,Central Vermont Railway Swanton / Richford / Rouses Point line (St. Albans - Alburgh VT / NY) [ne-pass 2026-11-28]
+(UNNAMED),NECR,,CV,sure,Central Vermont Railway unnamed branches and spurs (CT/MA/VT) [ne-pass 2026-11-28]
+NORTHERN,VTR,,RUT,sure,Rutland Railroad main line (Rutland - Middlebury - Burlington VT) [ne-pass 2026-11-28]
+B&R,VTR,,RUT,sure,Rutland Railroad Bennington & Rutland Sub (Hoosick Jct NY - Bennington - Rutland VT) [ne-pass 2026-11-28]
+LYNDONVILLE,VTR,,CP,sure,"Canadian Pacific Newport / Lyndonville Sub (Wells River - St. Johnsbury - Newport VT, leased from B&M from 1926) [ne-pass 2026-11-28]"
+BRADFORD,VTR,,B&M,sure,Boston & Maine Railroad Connecticut & Passumpsic Rivers line (White River Jct - Wells River VT) [ne-pass 2026-11-28]
+BELLOWS FALLS,GMRC,,RUT,sure,Rutland Railroad Bellows Falls Sub (Bellows Falls - Ludlow - Rutland VT) [ne-pass 2026-11-28]
+CLARENDON AND PITTSFORD,CLP,,D&H,sure,Delaware & Hudson Railroad Rutland / Washington Branch (Whitehall NY - Fair Haven - West Rutland VT) [ne-pass 2026-11-28]
+NEWPORT,CPKC,lat>=44.90&lat<=45.05&lon>=-72.50&lon<=-72.15,CP,sure,Canadian Pacific Newport Sub (Richford - North Troy - Newport VT) [ne-pass 2026-11-28]
+PATRIOT CORRIDOR,PAS,,B&M,sure,Boston & Maine Railroad Fitchburg Division main line (Ayer MA - Greenfield - Hoosac Tunnel - Mechanicville NY) [ne-pass 2026-11-28]
+CONN RIVER,PAS,,B&M,sure,Boston & Maine Railroad Connecticut River Line (Springfield - Greenfield - East Northfield MA) [ne-pass 2026-11-28]
+NORWICH,PW,,NH,sure,"New Haven (Norwich & Worcester RR, leased to NH; Worcester MA - Plainfield - Groton CT) [ne-pass 2026-11-28]"
+MAIN LINE,PW,,NH,sure,"New Haven (Providence & Worcester RR, leased to NH until 1973; Providence RI - Worcester MA) [ne-pass 2026-11-28]"
+MIDDLETOWN,PW,,NH,sure,New Haven Air Line / Valley & Middletown lines (New Haven - Middletown - Hartford CT) [ne-pass 2026-11-28]
+WILLIAMANTIC,PW,,NH,sure,New Haven Willimantic / Providence Branch (Plainfield - Willimantic CT) [ne-pass 2026-11-28]
+BERKSHIRE LINE,HRRC,,NH,sure,New Haven Berkshire Line (Danbury - New Milford - Canaan CT - Pittsfield MA) [ne-pass 2026-11-28]
+MAYBROOK LINE,HRRC,,NH,sure,New Haven Maybrook freight line (Derby Jct - Botsford - Danbury CT) [ne-pass 2026-11-28]
+BEACON LINE,HRRC/MNCW,,NH,sure,New Haven Maybrook / Beacon Line (Beacon - Hopewell Jct - Brewster NY) [ne-pass 2026-11-28]
+EAST,VALE,,NH,sure,New Haven Valley Branch (Old Saybrook - Essex - Haddam CT) [ne-pass 2026-11-28]
+CAPE MAIN,MC,,NH,sure,New Haven Old Colony Cape Cod Main Line (Middleboro - Buzzards Bay - Hyannis / Falmouth MA) [ne-pass 2026-11-28]
+(MBTA) KINGSTON,MC,,NH,sure,New Haven Old Colony Kingston / Plymouth Line (Braintree - Whitman - Kingston MA) [ne-pass 2026-11-28]
+(UNNAMED),MC,,NH,sure,New Haven Old Colony unnamed branches (southeastern MA / Cape Cod) [ne-pass 2026-11-28]
+FRAMINGHAM,XMDT,,NH,sure,New Haven Framingham Secondary (Framingham - Walpole - Mansfield MA; MassDOT owned) [ne-pass 2026-11-28]
+MIDDLEBORO,MC/XMDT,,NH,sure,New Haven Middleboro / Taunton Secondary (Attleboro - Taunton - Middleboro MA; MassDOT owned) [ne-pass 2026-11-28]
+(MBTA) GREENBUSH,BCLR,,NH,sure,New Haven Old Colony Greenbush Line (Braintree - Hingham - Scituate MA) [ne-pass 2026-11-28]
+NEW ENGLAND,MCER,,NYC,sure,"New York Central (Boston & Albany Ware River Branch, Palmer - Ware - South Barre MA) [ne-pass 2026-11-28]"
+(UNNAMED),PVRR,,NH,sure,New Haven Canal Line / Holyoke Branch (Westfield - Holyoke - Southampton MA) [ne-pass 2026-11-28]
+CANADIAN MAIN LINE,CPKC,,D&H,sure,Delaware & Hudson Railroad Canadian Main Line (Schenectady - Saratoga - Plattsburgh - Rouses Point NY) [ne-pass 2026-11-28]
+FREIGHT MAIN LINE,CPKC,,D&H,sure,Delaware & Hudson Railroad Freight Main Line (Delanson - Schenectady - Mechanicville NY) [ne-pass 2026-11-28]
+COLONIE MAIN LINE,CPKC,,D&H,sure,Delaware & Hudson Railroad Colonie Main Line (Albany - Watervliet - Mechanicville NY) [ne-pass 2026-11-28]
+ADIRONDACK SUBDIVISION,SNC,,D&H,sure,Delaware & Hudson Railroad Adirondack Branch & Tahawus Branch (Saratoga Springs - North Creek - Tahawus NY) [ne-pass 2026-11-28]
+ADIRONDACK SCENIC RAILROAD,ADIX,,NYC,sure,New York Central Adirondack Division (Remsen - Thendara - Tupper Lake - Lake Placid NY) [ne-pass 2026-11-28]
+(UNNAMED),MHWA,,NYC,sure,New York Central St. Lawrence Division / RW&O (Utica - Boonville - Lowville - Carthage - Newton Falls NY) [ne-pass 2026-11-28]
+(UNNAMED),FGLK,,NYC,sure,New York Central Auburn Road & Corning Secondary (Syracuse - Auburn - Geneva - Canandaigua - Himrod NY) [ne-pass 2026-11-28]
+(UNNAMED),FGLK/ONCT,,LV,sure,Lehigh Valley Railroad main line (Shortsville - Manchester - Victor NY; Ontario Central) [ne-pass 2026-11-28]
+SOUTHERN TIER LINE (CNYK),CNYK,,ERIE,sure,Erie Railroad main line (Port Jervis - Deposit - Binghamton NY) [ne-pass 2026-11-28]
+SOUTHERN TIER LINE,CNYK,,ERIE,sure,Erie Railroad main line (Port Jervis - Deposit - Binghamton NY) [ne-pass 2026-11-28]
+(UNNAMED),OMID,lon>=-77.10&lon<=-76.98&lat<43.218,PRR,sure,Pennsylvania Railroad Sodus Bay Branch (Newark - Sodus Center NY) [ne-pass 2026-11-28]
+(UNNAMED),OMID,lon>=-77.016&lon<=-76.98&lat>=43.218,PRR,sure,Pennsylvania Railroad Sodus Bay Branch (Sodus - Sodus Point NY) [ne-pass 2026-11-28]
+(UNNAMED),OMID,,NYC,sure,New York Central Ontario Branch / Hojack Line (Webster - Williamson - Sodus - Red Creek NY) [ne-pass 2026-11-28]
+ITHACA SECONDARY,ITHR,,LV,sure,Lehigh Valley Railroad Ithaca / Auburn Branch (Sayre PA - Van Etten - Ithaca - Lansing NY) [ne-pass 2026-11-28]
+(UNNAMED),FRR,,NYC,sure,New York Central Falls Road Branch (Lockport - Medina - Albion - Brockport NY) [ne-pass 2026-11-28]
+(UNNAMED),BH,,ERIE,sure,Erie Railroad Rochester Division (Painted Post - Bath - Cohocton - Wayland NY; plus Hammondsport branch) [ne-pass 2026-11-28]
+R&S MAIN LINE,RSR,,B&O,sure,"Baltimore & Ohio (ex-BR&P Rochester Division, Rochester - Le Roy - Warsaw - Silver Springs NY) [ne-pass 2026-11-28]"
+G&W,RSR,,GNWR,sure,"Genesee & Wyoming Railroad (independent salt-mine shortline c. 1950, Caledonia - Retsof - Greigsville - Mt. Morris NY) [ne-pass 2026-11-28]"
+(UNNAMED),RSR,,B&O,likely,"Remaining Rochester & Southern unnamed spurs south of Retsof (Mount Morris / Dansville: mixed ex-Erie, ex-DL&W and industrial; OSM mostly untagged). The Rochester-area ones are B&O and the Retsof/Piffard ones Genesee & Wyoming (rules below). 0 log mi [research 2026-11-29]"
+(UNNAMED),BKRR,,D&H,sure,"Delaware & Hudson (Greenwich & Johnsonville Ry subsidiary, Eagle Bridge - Greenwich - Salem NY) [ne-pass 2026-11-28]"
+CORNING,WCOR,,NYC,sure,New York Central Pennsylvania Division / Fall Brook Line (Corning NY - Lawrenceville - Wellsboro PA) [ne-pass 2026-11-28]
+(UNNAMED),LAL,,ERIE,sure,Erie Railroad Rochester Division (Rochester - Avon - Lakeville NY) [ne-pass 2026-11-28]
+LINE 1246 ERIE,BSOR,,ERIE,sure,Erie Railroad Buffalo & Southwestern Branch (Buffalo - Hamburg - Gowanda NY) [ne-pass 2026-11-28]
+B & SW SUB,NYLE,,ERIE,sure,Erie Railroad Buffalo & Southwestern Branch (Gowanda - Dayton - Cherry Creek - Waterboro NY) [ne-pass 2026-11-28]
+(UNNAMED),OHRY,,LV,sure,Lehigh Valley Railroad Auburn Division (Owego - Newark Valley - Harford Mills NY) [ne-pass 2026-11-28]
+NYOG OGDENSBURG BRANCH,NYOG,,RUT,sure,Rutland Railroad Ogdensburg Division (Norwood - Madrid - Ogdensburg NY) [ne-pass 2026-11-28]
+(UNNAMED),DURR,,NYC,sure,"New York Central Catskill Mountain Branch (ex-Ulster & Delaware, Arkville - Roxbury NY) [ne-pass 2026-11-28]"
+(UNNAMED),ARA,,A&A,sure,"Arcade & Attica Railroad (independent shortline since 1917, Arcade - North Java NY) [ne-pass 2026-11-28]"
+(UNNAMED),LBR,,L&BR,sure,"Lowville & Beaver River Railroad (independent shortline since 1906, Lowville - Croghan NY) [ne-pass 2026-11-28]"
+(UNNAMED),BPRR,lat>=42.40&lon>=-78.80&lon<=-78.55,B&O,sure,"Baltimore & Ohio (ex-BR&P Buffalo Division, Orchard Park - Springville - West Valley NY) [ne-pass 2026-11-28]"
+PITTSBURGH (WE),WE,,P&WV,sure,Pittsburgh & West Virginia Railway (Rook - Clairton - West Belt / Monessen PA) [ne-pass 2026-11-28]
+ROOK,WE,,P&WV,sure,Pittsburgh & West Virginia Railway main line (Pittsburgh Jct OH - Avella - Rook PA) [ne-pass 2026-11-28]
+(UNNAMED),POHC,lat<40.42,PRR,sure,Pennsylvania Railroad Chartiers Branch (Carnegie - Canonsburg - Washington PA) [ne-pass 2026-11-28]
+(UNNAMED),POHC,lat>=40.42,PC&Y,sure,"Pittsburgh, Chartiers & Youghiogheny Railway (50/50 PRR & P&LE; McKees Rocks - Scully - Neville Island PA) [ne-pass 2026-11-28]"
+PITTSBURGH,POHC,,PC&Y,sure,"Pittsburgh, Chartiers & Youghiogheny Railway (McKees Rocks / Scully PA) [ne-pass 2026-11-28]"
+(UNNAMED),NSHR,,DL&W,sure,Lackawanna (DL&W) Bloomsburg Branch (Northumberland - Danville - Bloomsburg - Berwick PA) [ne-pass 2026-11-28]
+(UNNAMED),BPRR,lon>=-79.55&lon<=-79.04&lat>=40.96&lat<=41.18,PRR,sure,Pennsylvania Railroad Low Grade Secondary / Sligo Branch (Redbank - Lawsonham - Brookville PA) [ne-pass 2026-11-28]
+(UNNAMED),ESPN,lat>=40.15,RDG,sure,Reading Company Perkiomen Branch (Pennsburg - Emmaus) & Reading & Columbia Branch (Sinking Spring - Ephrata PA) [ne-pass 2026-11-28]
+(UNNAMED),ESPN,lat<39.87&lon<-75.61,PRR,sure,Pennsylvania Railroad Octoraro Branch (Chadds Ford - Kennett Square - Avondale - Oxford PA) [ne-pass 2026-11-28]
+(UNNAMED),ESPN,lat<40.00,RDG,sure,Reading Company Wilmington & Northern Branch (Wilmington DE - Chadds Ford - Modena - Coatesville PA) [ne-pass 2026-11-28]
+(UNNAMED),URR,,URR,sure,"Union Railroad (U.S. Steel Class I switching/terminal road in 1950, Pittsburgh Mon Valley PA) [ne-pass 2026-11-28]"
+(UNNAMED),SVRR,,PRR,sure,Pennsylvania Railroad Shamokin Branch (Northern Central Ry; Sunbury - Paxinos - Shamokin - Mt. Carmel PA) [ne-pass 2026-11-28]
+(UNNAMED),EV,,PRR,sure,Pennsylvania Railroad Morrisons Cove / Hollidaysburg & Bedford Branches (Hollidaysburg - Roaring Spring - Claysburg PA) [ne-pass 2026-11-28]
+(UNNAMED),SBRR,,ERIE,sure,Erie Railroad Honesdale Branch (Lackawaxen - Hawley - Honesdale PA) [ne-pass 2026-11-28]
+LETTERKENNY INDUSTRIAL PARK,PSCC,,USA,sure,"U.S. Army Letterkenny Ordnance Depot rail network (built 1942, Chambersburg PA) [ne-pass 2026-11-28]"
+RADEBAUGH,SWP,,PRR,sure,Pennsylvania Railroad Southwest Branch / Radebaugh Branch (Greensburg - Youngwood - Scottdale - Connellsville PA) [ne-pass 2026-11-28]
+MOUNT PLEASANT,SWP,,B&O,sure,Baltimore & Ohio Mount Pleasant & Broad Ford Branch (Broad Ford - Mount Pleasant PA) [ne-pass 2026-11-28]
+FM&P,SWP,,B&O,sure,"Baltimore & Ohio Fairmont, Morgantown & Pittsburgh Sub (Connellsville - Uniontown - Point Marion PA) [ne-pass 2026-11-28]"
+(UNNAMED),SWP,lat<40.01,B&O,sure,Baltimore & Ohio FM&P unnamed tracks (Fayette County PA) [ne-pass 2026-11-28]
+(UNNAMED),SWP,lat>=40.01,PRR,likely,Pennsylvania Railroad Southwest Branch spurs (Westmoreland County PA) [ne-pass 2026-11-28]
+HARRISBURG,YRC,,PRR,sure,Pennsylvania Railroad Frederick Branch (York - Spring Grove - Hanover PA) [ne-pass 2026-11-28]
+YORK,YRC,,WM,sure,Western Maryland Railway York / Hanover Branch (Porters Sideling - Spring Grove - York PA) [ne-pass 2026-11-28]
+NORTH CENTRAL,NCRA,,PRR,sure,Pennsylvania Railroad Northern Central Railway main line (New Freedom - Glen Rock - York PA) [ne-pass 2026-11-28]
+KEYSTONE BRANCH (NS),NS,,B&O,likely,"NS Keystone Branch / Shelocta Secondary, opened 7 Aug 2006 (NS press release via BLET). Clarksburg-Shelocta (10.9 mi) reuses the BR&P Iselin Branch, B&O from 1932 (west2k Indiana County stations; OSM old_railway_operator=B&O). Saltsburg-Clarksburg (5.3 mi) was built new in 2005-06 (STB EA 2002 ""Saltsburg Connection""). NARN draws the whole branch as one 16.1-mi edge, so all of it counts as B&O (68% is) [research 2026-11-29]"
+(UNNAMED),OCTL,,PRR,sure,Pennsylvania Railroad Chautauqua / Oil Creek Branch (Oil City - Rouseville - Titusville PA) [ne-pass 2026-11-28]
+(UNNAMED),PSWR,,MT,sure,Midland Terminal Railway (Crucible Steel / Midland PA plant railroad c. 1950; now Watco PSWR) [ne-pass 2026-11-28]
+100315,GET,,RDG,sure,Reading Company Gettysburg & Harrisburg Railway (Gettysburg - Biglerville - Mt. Holly Springs PA) [ne-pass 2026-11-28]
+(UNNAMED),BVRY,,RDG,likely,"Brandywine Valley RR: Lukens Steel in-plant tracks at Coatesville, industry-owned in 1950 and reached by the Reading's Wilmington & Northern (OSM old_railway_operator=Reading on the W&N) and the PRR. Flagged as their Reading feeder. 0 log mi [research 2026-11-29]"
+GREENVILLE,CN,,B&LE,sure,Bessemer & Lake Erie Railroad (Greenville - Shenango - Jamestown PA) [ne-pass 2026-11-28]
+(UNNAMED),JVRR,,PRR,sure,Pennsylvania Railroad Milroy Secondary (Lewistown - Burnham - Reedsville PA) [ne-pass 2026-11-28]
+(UNNAMED),SH,,SH,sure,"Steelton & Highspire Railroad (Bethlehem Steel Class III switching road since 1916, Steelton PA) [ne-pass 2026-11-28]"
+MANOR BRANCH,NS,,MGA,sure,Monongahela Railway Manor Branch (built 1984 by MGA from Waynesburg to Bailey Mine PA) [ne-pass 2026-11-28]
+(UNNAMED),NS,lon>=-78.41&lon<=-78.34&lat>=40.42&lat<=40.45,PRR,sure,Pennsylvania Railroad Hollidaysburg / Samuel Rea Car Shop complex (PA) [ne-pass 2026-11-28]
+(UNNAMED),NS,lon>=-75.57&lon<=-75.45&lat>=40.05&lat<=40.15,RDG,sure,Reading Company Chester Valley Branch (Bridgeport - Cedar Hollow - Devault PA) [ne-pass 2026-11-28]
+(UNNAMED),NS,lon>=-76.68&lon<=-76.61&lat>=41.05&lat<=41.08,PRR,likely,"Approach to the Montour power plant from the east: OSM ""Watsontown Industrial Track"", old_railway_operator=PRR (not the Reading Catawissa Branch, as first noted). The plant loop itself dates from 1972 (rule below) [research 2026-11-29]"
+(UNNAMED),MDDE,,PRR,sure,"Pennsylvania Railroad Delmarva Division branches (Chestertown, Centreville, Cambridge, Snow Hill MD) [ne-pass 2026-11-28]"
+DELMARVA SECONDARY,DCR,,PRR,sure,Pennsylvania Railroad Delmarva Division main line (Salisbury - Princess Anne - Pocomoke City MD) [ne-pass 2026-11-28]
+(UNNAMED),TPR,,PBR,sure,Patapsco & Back Rivers Railroad (Bethlehem Steel Sparrows Point MD switching road since 1916; now Tradepoint Rail) [ne-pass 2026-11-28]
+EAST,MMID,,WM,sure,Western Maryland Railway Hanover / Main Line East (Emory Grove - Westminster - Union Bridge - Keymar MD) [ne-pass 2026-11-28]
+WM MAIN WEST,MMID,,WM,sure,Western Maryland Railway Main Line (Keymar - Thurmont - Highfield MD/PA) [ne-pass 2026-11-28]
+MDOT,MMID,,PRR,sure,Pennsylvania Railroad Frederick Branch (Walkersville - Keymar - Taneytown - Littlestown MD/PA) [ne-pass 2026-11-28]
+HERBERT,CSXT,,PRR,sure,Pennsylvania Railroad Popes Creek / Herbert Branch (Brandywine - Hughesville - Chalk Point MD) [ne-pass 2026-11-28]
+(UNNAMED),WMSR,,WM,sure,Western Maryland Railway Connellsville Extension (Cumberland - Frostburg MD) [ne-pass 2026-11-28]
+(UNNAMED),PVTX,lon>=-79.89&lon<=-79.86&lat>=40.28&lat<=40.32,URR,sure,"U.S. Steel Clairton Works tracks. The Union Railroad did the switching inside each Mon Valley mill, Clairton included (Wikipedia Union Railroad (Pittsburgh)) [research 2026-11-29]"
+(UNNAMED),PVTX,lon>=-79.87&lon<=-79.84&lat>=40.38&lat<=40.41,URR,sure,"U.S. Steel Edgar Thomson Works tracks, switched by the Union Railroad (OSM old_railway_operator=Union; Wikipedia Union Railroad (Pittsburgh)) [research 2026-11-29]"
+(UNNAMED),PVTX,lon>=-78.87&lon<=-78.84&lat>=42.79&lat<=42.84,SB,sure,South Buffalo Railway / Bethlehem Steel Lackawanna plant trackage (Lackawanna NY) [ne-pass 2026-11-28]
+(UNNAMED),PVTX,lon>=-74.77&lon<=-74.72&lat>=40.13&lat<=40.18,POST1950,sure,"U.S. Steel Fairless Works tracks (Morrisville PA): the works were built 1951-53, so there was no 1950 railroad here [research 2026-11-29]"
+(UNNAMED),CSXT,lon>=-70.56&lon<=-68.34&lat>=43.78&lat<=45.55,MEC,sure,Maine Central Railroad main line & branches (Portland - Waterville - Bangor - Mattawamkeag / Rumford / Bucksport ME) [ne-pass 2026-11-28]
+(UNNAMED),NBSR,lon>=-69.10&lon<=-68.34&lat>=45.30&lat<=45.55,CP,sure,Canadian Pacific International Railway of Maine (Brownville Jct - Mattawamkeag ME) [ne-pass 2026-11-28]
+(UNNAMED),BML,,B&ML,sure,"Belfast & Moosehead Lake Railroad (independent shortline since 1926, Burnham Jct - Belfast ME) [ne-pass 2026-11-28]"
+E MILLINOCKET,CPKC,,BAR,sure,Bangor & Aroostook Railroad East Millinocket Branch (Millinocket - East Millinocket ME) [ne-pass 2026-11-28]
+KI,CPKC,,BAR,sure,Bangor & Aroostook Railroad Katahdin Iron Works Branch (Brownville - Brownville Jct ME) [ne-pass 2026-11-28]
+(UNNAMED),CPKC,lon>=-69.10&lon<=-68.55&lat>=44.45&lat<=45.70,BAR,sure,Bangor & Aroostook Railroad unnamed sidings and spurs (Searsport - Millinocket ME) [ne-pass 2026-11-28]
+(UNNAMED),CPKC/CSXT,lon>=-68.90&lon<=-68.84&lat>=44.77&lat<=44.82,BAR,likely,"Northern Maine Junction (Hermon ME): the Bangor & Aroostook's yard, built by the BAR in 1905 as its largest yard, where it met the Maine Central (Maine Memory Network, Hermon Historical Society; ""Bangor and Aroostook Hermon Yard, ca. 1950"") [research 2026-11-29]"
+NEW ENGLAND,CNZR,,NH,sure,New Haven Armory / Melrose Branch (South Windsor - Ellington - Hazardville CT) [ne-pass 2026-11-28]
+MANCHESTER,CSO,,NH,sure,New Haven Highland / Manchester Line (East Hartford - Manchester - Vernon CT) [ne-pass 2026-11-28]
+EAST WINDSOR,CSO,,NH,sure,New Haven Armory Branch (East Hartford - South Windsor - East Windsor CT) [ne-pass 2026-11-28]
+WETHERSFIELD,CSO,,NH,sure,New Haven Valley Branch (Hartford - Wethersfield - Rocky Hill CT) [ne-pass 2026-11-28]
+SUFFIELD,CSO,,NH,sure,New Haven Suffield Branch (Windsor Locks - Suffield CT) [ne-pass 2026-11-28]
+EAST,CSO,,NH,sure,New Haven Hartford / East Hartford trackage (CT) [ne-pass 2026-11-28]
+(UNNAMED),CSO,,NH,sure,New Haven unnamed spurs and industrial leads (Hartford / central CT) [ne-pass 2026-11-28]
+SOUTHERN TIER,CACV,,D&H,sure,Delaware & Hudson Railroad Cooperstown Branch (Oneonta - Cooperstown NY) [ne-pass 2026-11-28]
+(UNNAMED),CACV,,D&H,sure,Delaware & Hudson Railroad Cooperstown Branch unnamed tracks (NY) [ne-pass 2026-11-28]
+SOUTHERN TIER,NYNJ,,BUSH,likely,"Sunset Park, Brooklyn: Bush Terminal Railroad tracks along First Ave (41st-64th St) and Second Ave (28th-41st St), privately owned by Bush Terminal Co. until the 1970s (Wikipedia Industry City / Bush Terminal). Also catches some NYNJ float-route pieces in the bay [research 2026-11-29]"
+(UNNAMED),NYNJ,,PRR,likely,"NYNJ cross-harbor car-float routes, Greenville (Jersey City, PRR yard) - Brooklyn. In 1950 the floats ran from PRR's Greenville yard to Bay Ridge, where the 65th St float yard was the New Haven's (Wikipedia 65th Street Yard). Mostly water, 0 log mi [research 2026-11-29]"
+(UNNAMED),SBK,,SBK,sure,"South Brooklyn Railway (municipal NYCTA freight railroad since 1900, Brooklyn NY) [ne-pass 2026-11-28]"
+LEHIGH,LS,,LV,sure,Lehigh Valley Railroad Wyoming Valley / Pittston - Wilkes-Barre - Ashley line (PA) [ne-pass 2026-11-28]
+HARRISBURG,LS,,DL&W,sure,Lackawanna (DL&W) Bloomsburg Branch (Kingston - Plymouth - West Nanticoke PA) [ne-pass 2026-11-28]
+(UNNAMED),LS,,LV,likely,"Remaining Luzerne & Susquehanna unnamed track (Avoca, Ashley/Hanover, Nanticoke): mixed ex-LV, ex-CNJ (Nanticoke Branch, Ashley) and ex-DL&W; OSM untagged. The Pittston junction tracks used by the log are LV (rule below). 0 log mi [research 2026-11-29]"
+(UNNAMED),ECTX,,LV,likely,Avoca - Old Forge industrial track (Luzerne/Lackawanna Co. PA); OSM untagged; LV/DL&W/Erie all ran here. 0 log mi [research 2026-11-29]
+MONTEPELIER AND BARRE,VTR/WACR,,B&C,sure,Barre & Chelsea Railroad (Montpelier - Barre - Graniteville VT; B&M-affiliated independent in 1950) [ne-pass 2026-11-28]
+(UNNAMED),VTR/WACR,,B&C,sure,Barre & Chelsea Railroad unnamed tracks (Montpelier - Barre VT) [ne-pass 2026-11-28]
+CURTIS BAY BRANCH,CSXT,,B&O,sure,Baltimore & Ohio Railroad Curtis Bay Branch (Baltimore MD) [ne-pass 2026-11-28]
+MT CLARE BRANCH,CSXT,,B&O,sure,Baltimore & Ohio Railroad Mt. Clare Branch (Baltimore MD) [ne-pass 2026-11-28]
+(UNNAMED),CSXT,lon>=-76.70&lon<=-76.54&lat>=39.20&lat<=39.32,B&O,sure,Baltimore & Ohio Railroad Baltimore Terminal / Locust Point / Curtis Bay tracks (MD) [ne-pass 2026-11-28]
+(UNNAMED),PVTX,lon>=-76.61&lon<=-76.57&lat>=39.20&lat<=39.28,B&O,likely,"Curtis Bay industrial tracks (Baltimore), industry-owned and reached by the B&O Curtis Bay Branch; OSM mostly disused/untagged. 0 log mi [research 2026-11-29]"
+WASHINGTON SECONDARY,DD,lon>=-75.210&lon<=-74.825&lat>=40.678&lat<=40.862,DL&W,sure,Fallen Flags Studio 2026-11-28
+(UNNAMED),NPB,lon>=-76.316&lon<=-76.286&lat>=36.923&lat<=36.943,VGN,sure,Fallen Flags Studio 2026-11-28
+(UNNAMED),BPRR,lon>=-79.957&lon<=-79.929&lat>=40.809&lat<=40.838,B&O,sure,Fallen Flags Studio 2026-11-28
+MIAMI CUT BRANCH,NS,lon>=-83.540&lon<=-83.508&lat>=41.586&lat<=41.642,NYC,sure,Fallen Flags Studio 2026-11-28
+LEHIGH CONNECTING TRACK,CSAO,lon>=-74.191&lon<=-74.159&lat>=40.704&lat<=40.726,LV,sure,Fallen Flags Studio 2026-11-28
+(UNNAMED),CSXT,lon>=-77.487&lon<=-77.459&lat>=37.563&lat<=37.596,RF&P,sure,Fallen Flags Studio 2026-11-28
+(UNNAMED),NS,lon>=-76.280&lon<=-76.236&lat>=36.848&lat<=36.874,N&W,guess,"Either N&W, VGN, or a terminal RR for sure"
+FRONT RANGE,BNSF/UP,lon>=-105.008&lon<=-104.987&lat>=39.755&lat<=39.807,D&RGW,likely,Fallen Flags Studio 2026-11-28
+(UNNAMED),CPKC,lon>=-93.089&lon<=-93.062&lat>=44.939&lat<=44.963,MILW,sure,Fallen Flags Studio 2026-11-28
+(UNNAMED),NS,lon>=-76.892&lon<=-76.863&lat>=38.929&lat<=38.953,PRR,sure,Fallen Flags Studio 2026-11-28
+SALEM CONNECTION,NS,lon>=-80.047&lon<=-80.019&lat>=37.261&lat<=37.283,N&W,sure,Fallen Flags Studio 2026-11-28
+ELSDON,UP,lon>=-87.622&lon<=-87.600&lat>=41.581&lat<=41.607,C&EI,sure,Fallen Flags Studio 2026-11-28
+ABERDEEN,CSXT/NS,"lon>=-78.786&lon<=-78.640&lat>=35.767&lat<=35.805&from=-78.70836,35.79322",SAL,likely,Raleigh-Cary: the paired track that joins the Seaboard's Raleigh-Hamlet line (CSX Aberdeen Sub toward Apex) at Fetner - the Seaboard (Raleigh & Augusta Air Line) track laid in the NCRR corridor [research 2026-11-29]
+(UNNAMED),RBMN,"lon>=-75.900&lon<=-75.850&lat>=41.100&lat<=41.190&from=-75.86429,41.16471",CNJ,sure,"Mountain Top - Solomons Gap: ex-Lehigh & Susquehanna (CNJ lessee in 1950), OSM old_railway_operator=CNJ; Railpace: CP-Solomon's Gap is ""former CNJ trackage"" [research 2026-11-29]"
+(UNNAMED),RSR,lat>=42.95,B&O,sure,"Rochester & Southern yards and spurs at Rochester, Le Roy and Caledonia: ex-BR&P (B&O from 1932); OSM old_railway_operator=B&O [research 2026-11-29]"
+(UNNAMED),RSR,lat>=42.80&lat<42.87,GNWR,likely,"Retsof - Piffard: Genesee & Wyoming Railroad (independent in 1950; OSM ""Genesee and Wyoming Subdivision"") [research 2026-11-29]"
+(UNNAMED),NS,"lon>=-76.68&lon<=-76.652&lat>=41.05&lat<=41.08&from=-76.6672,41.0714",POST1950,sure,Montour Steam Electric Station coal loop (Washingtonville PA). Unit 1 entered service 1 Mar 1972 (EIA-860) [research 2026-11-29]
+(UNNAMED),LS,lon>=-75.800&lon<=-75.775&lat>=41.335&lat<=41.350,LV,sure,Pittston: junction of the LV main line and its West Pittston Branch (see LEHIGH LS) [research 2026-11-29]
+RARITAN VALLEY LINE,NJT,lon>=-74.29346&lon<=-74.29266&lat>=40.65653&lat<=40.65733,POST1950,sure,"Aldene Connection ramp (Roselle Park NJ), built 1967 so CNJ trains could run via the LV to Newark Penn Station (Wikipedia Aldene Connection) [research 2026-11-29]"
+(UNNAMED),NJT,lon>=-74.093&lon<=-74.066&lat>=40.810&lat<=40.830,POST1950,sure,"Meadowlands Rail Line spur, about 2.3 mi off the Pascack Valley Line, opened 20 Jul 2009 (NJ Transit press release; Wikipedia Meadowlands Rail Line) [research 2026-11-29]"
+(UNNAMED),,lon>=-74.090&lon<=-74.085&lat>=40.828&lat<=40.834,POST1950,sure,Meadowlands Rail Line: north leg of the wye onto the Pascack Valley Line (2009) [research 2026-11-29]
+FRONT RANGE,BNSF,lon>=-104.99776&lon<=-104.99418&lat>=39.75721&lat<=39.76539,CB&Q,likely,"Denver, north of Union Station: Burlington track beside the DUT approach (OSM old_railway_operator=CB&Q) [research 2026-11-29]"
+TOP END,MNNR,,MTFR,sure,"Minnesota Commercial ""Top End"", Midway (St Paul): Minnesota Transfer Railway, jointly owned by nine roads; MNNR took it over in 1987 (Wikipedia Minnesota Transfer Railway) [research 2026-11-29]"
+MAIN IND LEAD,MNNR,,MTFR,sure,"Minnesota Commercial lead at Union Yard, Midway: Minnesota Transfer Railway (Wikipedia Minnesota Transfer Railway) [research 2026-11-29]"
+(UNNAMED),RJCN,lon>=-75.46433&lon<=-75.45395&lat>=40.59763&lat<=40.60444,LV,sure,"R.J. Corman Allentown Lines: Lehigh Valley Allentown industrial tracks (OSM ""Allentown Line"", old_railway_operator=LV) [research 2026-11-29]"
+SOUTHWEST,NS,lon>=-87.63977&lon<=-87.63917&lat>=41.75477&lat<=41.75537,CWI,likely,"Chicago, 71st - 77th St: the Chicago & Western Indiana main line south of the Wabash's junction at 74th St, down to the Belt Railway crossing [research 2026-11-29]"
+NORTH HUNT CONNECTION,CSXT,,POST1950,likely,"Hunt (Indianapolis): connection between the ex-NYC line by Avon (Big Four) Yard and the ex-PRR line. Avon Yard was built by the NYC in the late 1950s (IBJ), and no 1950 connection here was found [research 2026-11-29]"
+SPARTANBURG,CSXT,,ACL,sure,"CSX Spartanburg Sub: Charleston & Western Carolina, an ACL subsidiary in 1950 (OSM old_railway_operator=Atlantic Coast Line) [research 2026-11-29]"
+AMTRAK CONNECTION,NS,lon>=-81.68479&lon<=-81.68419&lat>=41.51035&lat<=41.51095,POST1950,likely,"Cleveland: connection put in for Amtrak's Lakefront station (opened 1975, rebuilt 1977) between the ex-NYC and ex-PRR lakefront lines [research 2026-11-29]"
+(UNNAMED),CSXT,lon>=-80.08649&lon<=-80.08589&lat>=42.12037&lat<=42.12097,NYC,likely,Erie PA: CSX (ex-NYC) siding off NYC Erie West [research 2026-11-29]
+(UNNAMED),CSXT,lon>=-82.05216&lon<=-82.05156&lat>=41.27753&lat<=41.27813,NYC,likely,Grafton OH: CSX (ex-NYC Big Four) siding off the Greenwich Sub [research 2026-11-29]
+VN CONNECTION,NS,,POST1950,likely,"Roanoke: Virginian-N&W (""V-N"") connection, assumed built after the Dec 1959 merger (not verified) [research 2026-11-29]"
+(UNNAMED),NS,lon>=-77.7351&lon<=-77.7336&lat>=39.6378&lat<=39.6427,N&W,likely,Hagerstown MD: NS (ex-N&W Shenandoah Valley line) track off the Hagerstown District [research 2026-11-29]
+(UNNAMED),NS,lon>=-77.7355&lon<=-77.7350&lat>=39.6364&lat<=39.6369,N&W,likely,Hagerstown MD: south end of the N&W track above [research 2026-11-29]
+(UNNAMED),NS,lon>=-77.7430&lon<=-77.7362&lat>=39.6340&lat<=39.6370,PRR,likely,Hagerstown MD: NS links on the PRR (Cumberland Valley) side (were inferred PRR from their neighbours) [research 2026-11-29]
+(UNNAMED),NS,lon>=-77.73545&lon<=-77.73520&lat>=39.63720&lat<=39.63750,PRR,likely,Hagerstown MD: NS link on the PRR (Cumberland Valley) side (was inferred PRR from its neighbours) [research 2026-11-29]
+BLUE RIDGE,CSXT,,CRR,sure,"CSX Blue Ridge Sub (Spartanburg - Erwin): Clinchfield, leased jointly by ACL and L&N in 1950 [research 2026-11-29]"
+(UNNAMED),CSXT,lon>=-77.96226&lon<=-77.96166&lat>=39.47022&lat<=39.47082,B&O,likely,Martinsburg WV: CSX (B&O) link between the B&O main and the Cumberland Valley (PRR) line [research 2026-11-29]
+US-16 MAP-14,CSXT,,B&M,sure,Lowell MA: Boston & Maine (B&M on both ends) [research 2026-11-29]
+WASHINGTON,BB,,C&O,likely,Charlottesville: Buckingham Branch (ex-C&O) track at the C&O-Southern crossing (OSM: C&O North Mountain Sub) [research 2026-11-29]
+(UNNAMED),WSOR,lon>=-88.27568&lon<=-88.27508&lat>=43.31562&lat<=43.31622,MILW,likely,Slinger WI: WSOR (ex-Milwaukee Road) link to the Soo line; OSM untagged [research 2026-11-29]
+PASSAIC AND HARSIMUS,CSAO,,PRR,sure,Kearny Meadows: PRR Harsimus Branch (PRR on all sides) [research 2026-11-29]
+NORTH SIDE,CSXT,lon>=-71.59239&lon<=-71.58702&lat>=42.55872&lat<=42.55936,B&M,sure,Ayer MA: Boston & Maine (Fitchburg Route / Stony Brook) [research 2026-11-29]
+LANDOVER,CSXT,lon>=-76.96774&lon<=-76.96714&lat>=38.88115&lat<=38.88175,PRR,sure,Benning: PRR Landover line toward Anacostia (as the LANDOVER rule north of here) [research 2026-11-29]
+FT WAYNE,NS,lon>=-87.22157&lon<=-87.22097&lat>=41.52510&lat<=41.52570,PRR,likely,Burns Harbor IN: on the PRR Fort Wayne line where it meets the NKP [research 2026-11-29]
+ELGIN,CPKC,,MILW,sure,Chicago (Galewood): Milwaukee Road [research 2026-11-29]
+(UNNAMED),CSXT,lon>=-83.51788&lon<=-83.51728&lat>=41.59601&lat<=41.59661,TTR,likely,"Toledo, by Stanley Yard: link onto the Toledo Terminal [research 2026-11-29]"
+(UNNAMED),CSXT,lon>=-77.73408&lon<=-77.73348&lat>=39.64233&lat<=39.64293,WM,likely,Hagerstown MD: CSX (ex-WM) track off the WM Lurgan line [research 2026-11-29]
+(UNNAMED),CSXT,lon>=-83.40554&lon<=-83.40494&lat>=41.15126&lat<=41.15186,POST1950,guess,"Fostoria OH: connection between the C&O (Columbus Sub) and B&O (Willard Sub), probably built by Chessie/CSX after 1950 (OSM: unnamed CSX track). Not verified [research 2026-11-29]"
+BENNING A TRACK,CSXT,,PRR,likely,Benning Yard (PRR) track toward the B&O Alexandria extension [research 2026-11-29]
+HUDSON LINE,CSXT,lon>=-73.94198&lon<=-73.94138&lat>=42.81584&lat<=42.81644,NYC,sure,Schenectady: New York Central [research 2026-11-29]
+(UNNAMED),BNSF,lon>=-112.67208&lon<=-112.67148&lat>=46.00427&lat<=46.00487,NP,likely,Butte MT: BNSF (ex-NP) link between NP and UP lines [research 2026-11-29]
+COLUMBIA DISTRICT COLUMBIA TO BEAUMONT,NS,,SOU,sure,"Southern Railway, Columbia - Spartanburg [research 2026-11-29]"
+(UNNAMED),CSXT,lon>=-83.49701&lon<=-83.49641&lat>=41.58865&lat<=41.58925,C&O,likely,Walbridge OH: C&O (Hocking Valley) Walbridge yard link [research 2026-11-29]
+ASHEVILLE DISTRICT SALISBURY TO MURPHY JCT,NS,,SOU,sure,"Southern Railway, Salisbury - Asheville - Murphy Jct [research 2026-11-29]"
+MOFFAT TUNNEL,BNSF/UP,,D&RGW,sure,"Denver: jointly owned stretch of the UP Moffat Tunnel Sub at North Yard, the Rio Grande's (ex-D&SL) line [research 2026-11-29]"
+HUNTINGTON,CFE,lon>=-85.1310&lon<=-85.1295&lat>=41.0710&lat<=41.0720,WAB,likely,Fort Wayne: CFE link onto the ex-Wabash Huntington District [research 2026-11-29]
+(UNNAMED),CSXT,lon>=-71.0818&lon<=-71.0810&lat>=42.3746&lat<=42.3752,NYC,likely,"Somerville MA: CSX Grand Junction (Boston & Albany, NYC) piece at the B&M crossing [research 2026-11-29]"
+HIAWATHA,CPKC,,MILW,likely,Minneapolis: CPKC (ex-Milwaukee Road) Hiawatha industrial track (was inferred MILW from its neighbours) [research 2026-11-29]
+HIAWATHA,MNNR,,MILW,likely,"Minneapolis: MNNR Hiawatha industrial track, ex-Milwaukee Road (was inferred MILW from its neighbours) [research 2026-11-29]"
+(UNNAMED),BNSF,lon>=-93.245&lon<=-93.200&lat>=44.973&lat<=44.992,GN,likely,"Minneapolis, east of Union Yard: BNSF yard tracks, ex-Great Northern (was inferred GN from its neighbours) [research 2026-11-29]"
+(UNNAMED),NS,lon>=-78.511&lon<=-78.494&lat>=38.026&lat<=38.032,SOU,likely,Charlottesville: NS (Southern) track off the C&O crossing toward the Southern main (was inferred SOU from its neighbours) [research 2026-11-29]
+(UNNAMED),NS,lon>=-78.177&lon<=-78.153&lat>=38.977&lat<=38.998,N&W,likely,Fallen Flags Studio 2026-11-29
+KANSAS CITY DISTRICT,NS,lon>=-94.049&lon<=-92.827&lat>=39.181&lat<=39.438,WAB,sure,Fallen Flags Studio 2026-12-04
+KANSAS CITY DISTRICT,NS,lon>=-94.465&lon<=-94.038&lat>=39.158&lat<=39.249,WAB,sure,Fallen Flags Studio 2026-12-04
+KANSAS CITY DISTRICT,NS,lon>=-92.818&lon<=-92.426&lat>=39.412&lat<=39.449,WAB,sure,Fallen Flags Studio 2026-12-04
+ST JOSEPH,BNSF,lon>=-96.730&lon<=-94.553&lat>=39.098&lat<=40.818,CB&Q,sure,Fallen Flags Studio 2026-12-04
+KANSAS CITY DISTRICT,BNSF/NS,lon>=-94.058&lon<=-94.029&lat>=39.181&lat<=39.202,WAB,sure,Fallen Flags Studio 2026-12-04
+LAFAYETTE DISTRICT,CN/NS,lon>=-88.269&lon<=-88.224&lat>=39.974&lat<=40.000,WAB,sure,Fallen Flags Studio 2026-12-04
+BROOKFIELD,BNSF/NS,,CB&Q,sure,"North Kansas City - Birmingham MO: the CB&Q's Kansas City & Cameron line (Hannibal & St. Joseph); the Wabash ran over it from Birmingham into Kansas City (CB&Q controlled NKC-Birmingham, the Wabash Birmingham-Maxwell). Wikipedia 'North Missouri Railroad'; chicagorailfan.com 'Kansas City's passenger trains' [agent 2026-12-04]"
+BROOKFIELD,BNSF,lon>=-94.585&lon<=-94.539&lat>=39.116&lat<=39.156,CB&Q,sure,"North Kansas City (Avondale - Knoche): CB&Q yard tracks on the Kansas City & Cameron line [agent 2026-12-04]"
+(UNNAMED),BNSF,lon>=-94.579&lon<=-94.568&lat>=39.122&lat<=39.129,CB&Q,likely,"North Kansas City, Avondale: CB&Q yard tracks between the Brookfield and St Joseph lines (were inferred CB&Q from the lines feeding them) [agent 2026-12-04]"
+BLUFF LINE,BNSF/KCTL,lon>=-94.613&lon<=-94.583&lat>=39.073&lat<=39.116,KCT,likely,"Kansas City: the KCT's West Bluff connection, built in the 1914 terminal plan for the CB&Q, Wabash and Rock Island, south from the Hannibal Bridge past the old Union Depot (Railway Age 64:10, 8 Mar 1918) [agent 2026-12-04]"
+MAIN TRACKS,BNSF/KCTL,lon>=-94.615&lon<-94.53&lat>=39.067&lat<=39.124,KCT,sure,"Kansas City: Kansas City Terminal Ry main tracks, Union Station west to the High Line and east toward Sheffield (the four-tracked Kansas City Belt Ry main line; the Belt became part of the KCT in 1910). Railway Age 64:10, 8 Mar 1918; KCT corporate history [agent 2026-12-04]"
+MAIN TRACKS,BNSF/KCTL,lon>=-94.53&lon<=-94.469&lat>=39.1079&lat<=39.124,KCT,sure,"Kansas City: Kansas City Terminal Ry main tracks, Sheffield - Blue River (ex-Kansas City Belt Ry). Box stops just north of MAIN TRACKS - SOUTH, which is left open (possibly ex-KCS Suburban Belt) [agent 2026-12-04]"
+MAIN TRACKS,KCTL,lon>=-94.612&lon<=-94.579&lat>=39.081&lat<=39.121,KCT,sure,"Kansas City: Kansas City Terminal Ry main tracks, Union Station north along the West Bluff toward 12th St and the Hannibal Bridge approach (Railway Age 64:10, 8 Mar 1918) [agent 2026-12-04]"
+KEARNEY INDUSTRIAL LEAD,KAW,,CB&Q,sure,"Birmingham - Liberty - Kearney MO: the Kansas City & Cameron RR, built 1867 by the Hannibal & St. Joseph (CB&Q from 1883); Kearney - Cameron abandoned 1962; leased by BNSF to the Kaw River RR since 2005 (BNSF Kearney Subdivision MP 199.86-215.55). Wikipedia 'Hannibal and St. Joseph Railroad'; STB FD 34693 (Sub-No. 1), Fed. Reg. 16 May 2025; BRHS list 2001 (was inferred WAB) [agent 2026-12-04]"
+KEARNEY INDUSTRIAL LEAD,BNSF/KAW,,CB&Q,sure,"Birmingham MO: south end of the Kansas City & Cameron line (H&StJ / CB&Q), see the KAW row (was inferred WAB) [agent 2026-12-04]"
+(UNNAMED),KAW,lon>=-94.435&lon<=-94.360&lat>=39.225&lat<=39.380,CB&Q,likely,"Liberty and Kearney MO: a siding and an industry spur on the old CB&Q Kansas City & Cameron line [agent 2026-12-04]"
+CLAYCOMO INDUSTRIAL LEAD,BNSF,,POST1950,likely,"Claycomo MO: lead to the Ford Kansas City Assembly Plant; ground broken Jan 1951 on land the Wabash bought in 1949 for an industrial park (claycomo.org; Ford plant fact sheet). Probably built 1951 for the plant; builder not confirmed (was inferred WAB) [agent 2026-12-04]"
+(UNNAMED),BNSF/NS,lon>=-94.487&lon<=-94.462&lat>=39.184&lat<=39.206,POST1950,likely,"Claycomo MO: tracks at the Ford Kansas City Assembly Plant (begun 1951), served by BNSF and NS (yard part was inferred WAB) [agent 2026-12-04]"
+ST JOSEPH,BNSF/NS,lon>=-94.592&lon<=-94.570&lat>=39.112&lat<=39.133,CB&Q,sure,Fallen Flags Studio 2026-12-06

@@ -1,0 +1,24 @@
+code,name,owners,note
+WT,Washington Terminal Company,PRR;B&O,Union Station and its tracks in Washington
+NYCN,New York Connecting Railroad,PRR;NH,Hell Gate line
+CUS,Chicago Union Station Company,PRR;CB&Q;MILW,station and approaches to Roosevelt Road (south) and Western Avenue (north); the Alton was only a tenant
+CUT,Cincinnati Union Terminal Company,B&O;C&O;L&N;N&W;NYC;PRR;SOU,"seven equal owners (1/7 each); NYC via Big Four, SOU via CNO&TP [audit 2026-11-28]"
+IU,Indianapolis Union Railway,PRR;NYC,"PRR 60% (via PCC&StL), NYC 40% (via Big Four) [audit 2026-11-28]"
+BTC,Boston Terminal Company,NH;NYC,"South Station; NH 70%, NYC 30% through its Boston & Albany [audit 2026-11-28]"
+SPUD,St. Paul Union Depot Company,GN;NP;C&NW;MILW;CGW;CB&Q;SOO;M&STL;RI,C&NW through its Omaha Road (CStPM&O)
+DUT,Denver Union Terminal Railway,ATSF;CB&Q;RI;C&S;D&RGW;UP,equal shares
+KCT,Kansas City Terminal Railway,ATSF;CB&Q;GM&O;CGW;MKT;MILW;MP;RI;SLSF;UP;WAB;KCS,twelve owners (Alton merged into GM&O 31 May 1947) [audit 2026-11-28]; on the log since L111/L135 (Union Station, Bluff Line, main tracks) [agent 2026-12-04]
+LAUPT,Los Angeles Union Passenger Terminal,ATSF;SP;UP,not on the log yet
+OUR&D,Ogden Union Railway & Depot,UP;SP,not on the log yet
+NPT,Northern Pacific Terminal Company,NP;UP;SP,Portland Union Station; not on the log yet
+CWI,Chicago & Western Indiana Railroad,C&EI;ERIE;GTW;MONON;WAB,Dearborn Station and its approaches; five owners
+TTR,Toledo Terminal Railroad,NYC;C&O;B&O;PRR;NKP;GTW,"Toledo belt line; 6 owners in 1950 (NYC 29.0%, C&O 25.8%, B&O 16.1%, PRR/NKP/GTW 9.7% each) [audit 2026-11-28]"
+WBCRR,Wilkes-Barre Connecting Railroad,PRR;D&H,"Buttonwood - Hudson bypass around Wilkes-Barre; 50% PRR, 50% D&H [audit 2026-11-28]"
+MGA,Monongahela Railway,PRR;P&LE;B&O,"Brownsville - Fairmont/Maidsville; owned 1/3 each by PRR, P&LE and B&O in 1950 [phase2 2026-11-28]"
+PRSL,Pennsylvania-Reading Seashore Lines,PRR;RDG,"South Jersey joint system formed 1933; 2/3 PRR, 1/3 RDG [phase2 2026-11-28]"
+CNDIV,Columbus & Newark Division (PRR & B&O),PRR;B&O,"Newark - Columbus OH joint line; 50% PRR, 50% B&O [phase2 2026-11-28]"
+NY&LB,New York & Long Branch Railroad,PRR;CNJ,Owned 50/50 by PRR and CNJ from 1930 through 1976 (Raritan River/Perth Amboy to Bay Head; now NJT North Jersey Coast Line)
+CRR,Clinchfield Railroad,ACL;L&N,"Leased jointly 50/50 for 999 years by Atlantic Coast Line and Louisville & Nashville from 1924 (Carolina, Clinchfield & Ohio Ry; now CSXT Kingsport/Blue Ridge Subs)"
+PC&Y,"Pittsburgh, Chartiers & Youghiogheny Railway",PRR;P&LE,Owned 50/50 by PRR (via PCC&StL) and P&LE (NYC system) in 1950; McKees Rocks - Carnegie - Neville Island PA [ne-pass 2026-11-28]
+PMJT,PRR-Milwaukee Road joint track (Chicago),PRR;MILW,"Kinzie St - Western Ave (Tower A-2) north approach to Union Station, shared by the PCC&StL (PRR) and the Milwaukee Road [research 2026-11-29]"
+MTFR,Minnesota Transfer Railway,CB&Q;CGW;MILW;RI;C&NW;GN;M&STL;SOO;NP,"Midway, St Paul; nine owners, C&NW through its Omaha Road; leased to Minnesota Commercial 1987 [research 2026-11-29]"

@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Train Routes</title>
+<meta name="theme-color" content="#1e4d32">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Train Routes">
+<style>
+/* VOICE: a working railroad tool, calm and exact, like a dispatcher's sheet.
+   IDEA: the side of a Pace car: Pullman green band, belt stripe, gold pinstripe, over a dark interior.
+   PICTURE: the routed map, large, with the trip's legs beside it.
+   COLOUR and TYPE: Pace Livery (Log Studio): ballast gray, coach green boxes, interior blue, gold; Figtree.
+   LAYOUT: trip editor left, map and results right; one column under 900px. */
+:root{color-scheme:dark;--bg:#33363b;--plat:#3d4147;--raised:#474c53;--line:#555a62;--coach:#31473b;--deep:#2a3c32;--cline:#46634f;
+--ink:#f3f4f5;--ink2:#b4b9bf;--ink3:#8f959c;--blue:#5b9bd5;--bluef:#3a78c2;--gold:#daa520;--pull:#1e4d32;--belt:#66bb6a;--red:#ef5350;--amber:#f0a830}
+:root[data-theme=light]{--bg:#e9ebe7;--plat:#ffffff;--raised:#f2f3f0;--line:#c9cdc6;--coach:#e3ece5;--deep:#d6e3d9;--cline:#a9c2b0;--ink:#16191c;--ink2:#40464c;--ink3:#61676d;--blue:#2a6db5}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,textarea,select{font:inherit;color:inherit}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
+</head>
+<body>
+<style>
+header{background:var(--pull);border-bottom:4px solid var(--belt);box-shadow:0 2px 0 var(--gold);padding:14px max(4vw,16px);display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:#fff}
+header h1{margin:0;font-size:clamp(24px,4vw,32px);line-height:1.05;font-weight:700}
+header h1 b{color:var(--gold);font-weight:700}
+#status{margin-left:auto;font-size:14px;color:rgba(255,255,255,.82)}
+#bar{height:4px;background:rgba(255,255,255,.15);border-radius:2px;width:160px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+</style>
+<header><h1>Train <b>Routes</b></h1><span id="status">Loading the routing engine…</span><div id="bar"><i></i></div></header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:20px;padding:20px max(3vw,14px);max-width:1500px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--plat);border:1px solid var(--line);border-radius:12px;padding:14px}
+.panel h2{margin:0 0 10px;font-size:18px;border-left:4px solid var(--gold);padding-left:10px}
+.leg{background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.leg .top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.leg .num{font-weight:700;color:var(--gold)}
+.leg .sp{flex:1}
+.ib{background:none;border:1px solid transparent;border-radius:8px;min-width:40px;min-height:40px;color:var(--ink2);cursor:pointer;font-size:18px}
+.ib:hover,.ib:focus-visible{border-color:var(--cline);color:var(--ink);outline:none}
+label{display:block;font-size:13px;color:var(--ink2);margin-top:6px}
+input,textarea{width:100%;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px}
+input:focus,textarea:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue)}
+textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.steer{font-size:13px;margin-top:4px;color:var(--ink3)}
+.steer .ok{color:var(--belt)}.steer .bad{color:var(--red)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{background:var(--bluef);color:#fff;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:600;cursor:pointer}
+.btn.ghost{background:none;color:var(--blue);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+details{margin-top:10px;font-size:13px;color:var(--ink2)}
+details pre{white-space:pre-wrap;background:var(--raised);padding:8px;border-radius:8px;font-size:12px}
+</style>
+<main>
+<section class="panel" aria-label="Trip">
+  <h2>Trip</h2>
+  <div id="legs"></div>
+  <div class="row">
+    <button class="btn ghost" id="add">+ Add leg</button>
+    <button class="btn" id="go" disabled>Route the trip</button>
+    <button class="btn ghost" id="clear">Clear</button>
+  </div>
+  <details><summary>How to steer a route</summary><pre id="help">Steering lines, one per line: a place to pass, prefer or avoid a railroad, follow a line.</pre></details>
+  <datalist id="places"></datalist>
+</section>
+
+<style>
+.res{display:flex;flex-direction:column;gap:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.tile{background:var(--deep);border:1px solid var(--cline);border-radius:10px;padding:8px 12px}
+.tile .l{font-size:13px;color:var(--ink2)}.tile .v{font-size:clamp(20px,3vw,26px);font-weight:700;color:var(--gold);white-space:nowrap}
+.mapbox{background:var(--plat);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:280px;display:flex;align-items:center;justify-content:center}
+.mapbox svg{width:100%;height:auto;display:block;border-radius:8px}
+.mapbox .empty{color:var(--ink3);text-align:center;padding:40px 10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:none;border:0;min-height:40px;padding:0 12px;color:var(--ink2);cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--bluef);color:#fff}
+.lr{background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:10px 12px}
+.lr h3{margin:0 0 4px;font-size:16px}.lr .meta{font-size:14px;color:var(--ink2)}
+.own{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 6em;gap:6px 8px;align-items:center;margin-top:8px;font-size:13px}
+.own .b{height:10px;background:var(--raised);border-radius:5px;overflow:hidden}.own .b i{display:block;height:100%;background:var(--blue);border-radius:0 5px 5px 0}
+.own .n{text-align:right;color:var(--ink2);white-space:nowrap}
+.prob{color:var(--amber);font-size:14px;margin-top:6px}
+</style>
+<section class="res" aria-label="Results">
+  <div class="tiles" id="tiles"></div>
+  <div class="row"><div class="seg" id="mode" role="group" aria-label="Map colours">
+    <button data-m="kind" aria-pressed="true">By kind</button><button data-m="operator" aria-pressed="false">Operator</button><button data-m="owner" aria-pressed="false">Track owner</button></div>
+    <button class="btn ghost" id="copy">Copy summary</button></div>
+  <div class="mapbox" id="map"><div class="empty">Add legs and press Route the trip. The map draws here.</div></div>
+  <div id="results" class="res"></div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let py = null, api = null, mode = 'kind', last = null, busy = false;
+let trip = [];
+try { trip = JSON.parse(localStorage.getItem('tr_trip') || '[]'); } catch (e) { trip = []; }
+if (!trip.length) trip = [{from: '', to: '', service: '', steer: ''}];
+const save = () => { try { localStorage.setItem('tr_trip', JSON.stringify(trip)); } catch (e) {} };
+const status = (t, frac) => { $('#status').textContent = t; if (frac != null) $('#bar i').style.width = Math.round(frac * 100) + '%'; };
+
+function renderLegs() {
+  $('#legs').innerHTML = trip.map((l, i) => `<div class="leg" data-i="${i}">
+    <div class="top"><span class="num">Leg ${i + 1}</span><span class="sp"></span>
+      <button class="ib" data-a="up" aria-label="Move leg ${i + 1} up" ${i ? '' : 'disabled'}>↑</button>
+      <button class="ib" data-a="down" aria-label="Move leg ${i + 1} down" ${i < trip.length - 1 ? '' : 'disabled'}>↓</button>
+      <button class="ib" data-a="del" aria-label="Remove leg ${i + 1}">✕</button></div>
+    <label for="f${i}">From</label><input id="f${i}" data-k="from" list="places" autocomplete="off" value="${esc(l.from)}" placeholder="e.g. Washington, DC">
+    <label for="t${i}">To</label><input id="t${i}" data-k="to" list="places" autocomplete="off" value="${esc(l.to)}" placeholder="e.g. Chicago, IL">
+    <label for="s${i}">Service (optional: an Amtrak train follows its own stops)</label><input id="s${i}" data-k="service" value="${esc(l.service)}" placeholder="e.g. No. 29 Floridian">
+    <label for="g${i}">Via points and steering (optional)</label><textarea id="g${i}" data-k="steer" placeholder="Pittsburgh, PA&#10;prefer CSXT&#10;avoid AMTK">${esc(l.steer)}</textarea>
+    <div class="steer" id="sg${i}"></div></div>`).join('');
+  trip.forEach((l, i) => checkSteer(i));
+}
+function checkSteer(i) {
+  const el = $('#sg' + i); if (!el) return;
+  if (!api || !trip[i].steer.trim()) { el.innerHTML = ''; return; }
+  const rows = JSON.parse(api.describe_steer(trip[i].steer));
+  el.innerHTML = rows.map(([ok, m]) => `<div class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(m)}</div>`).join('');
+}
+$('#legs').addEventListener('input', e => {
+  const leg = e.target.closest('.leg'); if (!leg || !e.target.dataset.k) return;
+  const i = +leg.dataset.i; trip[i][e.target.dataset.k] = e.target.value; save();
+  if (e.target.dataset.k === 'steer') checkSteer(i);
+});
+$('#legs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const i = +b.closest('.leg').dataset.i, a = b.dataset.a;
+  if (a === 'del') { trip.splice(i, 1); if (!trip.length) trip.push({from: '', to: '', service: '', steer: ''}); }
+  if (a === 'up' && i) [trip[i - 1], trip[i]] = [trip[i], trip[i - 1]];
+  if (a === 'down' && i < trip.length - 1) [trip[i + 1], trip[i]] = [trip[i], trip[i + 1]];
+  save(); renderLegs();
+});
+$('#add').addEventListener('click', () => {
+  const prev = trip[trip.length - 1];
+  trip.push({from: prev ? prev.to : '', to: '', service: '', steer: ''}); save(); renderLegs();
+  const i = trip.length - 1; const t = $('#t' + i); if (t) t.focus();
+});
+$('#clear').addEventListener('click', () => { trip = [{from: '', to: '', service: '', steer: ''}]; save(); renderLegs(); show(null); });
+$('#mode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m;
+  for (const x of $('#mode').children) x.setAttribute('aria-pressed', String(x === b));
+  if (last) route();
+});
+const fmtMin = m => m == null ? '—' : (m >= 60 ? `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')}` : `${Math.round(m)} min`);
+const fmtMi = m => m == null ? '—' : Math.round(m).toLocaleString('en-US');
+
+function show(out) {
+  last = out;
+  if (!out) { $('#tiles').innerHTML = ''; $('#results').innerHTML = ''; $('#map').innerHTML = '<div class="empty">Add legs and press Route the trip. The map draws here.</div>'; return; }
+  const legs = out.legs.filter(l => l.id);
+  const mi = legs.reduce((s, l) => s + (l.miles || 0), 0), mn = legs.reduce((s, l) => s + (l.minutes || 0), 0);
+  $('#tiles').innerHTML = [['Legs', legs.length], ['Miles', fmtMi(mi)], ['At line speed', fmtMin(mn)], ['Routed', `${legs.filter(l => l.ok).length} of ${legs.length}`]]
+    .map(([l, v]) => `<div class="tile"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('');
+  if (out.svg) $('#map').innerHTML = out.svg; // the engine's own drawing (Log Studio's map)
+  $('#results').innerHTML = out.legs.map((l, i) => !l.id ? `<div class="prob">${esc((l.problems || []).join(' '))}</div>` : `<div class="lr">
+    <h3>Leg ${i + 1}: ${esc(l.from)} → ${esc(l.to)}</h3>
+    <div class="meta">${fmtMi(l.miles)} mi · ${fmtMin(l.minutes)} at line speed (no stops)</div>
+    ${l.owners && l.owners.length ? `<div class="own">${l.owners.slice(0, 6).map(o => `<span title="${esc((o.lines || []).map(x => x[0]).join(', '))}">${esc(o.name)}</span><span class="b"><i style="width:${Math.max(2, o.pct)}%"></i></span><span class="n">${o.pct}% · ${fmtMi(o.miles)}</span>`).join('')}</div>` : ''}
+    ${(l.problems || []).map(p => `<div class="prob">${esc(p)}</div>`).join('')}</div>`).join('');
+}
+async function route() {
+  if (!api || busy) return;
+  busy = true; $('#go').disabled = true; status('Routing…');
+  await new Promise(r => setTimeout(r, 30));
+  try { show(JSON.parse(api.route_trip(JSON.stringify(trip), mode, 'Train Routes'))); status('Ready'); }
+  catch (e) { status('Routing failed: ' + e.message); }
+  busy = false; $('#go').disabled = false;
+}
+$('#go').addEventListener('click', route);
+$('#copy').addEventListener('click', async () => {
+  if (!last) return;
+  const lines = last.legs.filter(l => l.id).map((l, i) => `Leg ${i + 1}: ${l.from} → ${l.to}, ${fmtMi(l.miles)} mi, ${fmtMin(l.minutes)} at line speed` +
+    (l.owners.length ? ` (${l.owners.slice(0, 3).map(o => `${o.name} ${o.pct}%`).join(', ')})` : ''));
+  try { await navigator.clipboard.writeText(lines.join('\n')); status('Copied the summary'); } catch (e) { status('Copy was blocked'); }
+});
+
+const FILES = ['data/log_config.json', 'data/train_log.csv', 'data/stations.csv', 'data/pack.json',
+  'data/map_data/rail_network.pkl.gz', 'data/map_data/basemap.pkl.gz', 'data/map_data/track_speeds.pkl.gz', 'data/map_data/places.json',
+  'data/map_data/commuter_stations.csv', 'data/map_data/yard_names.csv', 'data/map_data/line_names.csv', 'data/map_data/train_stops.json',
+  'data/map_data/joint_companies.csv', 'data/map_data/owner_overrides.csv', 'data/map_data/future_tracks.json', 'data/map_data/fallen_flags.csv',
+  'py/logkit.py', 'py/logmap.py', 'sb_api.py'];
+const TOTAL = 7.9e6;
+async function boot() {
+  renderLegs();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  status('Loading Python…', .05);
+  py = await loadPyodide({indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/'});
+  status('Loading time zones…', .25);
+  await py.loadPackage('tzdata');
+  py.FS.mkdirTree('/log/map_data'); py.FS.mkdirTree('/py');
+  let got = 0;
+  for (const f of FILES) {
+    const r = await fetch(f); if (!r.ok) throw new Error(f + ': ' + r.status);
+    const reader = r.body.getReader(); const parts = []; let n = 0;
+    for (;;) { const {done, value} = await reader.read(); if (done) break; parts.push(value); n += value.length; got += value.length;
+      status(`Loading rail data… ${(got / 1e6).toFixed(1)} MB`, .3 + .6 * Math.min(1, got / TOTAL)); }
+    const buf = new Uint8Array(n); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+    const dst = f.startsWith('data/') ? '/log/' + f.slice(5) : (f.startsWith('py/') ? '/' + f : '/py/' + f);
+    py.FS.writeFile(dst, buf);
+  }
+  status('Starting the engine…', .95);
+  const made = py.runPython(`
+import sys, gzip, os, json
+for f in os.listdir('/log/map_data'):
+    p = '/log/map_data/' + f
+    if f.endswith('.gz'):
+        b = open(p, 'rb').read()
+        if b[:2] != b'\\x1f\\x8b':      # a server unpacked it on the way: pack it again for the engine
+            open(p, 'wb').write(gzip.compress(b))
+sys.path.insert(0, '/py')
+import sb_api
+json.load(open('/log/pack.json')).get('made', '')
+`);
+  api = py.pyimport('sb_api');
+  $('#places').innerHTML = JSON.parse(api.place_names()).map(n => `<option value="${esc(n)}">`).join('');
+  $('#help').textContent = api.steer_help();
+  trip.forEach((l, i) => checkSteer(i));
+  $('#go').disabled = false;
+  status(made ? `Ready · rail data of ${made}` : 'Ready', 1);
+  setTimeout(() => { $('#bar').style.display = 'none'; }, 800);
+  if (trip.some(l => l.from && l.to)) route();
+}
+boot().catch(e => status('Could not start: ' + e.message));
+}
+</script>
+</body>
+</html>

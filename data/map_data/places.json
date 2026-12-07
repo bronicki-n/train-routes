@@ -1,0 +1,336 @@
+{
+ "Acca Yard, Richmond, VA": {
+  "lat": 37.5385087,
+  "lon": -77.43428,
+  "source": "OpenStreetMap (town)"
+ },
+ "Allentown, PA": {
+  "lat": 40.6022552,
+  "lon": -75.4716115,
+  "source": "OpenStreetMap"
+ },
+ "Baton Rouge, LA": {
+  "lat": 30.4494155,
+  "lon": -91.1869659,
+  "source": "OpenStreetMap"
+ },
+ "Bradford, McKean County, PA": {
+  "lat": 41.9559613,
+  "lon": -78.6475883,
+  "source": "OpenStreetMap"
+ },
+ "Bradford, PA": {
+  "lat": 41.7746685,
+  "lon": -76.5264613,
+  "source": "OpenStreetMap"
+ },
+ "Bryn Mawr, PA": {
+  "lat": 40.0238245,
+  "lon": -75.3173407,
+  "source": "OpenStreetMap"
+ },
+ "Bulls Gap, TN": {
+  "lat": 36.2535742,
+  "lon": -83.086061,
+  "source": "OpenStreetMap"
+ },
+ "Butler, PA": {
+  "lat": 40.8604672,
+  "lon": -79.8970522,
+  "source": "OpenStreetMap"
+ },
+ "Clay Center, OH": {
+  "lat": 41.5633832,
+  "lon": -83.3618725,
+  "source": "OpenStreetMap"
+ },
+ "Conneautville, PA": {
+  "lat": 41.757833,
+  "lon": -80.3678424,
+  "source": "OpenStreetMap"
+ },
+ "DEN": {
+  "lat": 39.8606676,
+  "lon": -104.6853673,
+  "source": "OpenStreetMap"
+ },
+ "Dubois, PA": {
+  "lat": 41.118651,
+  "lon": -78.7622342,
+  "source": "OpenStreetMap"
+ },
+ "East Cleveland, OH": {
+  "lat": 41.5331066,
+  "lon": -81.5790137,
+  "source": "OpenStreetMap"
+ },
+ "Etna, PA": {
+  "lat": 40.5035986,
+  "lon": -79.9484404,
+  "source": "OpenStreetMap"
+ },
+ "Evans City, PA": {
+  "lat": 40.7695583,
+  "lon": -80.0594986,
+  "source": "OpenStreetMap"
+ },
+ "Foster Brook, PA": {
+  "lat": 41.9750632,
+  "lon": -78.6172488,
+  "source": "OpenStreetMap"
+ },
+ "Fostoria, OH": {
+  "lat": 41.1574297,
+  "lon": -83.4141061,
+  "source": "OpenStreetMap"
+ },
+ "Fredonia, PA": {
+  "lat": 41.3217232,
+  "lon": -80.2586747,
+  "source": "OpenStreetMap"
+ },
+ "Front Royal, VA": {
+  "lat": 38.9179069,
+  "lon": -78.1918077,
+  "source": "OpenStreetMap"
+ },
+ "Glacier National Park, MT": {
+  "lat": 48.6174862,
+  "lon": -113.7608851,
+  "source": "OpenStreetMap"
+ },
+ "Grafton, OH": {
+  "lat": 41.2725522,
+  "lon": -82.0545892,
+  "source": "OpenStreetMap"
+ },
+ "Green Bay, WI": {
+  "lat": 44.5126379,
+  "lon": -88.0125794,
+  "source": "OpenStreetMap"
+ },
+ "Greenwich, OH": {
+  "lat": 41.0300548,
+  "lon": -82.5157264,
+  "source": "OpenStreetMap"
+ },
+ "Grove City, PA": {
+  "lat": 41.1579008,
+  "lon": -80.0886631,
+  "source": "OpenStreetMap"
+ },
+ "Hagerstown, MD": {
+  "lat": 39.6430455,
+  "lon": -77.7191081,
+  "source": "OpenStreetMap"
+ },
+ "Hoboken, NJ": {
+  "lat": 40.7433066,
+  "lon": -74.0323752,
+  "source": "OpenStreetMap"
+ },
+ "Hot Springs, NC": {
+  "lat": 35.8923253,
+  "lon": -82.8290318,
+  "source": "OpenStreetMap"
+ },
+ "Huron, OH": {
+  "lat": 41.1305303,
+  "lon": -82.591828,
+  "source": "OpenStreetMap"
+ },
+ "Indiana, PA": {
+  "lat": 40.6424116,
+  "lon": -79.1262839,
+  "source": "OpenStreetMap"
+ },
+ "Iowa City, IA": {
+  "lat": 41.6612561,
+  "lon": -91.5299106,
+  "source": "OpenStreetMap"
+ },
+ "Johnsonburg, PA": {
+  "lat": 41.4906172,
+  "lon": -78.675026,
+  "source": "OpenStreetMap"
+ },
+ "Laceyville, PA": {
+  "lat": 41.6459089,
+  "lon": -76.1613189,
+  "source": "OpenStreetMap"
+ },
+ "Meshoppen, PA": {
+  "lat": 41.6141652,
+  "lon": -76.0465462,
+  "source": "OpenStreetMap"
+ },
+ "Mets - Willets Point": {
+  "lat": 40.7546149,
+  "lon": -73.8456598,
+  "source": "OpenStreetMap"
+ },
+ "Mets - Willets Point, New York, NY": {
+  "lat": 40.7546149,
+  "lon": -73.8456598,
+  "source": "OpenStreetMap"
+ },
+ "Mt. Jewett, PA": {
+  "lat": 41.725618,
+  "lon": -78.6383591,
+  "source": "OpenStreetMap"
+ },
+ "O'Hare Transfer, IL": {
+  "lat": 41.9950706,
+  "lon": -87.8804365,
+  "source": "OpenStreetMap"
+ },
+ "Oak Harbor, OH": {
+  "lat": 41.512773,
+  "lon": -83.146578,
+  "source": "OpenStreetMap"
+ },
+ "Oak Point Yard, New York, NY": {
+  "lat": 40.8113376,
+  "lon": -73.8983757,
+  "source": "OpenStreetMap"
+ },
+ "Olean, NY": {
+  "lat": 42.0775022,
+  "lon": -78.4298248,
+  "source": "OpenStreetMap"
+ },
+ "Phoenix, AZ": {
+  "lat": 33.4484367,
+  "lon": -112.074141,
+  "source": "OpenStreetMap"
+ },
+ "Pittston, PA": {
+  "lat": 41.3259134,
+  "lon": -75.7893604,
+  "source": "OpenStreetMap"
+ },
+ "Poe Yard, Petersburg, VA": {
+  "lat": 37.227928,
+  "lon": -77.4019268,
+  "source": "OpenStreetMap (town)"
+ },
+ "Port Clinton, OH": {
+  "lat": 41.5119954,
+  "lon": -82.9376919,
+  "source": "OpenStreetMap"
+ },
+ "Portlock Yard, Norfolk, VA": {
+  "lat": 36.8493695,
+  "lon": -76.2899539,
+  "source": "OpenStreetMap (town)"
+ },
+ "Reading, PA": {
+  "lat": 40.335345,
+  "lon": -75.9279495,
+  "source": "OpenStreetMap"
+ },
+ "Ridgway, PA": {
+  "lat": 41.4203512,
+  "lon": -78.7285422,
+  "source": "OpenStreetMap"
+ },
+ "Rockland, ME": {
+  "lat": 44.1048327,
+  "lon": -69.1091823,
+  "source": "OpenStreetMap"
+ },
+ "SBN": {
+  "lat": 41.7091043,
+  "lon": -86.3232534,
+  "source": "OpenStreetMap"
+ },
+ "Salt Lake City, Utah": {
+  "lat": 40.7596198,
+  "lon": -111.886797,
+  "source": "OpenStreetMap"
+ },
+ "San Francisco, CA": {
+  "lat": 37.7879363,
+  "lon": -122.4075201,
+  "source": "OpenStreetMap"
+ },
+ "Sayre, PA": {
+  "lat": 41.9789631,
+  "lon": -76.515499,
+  "source": "OpenStreetMap"
+ },
+ "Scranton, PA": {
+  "lat": 41.4086874,
+  "lon": -75.6621294,
+  "source": "OpenStreetMap"
+ },
+ "Sewells Point Yard, Norfolk, VA": {
+  "lat": 36.9329756,
+  "lon": -76.3111708,
+  "source": "OpenStreetMap"
+ },
+ "Silver Bow, MT": {
+  "lat": 45.9009106,
+  "lon": -112.6788845,
+  "source": "OpenStreetMap"
+ },
+ "Stroudsburg, PA": {
+  "lat": 40.9864261,
+  "lon": -75.1946649,
+  "source": "OpenStreetMap"
+ },
+ "Sunnyside Yard": {
+  "lat": 40.7467911,
+  "lon": -73.9344607,
+  "source": "OpenStreetMap"
+ },
+ "Sunnyside Yard, New York, NY": {
+  "lat": 40.7467911,
+  "lon": -73.9344607,
+  "source": "OpenStreetMap"
+ },
+ "Tamaqua, PA": {
+  "lat": 40.7974296,
+  "lon": -75.9696186,
+  "source": "OpenStreetMap"
+ },
+ "The Barn": {
+  "counts_as": "Washington, DC",
+  "lat": 38.88189,
+  "lon": -77.00797,
+  "source": "manual",
+  "track": "RF&P"
+ },
+ "The Barn, Washington, DC": {
+  "counts_as": "Washington, DC",
+  "lat": 38.88189,
+  "lon": -77.00797,
+  "source": "manual",
+  "track": "RF&P"
+ },
+ "Tiffin, OH": {
+  "lat": 41.114485,
+  "lon": -83.1779537,
+  "source": "OpenStreetMap"
+ },
+ "Towanda, PA": {
+  "lat": 41.7673567,
+  "lon": -76.44291,
+  "source": "OpenStreetMap"
+ },
+ "Valencia, PA": {
+  "lat": 40.6771766,
+  "lon": -79.9890665,
+  "source": "OpenStreetMap"
+ },
+ "White Haven, PA": {
+  "lat": 41.06064,
+  "lon": -75.774082,
+  "source": "OpenStreetMap"
+ },
+ "Willard, OH": {
+  "lat": 41.0531134,
+  "lon": -82.7262958,
+  "source": "OpenStreetMap"
+ }
+}
