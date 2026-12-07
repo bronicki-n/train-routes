@@ -32,9 +32,9 @@ header a{color:rgba(255,255,255,.85);font-size:14px}
 nav{display:flex;gap:2px;padding:0 max(3vw,10px);background:var(--plat);border-bottom:1px solid var(--line);overflow-x:auto}
 nav button{flex:1 1 0;background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px;min-height:46px;color:var(--ink2);font-weight:600;cursor:pointer;white-space:nowrap}
 nav button[aria-selected=true]{color:var(--gold);border-bottom-color:var(--gold)}
-.supers{background:var(--raised);position:sticky;top:68px;z-index:4}
+.supers{background:var(--raised);position:sticky;top:var(--hh,68px);z-index:4}
 .supers button{font-size:15px}
-.subs{position:sticky;top:114px;z-index:4}
+.subs{position:sticky;top:calc(var(--hh,68px) + var(--sh,46px));z-index:4}
 .subs button{font-size:14px;font-weight:500}
 nav .n{display:inline-block;background:var(--amber);color:#2b1d00;border-radius:9px;font-size:12px;padding:0 6px;margin-left:4px}
 .ta{position:fixed;z-index:1000;background:var(--plat);border:1px solid var(--blue);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);overflow:hidden;max-height:50vh;overflow-y:auto}
@@ -80,6 +80,7 @@ textarea{width:100%;min-height:320px;font-family:ui-monospace,Menlo,monospace;fo
 .seg button[aria-pressed=true]{background:var(--bluef);color:#fff}
 .map{background:var(--deep);border-radius:10px;overflow:hidden}
 .map svg{width:100%;height:auto;display:block}
+#bigmap svg{user-select:none;-webkit-user-select:none}
 dialog{background:var(--plat);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(760px,94vw);max-height:90vh}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 .kv{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:14px}
@@ -95,6 +96,18 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .problems{color:var(--amber);font-size:14px;margin-top:8px}
 .split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+/* a phone, or the Galaxy Z Fold folded (about 410 px): one header line, tabs that scroll sideways, buttons that wrap */
+@media(max-width:640px){
+  header{flex-wrap:nowrap;padding:8px 12px;gap:10px}
+  header h1{font-size:20px;white-space:nowrap}
+  header a{display:none}
+  #status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+  nav{scrollbar-width:none}nav::-webkit-scrollbar{display:none}
+  nav button{flex:0 0 auto;padding:8px 12px}
+  .seg{display:flex;flex-wrap:wrap;width:100%}.seg button{flex:1 1 auto;padding:0 10px}
+  .panel table{display:block;overflow-x:auto}
+  main{padding-left:10px;padding-right:10px}
+}
 .pick{display:block;width:100%;text-align:left;background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:9px 12px;margin-bottom:6px;color:var(--ink);cursor:pointer}
 .pick[aria-current=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .pick b{color:var(--gold)}
@@ -141,14 +154,9 @@ a{color:var(--blue)}
     <div id="leglist"></div>
   </section>
   <section id="v-map" hidden>
-    <div class="row" style="margin-bottom:10px">
-      <input id="scope" placeholder="Type a month, trip or person (e.g. July, T39, Judith)" style="flex:1;min-width:240px" aria-label="What to draw">
-      <button class="btn ghost" id="scope-all">All</button>
-      <div class="seg" id="mode" role="group" aria-label="Colour by">
-        <button data-m="kind" aria-pressed="true">By kind</button><button data-m="operator" aria-pressed="false">Operator</button><button data-m="owner" aria-pressed="false">Track owner</button>
-      </div>
-    </div>
-    <div class="map" id="bigmap"></div>
+    <div id="mapctl"></div>
+    <div class="map" id="bigmap" style="touch-action:none;overflow:hidden"></div>
+    <div id="mlegend" style="margin-top:12px"></div>
   </section>
   <section id="v-rooms" hidden>
     <div class="chips" id="rperiod" role="group" aria-label="Period"></div><p class="muted" id="rsum"></p>
@@ -266,6 +274,7 @@ async function update() {
 // ---------------------------------------------------------------- the engine
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // keep the offline log and queued changes from being cleared
   if (!settings().token) { showSetup(); return; }
   let list;
   try { list = await update(); }
@@ -429,29 +438,23 @@ function openLeg(id) {
     <div class="map" style="margin-top:14px" id="legmap"><p class="muted" style="padding:10px">Drawing the map…</p></div>`;
   LEGDLG = d;
   if (!$('#legdlg').open) $('#legdlg').showModal();
-  setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, 'owner', id); }, 30);
+  setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, ['flag', 'operator'].includes(MAPST.mode) ? MAPST.mode : 'owner', id); }, 30);
 }
 let LEGDLG = null;
 document.addEventListener('click', e => { const t = e.target.closest('[data-leg]'); if (t) { e.preventDefault(); openLeg(t.dataset.leg); } });
 $('#legclose').onclick = () => $('#legdlg').close();
 
-let mapMode = 'kind';
-let SCOPE = localStorage.getItem('lite.scope') || 'all', SCOPES = [];
-function fillScopes() {
+let SCOPES = [];
+function fillScopes() {          // what the map can show: all, a month, a trip, a person
   const sc = JSON.parse(api.map_scopes());
   SCOPES = [['all', 'All months', ['all'], 9]].concat(
     sc.months.map(m => [m.value, m.label, [m.value], 3]), sc.trips.map(t => [t.value, t.label, [t.label.split(' · ')[0]], 2]),
     (TI ? TI.people : []).map(p => ['person:' + p[0], p[0] + ' (everywhere they went)', [], 1]));
-  const cur = SCOPES.find(x => x[0] === SCOPE) || SCOPES[0]; SCOPE = cur[0]; $('#scope').value = SCOPE === 'all' ? '' : cur[1];
+  if (!SCOPES.find(x => x[0] === MAPST.scope)) MAPST.scope = 'all';
+  const cur = SCOPES.find(x => x[0] === MAPST.scope);
+  if ($('#scope')) $('#scope').value = MAPST.scope === 'all' ? '' : cur[1];
 }
-function renderMap() {
-  $('#bigmap').innerHTML = '<p class="muted" style="padding:10px">Drawing…</p>';
-  setTimeout(() => { $('#bigmap').innerHTML = api.map_svg(SCOPE, mapMode, ''); }, 30);
-}
-function setScope(v) { SCOPE = v; localStorage.setItem('lite.scope', v); const it = SCOPES.find(x => x[0] === v); $('#scope').value = v === 'all' ? '' : (it ? it[1] : v); renderMap(); }
-$('#scope-all').onclick = () => setScope('all');
-document.querySelectorAll('#mode button').forEach(b => b.onclick = () => {
-  mapMode = b.dataset.m; document.querySelectorAll('#mode button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderMap(); });
+function setScope(v) { MAPST.scope = v; MAPST.view = null; mSave(); const it = SCOPES.find(x => x[0] === v); if ($('#scope')) $('#scope').value = v === 'all' ? '' : (it ? it[1] : v); renderMap(); }
 
 function renderCosts() {
   const d = JSON.parse(api.cost_summary()), t = d.totals;
@@ -941,8 +944,6 @@ function normDate(v) {
   if ((m = /^(\d{2})(\d{2})$/.exec(v))) return `${m[1]}.${m[2]}.${yy()}`;
   return v;
 }
-const _fillScopes = fillScopes;
-fillScopes = function () { _fillScopes(); quick($('#scope'), () => SCOPES, {onPick: it => setScope(it[0])}); };
 const _legsInit = renderLegs;
 
 // ---------------------------------------------------------------- more of the Mac (7 Dec 2026)
@@ -1001,7 +1002,7 @@ function tripView(id) {
     <p>${esc(t.people)}</p><p class="muted">${esc(t.cars)}</p>${table(['Leg', 'Date', 'Route', 'Miles', 'Cost'],
       t.legs.map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}</div>`, esc(l.miles), money(l.cost)]), [3, 4])}</div>
     <div class="map" id="tripmap"><p class="muted" style="padding:10px">Drawing…</p></div>`;
-  setTimeout(() => { $('#tripmap').innerHTML = api.map_svg(t.scope, 'operator', ''); }, 30);
+  setTimeout(() => { $('#tripmap').innerHTML = api.map_svg(t.scope, mini(), ''); }, 30);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (b) { document.querySelectorAll('[data-trip]').forEach(x => x.setAttribute('aria-current', x === b)); tripView(b.dataset.trip); } });
 
@@ -1030,7 +1031,7 @@ function personView(name) {
     <div class="map" id="personmap"><p class="muted" style="padding:10px">Drawing…</p></div>
     <details style="margin-top:10px"><summary>Legs (${p.legs.length})</summary>${table(['Leg', 'Date', 'Route', 'Miles'], p.legs.slice().reverse().map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.service)}</div>`, esc(l.miles)]), [3])}</details>
     <details><summary>Threads (${p.threads.length})</summary>${table(['Thread', 'Date', 'Status'], p.threads.slice().reverse().map(t => [t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a>` : esc(t.title), esc(t.date), esc(t.status)]))}</details></div>`;
-  setTimeout(() => { $('#personmap').innerHTML = api.map_svg('person:' + name, 'operator', ''); }, 30);
+  setTimeout(() => { $('#personmap').innerHTML = api.map_svg('person:' + name, mini(), ''); }, 30);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-person]'); if (b) { e.preventDefault(); personView(b.dataset.person); } });
 
@@ -1327,7 +1328,153 @@ async function exportHeader() {
   if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file]}); return; } catch (err) { if (err.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
 }
+// ---------------------------------------------------------------- Maps, as the Mac's Maps tab (7 Dec 2026)
+// My legs coloured by kind, owner, operator, month or fallen flag (with the whole flag legend), or the Track network
+// by owner, one railroad's reach, line speed or fallen flag, by region or around a place. Zoom like the Mac's
+// (the map carries its projection in data-proj): pinch or drag on the iPad, double-tap to zoom in, a trackpad pinch,
+// or the buttons; Fit goes back.
+let MSET = null;
+const MAPST = Object.assign({layer: 'legs', scope: 'all', mode: 'kind', view: null, region: 'Greater Philadelphia', around: null,
+  net: {mode: 'flag', mark: 'AMTK', legs: false}}, JSON.parse(localStorage.getItem('lite.map') || '{}'));
+const mSave = () => localStorage.setItem('lite.map', JSON.stringify(MAPST));
+function mapControls() {
+  MSET = MSET || JSON.parse(api.map_setup());
+  const seg = (id, opts, cur) => `<div class="seg" id="${id}">${Object.entries(opts).map(([k, l]) => `<button data-k="${esc(k)}" aria-pressed="${k === cur}">${esc(l)}</button>`).join('')}</div>`;
+  const net = MAPST.layer === 'network';
+  $('#mapctl').innerHTML = `<div class="row" style="margin-bottom:8px">${seg('mlayer', {legs: 'My legs', network: 'Track network'}, MAPST.layer)}
+      ${net ? '' : `<input id="scope" placeholder="Type a month, trip or person (July, T39, Judith)" style="flex:1;min-width:220px"><button class="btn ghost" id="scope-all">All</button>`}</div>
+    ${net ? `<div class="chips" id="mregion">${MSET.regions.map(r => `<button data-k="${esc(r)}" aria-pressed="${!MAPST.around && r === MAPST.region}">${esc(r)}</button>`).join('')}</div>
+      <div class="row" style="margin-bottom:8px"><input id="maround" placeholder="Or around a place: NCR, Harrisburg…" value="${esc((MAPST.around || {}).place || '')}" style="flex:1;min-width:200px">
+        <input id="mmiles" value="${esc((MAPST.around || {}).miles || 25)}" inputmode="numeric" style="width:80px" aria-label="Miles around"><span class="muted">mi</span>
+        <label class="row muted"><input type="checkbox" id="mlegs" ${MAPST.net.legs ? 'checked' : ''} style="min-height:auto"> My legs on top</label></div>
+      <div class="row" style="margin-bottom:8px">${seg('mnet', MSET.net_modes, MAPST.net.mode)}
+        ${MAPST.net.mode === 'rights' ? `<input id="mmark" placeholder="Railroad: CSX, NS, Amtrak…" value="${esc((MSET.marks.find(m => m[0] === MAPST.net.mark) || [MAPST.net.mark, MAPST.net.mark])[1])}" style="width:260px">` : ''}</div>`
+      : `<div class="row" style="margin-bottom:8px"><span class="muted">Colour by</span>${seg('mmode', MSET.modes, MAPST.mode)}</div>`}
+    <div class="row" style="margin-bottom:6px"><button class="btn ghost" id="mzin" aria-label="Zoom in">+</button><button class="btn ghost" id="mzout" aria-label="Zoom out">−</button>
+      <button class="btn ghost" id="mfit">Fit</button><span class="muted" id="mzoom"></span></div>`;
+  if (!net) { fillScopes(); quick($('#scope'), () => SCOPES, {onPick: it => setScope(it[0])}); $('#scope-all').onclick = () => setScope('all'); }
+  if ($('#maround')) quick($('#maround'), () => TI.places, {onPick: it => { MAPST.around = {place: it[0], miles: +$('#mmiles').value || 25}; MAPST.view = null; mSave(); mapControls(); renderMap(); }});
+  if ($('#mmark')) quick($('#mmark'), () => MSET.marks.map(m => [m[0], m[1], [m[0]], 0]), {onPick: it => { MAPST.net.mark = it[0]; MAPST.view = null; mSave(); renderMap(); }});
+}
+function renderMap() {
+  if (!$('#mapctl').innerHTML) mapControls();
+  $('#bigmap').innerHTML = '<p class="muted" style="padding:10px">Drawing…</p>';
+  setTimeout(() => {
+    const spec = {scope: MAPST.scope, mode: MAPST.mode, view: MAPST.view, layer: MAPST.layer, net: MAPST.net, region: MAPST.region, around: MAPST.around};
+    const r = JSON.parse(api.map_draw(JSON.stringify(spec)));
+    $('#bigmap').innerHTML = r.svg;
+    $('#mzoom').textContent = (r.error ? r.error + ' ' : '') + (r.zoomed ? `About ${num(r.across)} mi across.` : '') + ' Pinch or drag the map to zoom and move; double-tap zooms in.';
+    let lg = '';
+    if (r.net_legend) lg = `<div class="panel"><div>${r.net_legend.map(([c, t]) => `<span class="chip"><span style="display:inline-block;width:22px;height:4px;border-radius:2px;background:${esc(c)}"></span> ${esc(t)}</span>`).join('')}</div>
+      <p class="muted">Miles are lines of the North American Rail Network in view (yards not counted). Rights come from NARN's trackage rights data, which can be incomplete.</p></div>`;
+    if (r.legend) {
+      const L = r.legend;
+      if (L.flags && L.flags.length) lg += `<div class="panel"><h2>Fallen flags on this map</h2><div>${L.flags.map(f => `<span class="chip"><span style="display:inline-block;width:22px;height:4px;border-radius:2px;background:${esc(f.colour)}"></span> ${esc(f.name)}${f.name.includes(f.code) ? '' : ` (${esc(f.code)})`} · ${num(f.miles)} mi</span>`).join('')}
+        ${L.unknown >= 1 ? `<span class="chip"><span style="display:inline-block;width:22px;height:4px;border-radius:2px;background:${esc(L.unknown_colour)}"></span> not identified · ${num(L.unknown)} mi</span>` : ''}</div>
+        <p class="muted">Map miles, counting every pass. Solid: sure · dashed: likely · grey: a guess or not known.</p></div>`;
+      if (L.rows && L.rows.length) lg += `<div class="panel"><h2>Railroads on this map, by miles</h2>${table(['#', L.head, 'Miles', 'Share', 'Legs', 'In legend'], L.rows.map((x, i) => [i + 1,
+        `<span style="display:inline-block;width:22px;height:4px;border-radius:2px;margin-right:8px;vertical-align:middle;background:${esc(x.colour)}"></span>${esc(x.name)}${x.code && !x.name.includes(x.code) ? ` <span class="muted">(${esc(x.code)})</span>` : ''}${x.owners ? ` <span class="muted">· ${esc(x.owners)}</span>` : ''}`,
+        (+x.miles).toFixed(1), (+x.pct).toFixed(1) + '%', x.legs, x.why ? `<span class="muted">no · ${esc(x.why)}</span>` : '✓']), [2, 3, 4])}</div>`;
+    }
+    $('#mlegend').innerHTML = lg;
+  }, 20);
+};
+document.addEventListener('click', e => {
+  if (!e.target.closest('#mapctl')) return;
+  const b = e.target.closest('.seg [data-k], .chips [data-k]'); if (b) {
+    const g = b.parentElement.id, k = b.dataset.k;
+    if (g === 'mlayer') { MAPST.layer = k; MAPST.view = null; }
+    if (g === 'mmode') MAPST.mode = k;
+    if (g === 'mnet') { MAPST.net.mode = k; }
+    if (g === 'mregion') { MAPST.region = k; MAPST.around = null; MAPST.view = null; }
+    mSave(); mapControls(); renderMap(); return;
+  }
+  if (e.target.id === 'mfit') { MAPST.view = null; mSave(); renderMap(); }
+  if (e.target.id === 'mzin' || e.target.id === 'mzout') zoomAt(null, e.target.id === 'mzin' ? 0.5 : 2);
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'mlegs') { MAPST.net.legs = e.target.checked; mSave(); renderMap(); }
+  if (e.target.id === 'maround' || e.target.id === 'mmiles') {       // typed and left without picking: still go there
+    const place = $('#maround').value.trim();
+    MAPST.around = place ? {place, miles: +$('#mmiles').value || 25} : null; MAPST.view = null; mSave(); mapControls(); renderMap();
+  }
+});
 
+// the Mac's zoom maths (ZOOM_JS): screen point -> lon/lat on the map's own projection
+const RE = 3958.8;
+function inv(P, x, y) {
+  const X = (x - P.ox) / P.s, dy = P.rho0 - (P.oy - y) / P.s;
+  let rho = Math.hypot(X, dy), th = Math.atan2(X, dy);
+  if (P.n < 0) { rho = -rho; th = Math.atan2(-X, -dy); }
+  const sl = (P.C - Math.pow(rho * P.n, 2)) / (2 * P.n);
+  return [(P.lon0 + th / P.n) * 180 / Math.PI, Math.asin(Math.max(-1, Math.min(1, sl))) * 180 / Math.PI];
+}
+function mapP() { const svg = $('#bigmap svg[data-proj]'); return svg ? [svg, JSON.parse(svg.getAttribute('data-proj'))] : [null, null]; }
+function toMap(P, cx, cy) { const r = $('#bigmap').getBoundingClientRect(), k = P.W / r.width; return [(cx - r.left) * k, (cy - r.top) * k, k]; }
+function setView(P, x, y, f) {        // new centre (map px of the old map) and zoom factor (2 = twice as far out)
+  const ll = inv(P, x, y); MAPST.view = {lon: ll[0], lat: ll[1], mpp: RE / P.s * f, hmap: P.hmap}; mSave(); renderMap();
+}
+function zoomAt(pt, f) {
+  const [svg, P] = mapP(); if (!P) return;
+  const c = [P.W / 2, P.top + P.hmap / 2], m = pt || c;
+  setView(P, m[0] + (c[0] - m[0]) * f, m[1] + (c[1] - m[1]) * f, f);
+}
+(function () {
+  const ptrs = new Map(); let g = null, lastTap = 0;
+  const box = () => $('#bigmap');
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#bigmap')) return;
+    const [svg, P] = mapP(); if (!P) return;
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    box().setPointerCapture(e.pointerId);
+    const pts = [...ptrs.values()], mid = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+    const dist = pts.length > 1 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) : 0;
+    g = {svg, P, mid0: mid, dist0: dist, mid, scale: 1, moved: false};
+    const r = box().getBoundingClientRect(); svg.style.transformOrigin = (mid[0] - r.left) + 'px ' + (mid[1] - r.top) + 'px';
+  });
+  document.addEventListener('pointermove', e => {
+    if (!g || !ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    const pts = [...ptrs.values()], mid = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+    if (pts.length > 1 && g.dist0) g.scale = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) / g.dist0;
+    g.mid = mid;
+    if (Math.hypot(mid[0] - g.mid0[0], mid[1] - g.mid0[1]) > 4 || Math.abs(g.scale - 1) > 0.03) g.moved = true;
+    if (g.moved) g.svg.style.transform = `translate(${mid[0] - g.mid0[0]}px,${mid[1] - g.mid0[1]}px) scale(${g.scale})`;
+  });
+  const end = e => {
+    if (!g || !ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size) return;                               // wait for the last finger
+    const G = g; g = null;
+    if (!G.moved) {                                      // a tap: two quick ones zoom in there
+      const now = Date.now(); if (now - lastTap < 350) { const p = toMap(G.P, e.clientX, e.clientY); zoomAt([p[0], p[1]], 0.5); lastTap = 0; } else lastTap = now;
+      G.svg.style.transform = ''; return;
+    }
+    const m0 = toMap(G.P, G.mid0[0], G.mid0[1]), m1 = toMap(G.P, G.mid[0], G.mid[1]), f = 1 / Math.max(0.05, G.scale);
+    const c = [G.P.W / 2, G.P.top + G.P.hmap / 2];
+    setView(G.P, m0[0] - f * (m1[0] - c[0]), m0[1] - f * (m1[1] - c[1]), f);
+  };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  let acc = null;
+  document.addEventListener('wheel', e => {             // a trackpad pinch (ctrl + wheel); plain scrolling scrolls the page
+    if (!e.ctrlKey || !e.target.closest('#bigmap')) return;
+    const [svg, P] = mapP(); if (!P) return;
+    e.preventDefault();
+    if (!acc) acc = {svg, P, f: 1};
+    const p = toMap(P, e.clientX, e.clientY); acc.mx = p[0]; acc.my = p[1];
+    acc.f *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.01);
+    const r = box().getBoundingClientRect(); svg.style.transformOrigin = (e.clientX - r.left) + 'px ' + (e.clientY - r.top) + 'px'; svg.style.transform = `scale(${1 / acc.f})`;
+    clearTimeout(acc.t);
+    acc.t = setTimeout(() => { const a = acc; acc = null; zoomAt([a.mx, a.my], a.f); }, 280);
+  }, {passive: false});
+})();
+// trip, person and leg maps follow the colouring chosen here (a leg's own map: by owner unless a richer one is chosen)
+const mini = () => (['flag', 'owner', 'operator', 'month'].includes(MAPST.mode) ? MAPST.mode : 'operator');
+
+// keep the two tab rows just under the header, whatever its height (it changes with the width, the Fold's two screens)
+new ResizeObserver(() => { const r = document.documentElement.style;
+  r.setProperty('--hh', document.querySelector('header').offsetHeight + 'px'); r.setProperty('--sh', ($('#supers').offsetHeight || 46) + 'px');
+}).observe(document.querySelector('header'));
 boot().catch(e => { console.error(e); status('Could not start: ' + e.message); });
 </script>
 </body>

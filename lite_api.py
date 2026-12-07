@@ -1045,3 +1045,73 @@ def header_svg(opts_json: str) -> str:
     return dumps({'svg': svg, 'info': {k: info.get(k) for k in ('legs', 'dates', 'layout', 'aspect')},
                   'missing': [n for n in ([h.get('person')] if h.get('who') != 'group' else h.get('group') or [])
                               if n and not _portrait_uri(n)]})
+
+
+# ------------------------------------------------------------------ Maps, as the Mac's Maps tab (7 Dec 2026)
+def map_setup() -> str:
+    """Colour-by modes (fallen flag included), the network regions and modes, and the railroads for "one railroad's
+    reach"."""
+    try:
+        marks = [[m, n] for m, n in MAP.network_marks()]
+    except Exception:
+        marks = []
+    return dumps({'modes': logmap.MAP_MODES, 'regions': [r[0] for r in logmap.NETWORK_REGIONS],
+                  'net_modes': {'owner': 'By track owner', 'rights': "One railroad's reach", 'speed': 'By line speed',
+                                'flag': 'By fallen flag'}, 'marks': marks})
+
+
+def _legend_rows(scope, mode: str) -> dict:
+    """What the Mac shows beside the map: every railroad on it by miles; for fallen flags the whole flag legend."""
+    out = {'rows': [], 'flags': [], 'unknown': 0}
+    tbl = getattr(MAP, 'last_rr_table', None) or {}
+    if tbl.get('mode') in ('operator', 'owner', 'flag'):
+        out['rows'] = [{'name': r.get('name'), 'code': r.get('code') or '', 'miles': r.get('miles'), 'pct': r.get('pct'),
+                        'legs': r.get('legs', ''), 'colour': r.get('colour'), 'why': r.get('why') or '',
+                        'owners': ' & '.join(r.get('owners') or [])} for r in tbl.get('rows') or []]
+        out['head'] = {'operator': 'Operator', 'owner': 'Track owner', 'flag': 'Fallen flag (c. 1950)'}[tbl['mode']]
+    if mode == 'flag':
+        fm = MAP.flag_mileage(MAP.legs_for(scope) if scope else LOG.legs)
+        cmap = logmap.flag_colours([x['code'] for x in fm['rows']])
+        out['flags'] = [{'code': x['code'], 'name': x['name'], 'miles': x['miles'], 'colour': cmap[x['code']]} for x in fm['rows']]
+        out['unknown'] = fm['total'] - fm['identified']
+        out['unknown_colour'] = logmap.FLAG_UNKNOWN
+    return out
+
+
+def map_draw(spec_json: str) -> str:
+    """The main map. spec: scope ('all', a month, 'trip:…', 'leg:…', 'person:…'), mode (MAP_MODES), view (zoom: lon,
+    lat, mpp, hmap) or none to fit, layer 'legs' or 'network' with net {mode, mark, legs}, region (a NETWORK_REGIONS
+    name) or around {place, miles}. Returns {svg, title, legend, network legend, home view, error}."""
+    s = json.loads(spec_json or '{}')
+    scope = None if s.get('scope') in (None, '', 'all') else s['scope']
+    mode = s.get('mode') if s.get('mode') in logmap.MAP_MODES else 'kind'
+    view, net, title, home, err = s.get('view'), None, None, None, ''
+    if s.get('layer') == 'network':
+        n = s.get('net') or {}
+        net = {'mode': n.get('mode') or 'owner', 'mark': n.get('mark') or 'AMTK', 'legs': bool(n.get('legs'))}
+        around = s.get('around') or {}
+        if around.get('place'):
+            hit = MAP.steer_point(around['place'], False)
+            if hit:
+                where = f'{float(around.get("miles") or 25):g} mi around {around["place"]}'
+                home = logmap.region_view(hit[1], hit[0], float(around.get('miles') or 25))
+            else:
+                err = f'Couldn\'t find "{around["place"]}" among the known places.'
+        if home is None:
+            r = next((r for r in logmap.NETWORK_REGIONS if r[0] == s.get('region')), logmap.NETWORK_REGIONS[0])
+            where, home = r[0], logmap.region_view(r[1], r[2], r[3])
+        view = view or home
+        nm = MAP.mark_names().get(net['mark'], net['mark']) if net['mode'] == 'rights' else ''
+        title = {'rights': f'{where} · where {nm} owns or has rights', 'speed': f'{where} · track by line speed',
+                 'flag': f'{where} · track by fallen flag (solid: sure · dashed: likely · grey: guess or not known)'
+                 }.get(net['mode'], f'{where} · track by owner')
+    svg = MAP.svg(scope if not net or net['legs'] else None, highlight=s.get('highlight') or None, view=view, mode=mode,
+                  network=net, title=title)
+    out = {'svg': svg, 'home': home, 'error': err, 'zoomed': bool(s.get('view'))}
+    if net and getattr(MAP, 'last_network', None):
+        out['net_legend'] = [[c, t] for c, t in MAP.last_network[1]]
+    elif not net:
+        out['legend'] = _legend_rows(scope, mode)
+    P = dict(getattr(MAP, 'last_view', {}) or {})
+    out['across'] = round(3958.8 / P['s'] * P['W']) if P.get('s') else None
+    return dumps(out)
