@@ -19,6 +19,7 @@
 --ink:#f3f4f5;--ink2:#b4b9bf;--ink3:#8f959c;--blue:#5b9bd5;--bluef:#3a78c2;--gold:#daa520;--pull:#1e4d32;--belt:#66bb6a;--red:#ef5350;--amber:#f0a830}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 button,input,textarea,select{font:inherit;color:inherit}
 header{background:var(--pull);border-bottom:4px solid var(--belt);box-shadow:0 2px 0 var(--gold);padding:12px max(4vw,16px);display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:#fff;position:sticky;top:0;z-index:5}
@@ -75,12 +76,13 @@ textarea{width:100%;min-height:320px;font-family:ui-monospace,Menlo,monospace;fo
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .btn{background:var(--bluef);color:#fff;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:600;cursor:pointer}
 .btn.ghost{background:none;color:var(--blue);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default;filter:none}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{background:none;border:0;min-height:44px;padding:0 14px;color:var(--ink2);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--bluef);color:#fff}
 .map{background:var(--deep);border-radius:10px;overflow:hidden}
 .map svg{width:100%;height:auto;display:block}
-#bigmap svg{user-select:none;-webkit-user-select:none}
+.zoomable{touch-action:none;overflow:hidden}.zoomable svg{user-select:none;-webkit-user-select:none}
 dialog{background:var(--plat);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(760px,94vw);max-height:90vh}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 .kv{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:14px}
@@ -96,11 +98,41 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .problems{color:var(--amber);font-size:14px;margin-top:8px}
 .split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+
+/* the layout menu, and Desktop (chosen by hand: body.desk) */
+.lay{background:none;border:1px solid rgba(255,255,255,.3);border-radius:10px;min-height:44px;padding:0 12px;color:#fff;cursor:pointer;font-size:14px;white-space:nowrap}
+.laymenu{position:absolute;right:max(4vw,16px);top:calc(100% + 4px);z-index:30;background:var(--plat);border:1px solid var(--blue);border-radius:12px;padding:6px;width:min(360px,92vw);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.laymenu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:10px 12px;color:var(--ink);cursor:pointer}
+.laymenu button span{display:block;font-size:13px;color:var(--ink2);margin-top:2px}
+.laymenu button[aria-checked=true]{background:var(--bluef)}.laymenu button[aria-checked=true] span{color:#e8eef8}
+.laymenu button:hover{outline:1px solid var(--blue)}
+kbd{background:var(--raised);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font:13px ui-monospace,Menlo,monospace}
+body.desk{font-size:14px}
+body.desk main{max-width:none;padding:12px 22px 30px}
+body.desk header{padding:8px 22px}body.desk header h1{font-size:22px}
+body.desk .lay,body.desk .ib{min-height:34px;min-width:34px}
+body.desk nav button{min-height:36px;padding:6px 10px;flex:0 1 auto}
+body.desk .supers button{font-size:14px}body.desk .subs button{font-size:13px}
+body.desk .btn,body.desk .seg button{min-height:32px;font-size:14px}.btn{transition:filter .1s}
+body.desk .btn:hover{filter:brightness(1.15)}body.desk .seg button:hover{color:var(--ink)}
+body.desk input,body.desk select{min-height:32px;padding:5px 8px;font-size:14px}
+body.desk .chips button{min-height:30px;padding:0 10px;font-size:13px}
+body.desk td,body.desk th{padding:4px 8px}
+body.desk .panel{padding:12px}
+body.desk .legrow{padding:6px 10px;margin-bottom:4px}
+body.desk .legrow[aria-current=true]{border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
+body.desk .legsplit{display:grid;grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
+body.desk #leglist{max-height:calc(100vh - var(--hh,60px) - var(--sh,40px) - 120px);overflow:auto;padding-right:4px}
+body.desk #legpane{position:sticky;top:calc(var(--hh,60px) + var(--sh,40px) + 50px);max-height:calc(100vh - var(--hh,60px) - var(--sh,40px) - 70px);overflow:auto;background:var(--plat);border:1px solid var(--line);border-radius:12px;padding:14px}
+@media(min-width:1200px){body.desk #v-map:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}
+  body.desk #mapctl{grid-column:1/-1}body.desk #mlegend{margin-top:0!important;max-height:calc(100vh - 200px);overflow:auto}}
+body.desk .ws input{min-height:30px}
 /* a phone, or the Galaxy Z Fold folded (about 410 px): one header line, tabs that scroll sideways, buttons that wrap */
 @media(max-width:640px){
   header{flex-wrap:nowrap;padding:8px 12px;gap:10px}
   header h1{font-size:20px;white-space:nowrap}
   header a{display:none}
+  .lay{padding:0 8px;font-size:13px;min-height:40px}
   #status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
   nav{scrollbar-width:none}nav::-webkit-scrollbar{display:none}
   nav button{flex:0 0 auto;padding:8px 12px}
@@ -111,6 +143,11 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .pick{display:block;width:100%;text-align:left;background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:9px 12px;margin-bottom:6px;color:var(--ink);cursor:pointer}
 .pick[aria-current=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .pick b{color:var(--gold)}
+.ws{width:100%}.ws td,.ws th{padding:3px 5px;white-space:nowrap}.ws input{min-height:36px;padding:4px 6px;font-variant-numeric:tabular-nums}
+.ws input[data-k=name]{min-width:11em}.ws tr.end td{background:var(--deep)}.ws td.grey{color:var(--ink3);font-style:italic}.ws-act{white-space:nowrap}
+.wsb{background:none;border:1px solid transparent;color:var(--ink2);border-radius:8px;min-width:32px;min-height:32px;cursor:pointer;font-size:15px}.wsb:hover{border-color:var(--line);color:var(--ink)}
+.ws-sum{font-size:14px;line-height:1.6}.ok{color:var(--belt)}.bad{color:var(--red)}.sugg{color:#c39bd3}.mono{font-variant-numeric:tabular-nums}
+@media(min-width:901px){.ws-split{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
 .chip{display:inline-flex;align-items:center;gap:4px;background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:2px 10px;margin:2px;font-size:14px}
 .chip button{background:none;border:0;color:var(--ink2);cursor:pointer;font-size:16px;min-width:28px;min-height:28px}
 .ok{color:var(--belt)}.err{color:var(--red)}
@@ -126,6 +163,7 @@ a{color:var(--blue)}
   <h1>Log Studio <b>Lite</b></h1>
   <a href="./">Train Routes</a>
   <span id="status">Starting…</span><div id="bar"><i></i></div>
+  <button class="lay" id="laybtn" aria-haspopup="menu" title="Layout: Touch or Desktop">Touch ▾</button><div id="laymenu" class="laymenu" role="menu" hidden></div>
   <button class="ib" id="gear" aria-label="Settings" title="Settings">⚙</button>
 </header>
 <nav id="supers" class="supers" role="tablist" aria-label="Sections" hidden></nav>
@@ -151,11 +189,11 @@ a{color:var(--blue)}
   <section id="v-legs" hidden>
     <div class="row" style="margin-bottom:8px"><input id="q" type="search" placeholder="Search legs: place, train, person, L-number" style="flex:1">
       <button class="btn" id="newleg">+ New leg</button></div>
-    <div id="leglist"></div>
+    <div class="legsplit"><div id="leglist"></div><div id="legpane" hidden></div></div>
   </section>
   <section id="v-map" hidden>
     <div id="mapctl"></div>
-    <div class="map" id="bigmap" style="touch-action:none;overflow:hidden"></div>
+    <div class="map zoomable" id="bigmap" data-zoom="big"></div>
     <div id="mlegend" style="margin-top:12px"></div>
   </section>
   <section id="v-rooms" hidden>
@@ -176,7 +214,7 @@ a{color:var(--blue)}
   <section id="v-cars" hidden></section><section id="v-boards" hidden></section><section id="v-layovers" hidden></section>
   <section id="v-records" hidden></section><section id="v-hooks" hidden></section><section id="v-info" hidden></section>
   <section id="v-tbox" hidden></section><section id="v-switches" hidden></section><section id="v-headers" hidden></section>
-  <section id="v-changes" hidden></section>
+  <section id="v-changes" hidden></section><section id="v-studio" hidden></section>
   <section id="v-posts" hidden>
     <div class="row" style="margin-bottom:10px">
       <div class="chips" id="period" role="group" aria-label="Period"></div>
@@ -333,7 +371,7 @@ lite_api.start('/log')
 const rendered = {};
 const SUPER = [
   {id: 'home', label: 'Home', subs: [['home', 'Home']]},
-  {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['threads', 'Threads'], ['switches', 'Short switches'], ['problems', 'Problems']]},
+  {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['studio', 'Waypoint studio'], ['switches', 'Short switches'], ['threads', 'Threads'], ['problems', 'Problems']]},
   {id: 'trips', label: 'Trip logistics', subs: [['trips', 'Trips'], ['costs', 'Costs'], ['pv', 'PV forms']]},
   {id: 'pc', label: 'People & cars', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars']]},
   {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['boards', 'Stations & routes'], ['flags', 'Fallen flags']]},
@@ -370,7 +408,7 @@ function show(v) {
   if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, rooms: renderRooms, map: renderMap, flags: renderFlags, costs: renderCosts,
     posts: renderPost, changes: renderChanges, threads: renderThreads, problems: renderProblems, trips: renderTrips, pv: renderPV, people: renderPeople,
     family: renderFamily, cars: renderCars, boards: renderBoards, layovers: renderLayovers, records: renderRecords, hooks: renderHooks, info: renderInfo,
-    tbox: renderTbox, switches: renderSwitches, headers: renderHeaders})[v](); }
+    tbox: renderTbox, switches: renderSwitches, headers: renderHeaders, studio: renderStudio})[v](); }
 }
 
 function renderHome() {
@@ -425,10 +463,11 @@ $('#q').oninput = () => renderLegs();
 function openLeg(id) {
   const d = JSON.parse(api.leg(id)), L = d.leg, c = d.cost || {};
   const kv = (k, v) => v ? `<div>${esc(k)}</div><div>${esc(v)}</div>` : '';
-  const st = d.new ? '<span class="badge new">new: waiting for the Mac</span>' : d.pending ? '<span class="badge pend">changed: waiting for the Mac</span>' : '';
+  const st = d.new ? '<span class="badge new">new: not taken in yet</span>' : d.pending ? '<span class="badge pend">changed: not taken in yet</span>' : '';
   $('#legbody').innerHTML = `<h2>${esc(id)} · ${esc(d.from)} → ${esc(d.to)}${st}</h2>
     <div class="row" style="margin:6px 0 10px"><button class="btn" data-act="edit" data-id="${esc(id)}">Edit</button>
       <button class="btn ghost" data-act="room" data-id="${esc(id)}">+ Room</button><button class="btn ghost" data-act="thread" data-id="${esc(id)}">+ Thread</button>
+      <button class="btn ghost" data-act="studio" data-id="${esc(id)}">Waypoint studio${d.timing_n ? ` (${d.timing_n})` : ''}</button>
       <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
     <div class="kv">${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
@@ -437,7 +476,7 @@ function openLeg(id) {
     ${d.threads.length ? `<h2 style="margin-top:14px">Threads</h2><table><tbody>${d.threads.map(t => `<tr><td>${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title || t.id)}</a>` : esc(t.title || t.id)}<div class="muted">${esc(t.people)}</div></td><td class="n">${esc(t.status)} <button class="btn ghost" data-act="thread" data-id="${esc(id)}" data-thread="${esc(t.id)}">Edit</button></td></tr>`).join('')}</tbody></table>` : ''}
     <div class="map" style="margin-top:14px" id="legmap"><p class="muted" style="padding:10px">Drawing the map…</p></div>`;
   LEGDLG = d;
-  if (!$('#legdlg').open) $('#legdlg').showModal();
+  if (!isDesk() && !$('#legdlg').open) $('#legdlg').showModal();
   setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, ['flag', 'operator'].includes(MAPST.mode) ? MAPST.mode : 'owner', id); }, 30);
 }
 let LEGDLG = null;
@@ -499,12 +538,13 @@ $('#save-tok').onclick = async () => {
 };
 $('#gear').onclick = async () => {
   const checked = await dbGet('meta', 'checked');
-  $('#set-info').textContent = `Repository ${settings().repo}. ` + (META.rev ? `Log revision ${META.rev.rev}, sent from the Mac ${new Date(META.rev.made).toLocaleString()}. ` : '') +
+  $('#set-info').textContent = `Repository ${settings().repo}. ` + (META.rev ? `Log revision ${META.rev.rev}, ${META.rev.by === 'github' ? 'taken in on GitHub' : 'sent from the Mac'} ${new Date(META.rev.made).toLocaleString()}. ` : '') +
     (checked ? `Last checked ${new Date(checked).toLocaleString()}.` : '') + (META.online === false ? ` Offline: ${META.offlineWhy}.` : '');
   $('#setdlg').showModal();
 };
 $('#setclose').onclick = () => $('#setdlg').close();
-$('#resync').onclick = () => { $('#setdlg').close(); $('#bar').style.display = ''; for (const k in rendered) delete rendered[k]; boot().catch(e => status('Could not update: ' + e.message)); };
+function resync() { $('#setdlg').close(); $('#bar').style.display = ''; for (const k in rendered) delete rendered[k]; boot().catch(e => status('Could not update: ' + e.message)); }
+$('#resync').onclick = resync;
 $('#newtok').onclick = () => { $('#setdlg').close(); showSetup(); };
 $('#forget').onclick = async () => {
   const unsent = (await dbAll('queue')).length;
@@ -515,7 +555,7 @@ $('#forget').onclick = async () => {
 // ---------------------------------------------------------------- editing: change records (Stage 4)
 // An edit never changes the log here. It becomes a change record (built by lite_api, legsync's format), kept in the
 // 'queue' store until GitHub has it in outbox/<device>/, and shown at once by replaying every record the Mac hasn't
-// taken in yet onto the snapshot (lite_api.overlay). The Mac takes them in (Publish > Sync) and sends the log back.
+// taken in yet onto the snapshot (lite_api.overlay). GitHub takes clean ones in (tools/take_in.py in the data repo); the Mac decides clashes.
 const dec = rec => JSON.parse(new TextDecoder().decode(rec.data));
 async function applyPending() {
   const taken = JSON.parse(META.taken || '{}'), done = (taken.records || {});
@@ -571,15 +611,33 @@ async function flush() {
       await dbPut('files', x.path, {sha: res.content.sha, data: bytes});
       META.list = [...(META.list || []).filter(e => e.path !== x.path), {path: x.path, sha: res.content.sha}];
       await dbPut('meta', 'list', META.list);
-      await dbDel('queue', x.path); QUEUED.delete(x.path);
+      await dbDel('queue', x.path); QUEUED.delete(x.path); sentNow = true;
     }
   } catch (e) { META.sendError = e.message; }
   finally { flushing = false; }
-  const left = (await dbAll('queue')).length;
-  status(left ? `${left} change${left > 1 ? 's' : ''} not sent yet: they go when online` : (META.online ? 'Up to date' : 'Offline: your saved copy'), null);
+  const left = (await dbAll('queue')).length, sent = sentNow;
+  sentNow = false;
+  status(left ? `${left} change${left > 1 ? 's' : ''} not sent yet: they go when online` : sent ? 'Sent: GitHub takes it in within a minute or so' : (META.online ? 'Up to date' : 'Offline: your saved copy'), null);
   if (rendered.changes) renderChanges();
+  if (sent) { clearTimeout(takenT); takenT = setTimeout(() => checkTaken(5), 40000); }
 }
 window.addEventListener('online', flush);
+// GitHub takes changes in by itself (7 Dec 2026): after sending, look for the new log now and then, and bring it in
+// when nothing is being edited (else say so: Settings > Update from GitHub, or it comes in at the next start).
+let sentNow = false, takenT = null;
+async function checkTaken(tries) {
+  if (!settings().token || !navigator.onLine) return;
+  try {
+    const r = await gh('/contents/snapshot/rev.json');
+    const had = (META.list || []).find(e => e.path === 'snapshot/rev.json');
+    if (had && r.sha !== had.sha) {
+      const busy = document.querySelector('dialog[open]') || (!$('#v-studio').hidden && WS.calc && WS.calc.dirty) || !$('#v-info').hidden || !$('#v-headers').hidden;
+      if (busy) { status('GitHub took your changes in: Settings › Update from GitHub to see them', null); return; }
+      status('GitHub took your changes in: updating…', null); resync(); return;
+    }
+  } catch (e) { /* offline or GitHub busy: try again */ }
+  if (tries > 1) takenT = setTimeout(() => checkTaken(tries - 1), 45000);
+}
 
 function field(label, id, val, extra = '', cls = '') {
   return `<label class="${cls}">${esc(label)}<input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
@@ -644,7 +702,7 @@ function openLegForm(id) {
     $('#formdlg').close();
     if (!(await record(r))) { status('Nothing changed.', null); return; }
     const newId = id || (LEGS.find(l => l.new && !LEGDLG_IDS.has(l.id)) || {}).id;
-    if ($('#legdlg').open && id) openLeg(id); else if (newId) openLeg(newId);
+    if (legShown() && id) openLeg(id); else if (newId) openLeg(newId);
   };
   quick($('#f_o_name'), () => TI.places); quick($('#f_d_name'), () => TI.places); quick($('#f_service'), () => TI.services);
   quick($('#f_people'), () => TI.people, {multi: true});
@@ -700,8 +758,9 @@ document.addEventListener('click', async e => {
   if (b.dataset.act === 'edit') openLegForm(id);
   if (b.dataset.act === 'room') openRoomForm(id, b.dataset.car || '', b.dataset.room || '');
   if (b.dataset.act === 'thread') openThreadForm(id, b.dataset.thread || '');
-  if (b.dataset.act === 'delete' && confirm(`Delete ${id}? The Mac takes it out when it takes this change in.`)) {
-    $('#legdlg').close(); await record(JSON.parse(api.rec_leg_delete(id)));
+  if (b.dataset.act === 'studio') { $('#legdlg').close(); WS.lid = id; localStorage.setItem('lite.ws', id); delete rendered.studio; show('studio'); }
+  if (b.dataset.act === 'delete' && confirm(`Delete ${id}? It goes when this change is taken in.`)) {
+    $('#legdlg').close(); if (isDesk()) { CURLEG = ''; $('#legbody').innerHTML = ''; } await record(JSON.parse(api.rec_leg_delete(id)));
   }
   if (b.dataset.act === 'discard' && confirm('Discard this change? It has not been sent.')) {
     await dbDel('queue', b.dataset.path); await refreshAll();
@@ -709,15 +768,15 @@ document.addEventListener('click', async e => {
 });
 
 function renderChanges() {
-  const STATUS = {ready: 'Waiting for the Mac', decide: 'The Mac will ask about this', waiting: 'Waits for another change',
-    done: 'Already in the log', gone: 'Its row is gone on the Mac', invalid: 'Unreadable'};
+  const STATUS = {ready: 'Goes in cleanly: GitHub takes it in', decide: 'Clashes with an edit on the Mac: the Mac will ask', waiting: 'Waits for another change',
+    done: 'Already in the log', gone: 'Its row is gone from the log', invalid: 'Unreadable'};
   const items = PENDING.map(it => ({...it, unsent: QUEUED.has(it.path)}));
   $('#v-changes').innerHTML = `<div class="panel"><h2>Changes not taken in yet</h2>
-    <p class="muted">Your edits wait here until the Mac takes them in (Publish → Sync on the Mac). Not sent: still on this device; they go to GitHub when online.</p>
+    <p class="muted">Sent edits are taken in on GitHub, usually within a minute, Mac on or not; one that clashes with an edit made on the Mac waits for the Mac (Publish → Sync there). Not sent: still on this device; they go to GitHub when online.</p>
     ${items.length ? items.map(it => `<div class="change"><span class="badge ${it.unsent ? 'pend' : 'new'}">${it.unsent ? 'Not sent' : 'Sent'}</span>
       <div>${esc(it.detail)}<div class="muted">${esc(STATUS[it.status] || it.status)} · ${esc(new Date(it.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}))}</div></div>
       <div>${it.unsent ? `<button class="btn ghost" data-act="discard" data-path="${esc(it.path)}">Discard</button>` : ''}</div></div>`).join('')
-      : '<p>Nothing waiting: the Mac has everything.</p>'}
+      : '<p>Nothing waiting: everything is in the log.</p>'}
     <div class="row" style="margin-top:10px"><button class="btn ghost" id="sendnow">Send now</button></div></div>`;
   $('#sendnow').onclick = () => flush();
 }
@@ -765,6 +824,7 @@ function roomPlan() {
       ${p.previous ? `<button class="btn" data-rcopy="${esc(p.previous.id)}">Copy from ${esc(p.previous.id)}</button>` : ''}
       ${p.sources.length ? `<select id="rsrc" aria-label="Copy rooms from a leg with the same cars"><option value="">Copy from a leg with the same cars (${p.sources.length})…</option>
         ${p.sources.map(x => `<option value="${esc(x.id)}">${esc(x.label)} · ${x.rooms} rooms</option>`).join('')}</select>` : ''}
+      <button class="btn ghost" data-fplan="${esc(p.id)}">Floor plan</button>
       <button class="btn ghost" id="rclear">Clear all rooms</button></div>
     ${p.previous && p.previous.left_out.length ? `<div class="muted">Copying from ${esc(p.previous.id)} would leave out: ${esc(p.previous.left_out.join(', '))}</div>` : ''}
     ${issues ? `<div style="margin:8px 0">${issues}</div>` : ''}
@@ -1390,7 +1450,7 @@ document.addEventListener('click', e => {
     mSave(); mapControls(); renderMap(); return;
   }
   if (e.target.id === 'mfit') { MAPST.view = null; mSave(); renderMap(); }
-  if (e.target.id === 'mzin' || e.target.id === 'mzout') zoomAt(null, e.target.id === 'mzin' ? 0.5 : 2);
+  if (e.target.id === 'mzin' || e.target.id === 'mzout') zoomAt($('#bigmap'), null, e.target.id === 'mzin' ? 0.5 : 2);
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'mlegs') { MAPST.net.legs = e.target.checked; mSave(); renderMap(); }
@@ -1409,28 +1469,29 @@ function inv(P, x, y) {
   const sl = (P.C - Math.pow(rho * P.n, 2)) / (2 * P.n);
   return [(P.lon0 + th / P.n) * 180 / Math.PI, Math.asin(Math.max(-1, Math.min(1, sl))) * 180 / Math.PI];
 }
-function mapP() { const svg = $('#bigmap svg[data-proj]'); return svg ? [svg, JSON.parse(svg.getAttribute('data-proj'))] : [null, null]; }
-function toMap(P, cx, cy) { const r = $('#bigmap').getBoundingClientRect(), k = P.W / r.width; return [(cx - r.left) * k, (cy - r.top) * k, k]; }
-function setView(P, x, y, f) {        // new centre (map px of the old map) and zoom factor (2 = twice as far out)
-  const ll = inv(P, x, y); MAPST.view = {lon: ll[0], lat: ll[1], mpp: RE / P.s * f, hmap: P.hmap}; mSave(); renderMap();
+// any map in a .zoomable box (data-zoom names what redraws it): pinch, drag, double-tap, trackpad pinch
+const ZOOM = {big: view => { MAPST.view = view; mSave(); renderMap(); }};
+function mapP(box) { const svg = box && box.querySelector('svg[data-proj]'); return svg ? [svg, JSON.parse(svg.getAttribute('data-proj'))] : [null, null]; }
+function toMap(box, P, cx, cy) { const r = box.getBoundingClientRect(), k = P.W / r.width; return [(cx - r.left) * k, (cy - r.top) * k, k]; }
+function setView(box, P, x, y, f) {   // new centre (map px of the old map) and zoom factor (2 = twice as far out)
+  const ll = inv(P, x, y); ZOOM[box.dataset.zoom]({lon: ll[0], lat: ll[1], mpp: RE / P.s * f, hmap: P.hmap});
 }
-function zoomAt(pt, f) {
-  const [svg, P] = mapP(); if (!P) return;
+function zoomAt(box, pt, f) {
+  const [svg, P] = mapP(box); if (!P) return;
   const c = [P.W / 2, P.top + P.hmap / 2], m = pt || c;
-  setView(P, m[0] + (c[0] - m[0]) * f, m[1] + (c[1] - m[1]) * f, f);
+  setView(box, P, m[0] + (c[0] - m[0]) * f, m[1] + (c[1] - m[1]) * f, f);
 }
 (function () {
   const ptrs = new Map(); let g = null, lastTap = 0;
-  const box = () => $('#bigmap');
   document.addEventListener('pointerdown', e => {
-    if (!e.target.closest('#bigmap')) return;
-    const [svg, P] = mapP(); if (!P) return;
+    const box = e.target.closest('.zoomable'); if (!box) return;
+    const [svg, P] = mapP(box); if (!P) return;
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-    box().setPointerCapture(e.pointerId);
+    box.setPointerCapture(e.pointerId);
     const pts = [...ptrs.values()], mid = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
     const dist = pts.length > 1 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) : 0;
-    g = {svg, P, mid0: mid, dist0: dist, mid, scale: 1, moved: false};
-    const r = box().getBoundingClientRect(); svg.style.transformOrigin = (mid[0] - r.left) + 'px ' + (mid[1] - r.top) + 'px';
+    g = {box, svg, P, mid0: mid, dist0: dist, mid, scale: 1, moved: false};
+    const r = box.getBoundingClientRect(); svg.style.transformOrigin = (mid[0] - r.left) + 'px ' + (mid[1] - r.top) + 'px';
   });
   document.addEventListener('pointermove', e => {
     if (!g || !ptrs.has(e.pointerId)) return;
@@ -1447,29 +1508,260 @@ function zoomAt(pt, f) {
     if (ptrs.size) return;                               // wait for the last finger
     const G = g; g = null;
     if (!G.moved) {                                      // a tap: two quick ones zoom in there
-      const now = Date.now(); if (now - lastTap < 350) { const p = toMap(G.P, e.clientX, e.clientY); zoomAt([p[0], p[1]], 0.5); lastTap = 0; } else lastTap = now;
+      const now = Date.now(); if (now - lastTap < 350) { const p = toMap(G.box, G.P, e.clientX, e.clientY); zoomAt(G.box, [p[0], p[1]], 0.5); lastTap = 0; } else lastTap = now;
       G.svg.style.transform = ''; return;
     }
-    const m0 = toMap(G.P, G.mid0[0], G.mid0[1]), m1 = toMap(G.P, G.mid[0], G.mid[1]), f = 1 / Math.max(0.05, G.scale);
+    const m0 = toMap(G.box, G.P, G.mid0[0], G.mid0[1]), m1 = toMap(G.box, G.P, G.mid[0], G.mid[1]), f = 1 / Math.max(0.05, G.scale);
     const c = [G.P.W / 2, G.P.top + G.P.hmap / 2];
-    setView(G.P, m0[0] - f * (m1[0] - c[0]), m0[1] - f * (m1[1] - c[1]), f);
+    setView(G.box, G.P, m0[0] - f * (m1[0] - c[0]), m0[1] - f * (m1[1] - c[1]), f);
   };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   let acc = null;
   document.addEventListener('wheel', e => {             // a trackpad pinch (ctrl + wheel); plain scrolling scrolls the page
-    if (!e.ctrlKey || !e.target.closest('#bigmap')) return;
-    const [svg, P] = mapP(); if (!P) return;
+    const box = e.target.closest('.zoomable');
+    if (!box || !(e.ctrlKey || document.body.classList.contains('desk'))) return;   // desktop mode: the wheel zooms, as on the Mac
+    const [svg, P] = mapP(box); if (!P) return;
     e.preventDefault();
-    if (!acc) acc = {svg, P, f: 1};
-    const p = toMap(P, e.clientX, e.clientY); acc.mx = p[0]; acc.my = p[1];
-    acc.f *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.01);
-    const r = box().getBoundingClientRect(); svg.style.transformOrigin = (e.clientX - r.left) + 'px ' + (e.clientY - r.top) + 'px'; svg.style.transform = `scale(${1 / acc.f})`;
+    if (!acc || acc.box !== box) acc = {box, svg, P, f: 1};
+    const p = toMap(box, P, e.clientX, e.clientY); acc.mx = p[0]; acc.my = p[1];
+    acc.f *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.01 : 0.004));
+    const r = box.getBoundingClientRect(); svg.style.transformOrigin = (e.clientX - r.left) + 'px ' + (e.clientY - r.top) + 'px'; svg.style.transform = `scale(${1 / acc.f})`;
     clearTimeout(acc.t);
-    acc.t = setTimeout(() => { const a = acc; acc = null; zoomAt([a.mx, a.my], a.f); }, 280);
+    acc.t = setTimeout(() => { const a = acc; acc = null; zoomAt(a.box, [a.mx, a.my], a.f); }, 280);
   }, {passive: false});
 })();
 // trip, person and leg maps follow the colouring chosen here (a leg's own map: by owner unless a richer one is chosen)
 const mini = () => (['flag', 'owner', 'operator', 'month'].includes(MAPST.mode) ? MAPST.mode : 'operator');
+
+// ---------------------------------------------------------------- Waypoint studio, as the Mac's (7 Dec 2026)
+// One leg split into timed stretches: arrive / leave at each point, dwell, runtime, miles and speed between them, with
+// suggested times by timetable, line speed or distance. Saved as an edit of the leg's hidden timing column.
+const WS = {lid: localStorage.getItem('lite.ws') || '', d: null, rows: [], method: '', calc: null, view: null, ask: null};
+ZOOM.studio = view => { WS.view = view; drawWsMap(); };
+function renderStudio() {
+  const legs = JSON.parse(api.ws_legs());
+  $('#v-studio').innerHTML = `<p class="muted">Split one leg into stretches between points along the way: when it arrived at and left each, how long it stood, the runtime and speed between them. It stays one leg, and none of this goes into the JCink post.</p>
+    <div class="row" style="margin-bottom:10px"><input id="ws_pick" placeholder="Type a leg: L118, a date, a train, a place" style="flex:1;min-width:240px">
+      <button class="btn ghost" id="ws_open">Open in Legs</button><span class="badge pend" id="ws_dirty" hidden>unsaved changes</span></div>
+    <div id="ws_body"></div>`;
+  quick($('#ws_pick'), () => legs, {onPick: it => wsLoad(it[0])});
+  $('#ws_open').onclick = () => WS.lid && openLeg(WS.lid);
+  if (WS.lid && legs.some(l => l[0] === WS.lid)) wsLoad(WS.lid); else $('#ws_body').innerHTML = '<p class="muted">Pick a leg, or press "Waypoint studio" on a leg.</p>';
+}
+function wsLoad(lid) {
+  WS.lid = lid; localStorage.setItem('lite.ws', lid);
+  WS.d = JSON.parse(api.ws_load(lid)); WS.rows = WS.d.rows.map(r => ({...r})); WS.view = null; WS.ask = null;
+  if (!WS.d.methods[WS.method]) WS.method = Object.keys(WS.d.methods)[0];
+  if ($('#ws_pick')) $('#ws_pick').value = WS.d.head;
+  wsBuild(); drawWsMap();
+}
+function wsBuild() {
+  const d = WS.d, n = WS.rows.length, inp = (i, k, ph, w) => `<input data-ws="${i}" data-k="${k}" value="${esc(WS.rows[i][k] || '')}" placeholder="${ph}" ${k === 'name' ? '' : 'inputmode="numeric"'} style="width:${w}">`;
+  const cells = g => ['day', 'dwell', 'run', 'mi', 'mph', 'flag'].map(k => k === 'dwell' && g > 0 && g <= n ? `<td>${inp(g - 1, 'dwell', 'mins', '5.5em')}</td>` : `<td class="${k === 'mi' || k === 'mph' ? 'n' : ''}" data-c="${g}:${k}"></td>`).join('');
+  const meth = Object.entries(d.methods);
+  $('#ws_body').innerHTML = `<h2>${esc(d.head)}</h2><p class="muted" style="margin-top:-4px">${esc(d.sub)}</p>
+    <div class="split ws-split"><div style="min-width:0">
+    <div style="overflow-x:auto"><table class="ws"><thead><tr><th>Point</th><th>Arrive</th><th>Leave</th><th>Day</th><th>Dwell</th><th>Runtime</th><th class="n">Miles</th><th class="n">mph</th><th></th><th></th></tr></thead><tbody>
+      <tr class="end"><td><b>${esc(d.origin[0])}</b></td><td></td><td class="mono">${esc(d.origin[1])}</td>${cells(0)}<td></td></tr>
+      ${WS.rows.map((r, i) => `<tr><td>${inp(i, 'name', 'place', '100%')}</td><td>${inp(i, 'arr', 'HHMM', '4.6em')}</td><td>${inp(i, 'dep', 'passed', '4.6em')}</td>${cells(i + 1)}
+        <td class="ws-act"><button class="wsb" data-wsact="use" data-i="${i}" title="Use the suggested time" hidden>✓</button><button class="wsb" data-wsact="up" data-i="${i}" title="Move up">↑</button><button class="wsb" data-wsact="down" data-i="${i}" title="Move down">↓</button><button class="wsb" data-wsact="rm" data-i="${i}" title="Remove">✕</button></td></tr>`).join('')}
+      <tr class="end"><td><b>${esc(d.dest[0])}</b></td><td class="mono">${esc(d.dest[1])}</td><td></td>${cells(n + 1)}<td></td></tr></tbody></table></div>
+    <div class="row" style="margin:8px 0"><button class="btn ghost" data-wsact="add">+ Add a point</button>
+      ${d.via ? `<button class="btn ghost" data-wsact="via">Add the post's Via points</button>` : ''}
+      ${d.has_tt ? `<button class="btn ghost" data-wsact="tt">Fill from the timetable</button><button class="btn ghost" data-wsact="tt2">… shifted by how late it left</button>` : ''}
+      <button class="btn ghost" data-wsact="clear">Clear</button></div>
+    <div class="row" id="ws_sbar" style="margin-bottom:8px"><button class="btn ghost" data-wsact="useall" id="ws_useall">Use suggested times</button>
+      ${meth.length > 1 ? `<span class="muted">Suggest by</span><div class="seg" id="ws_how">${meth.map(([k, l]) => `<button data-k="${k}" aria-pressed="${k === WS.method}">${esc(l)}</button>`).join('')}</div>` : ''}</div>
+    <div id="ws_sum" class="ws-sum"></div><div id="ws_ask"></div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-wsact="save" id="ws_save">Save timing</button><button class="btn ghost" data-wsact="revert">Revert</button>
+      <button class="btn ghost" data-wsact="moving" id="ws_move" hidden></button><button class="btn ghost" data-wsact="clock" id="ws_clock" hidden></button></div>
+    <p class="muted">Type times as HHMM, local at each point; the day (+1) works itself out from the order. Dwell is minutes: with an arrive time it gives the leave time; on a point with no times, the suggestions plan that stop in. Miles come from the map route, scaled to the leg's logged miles.</p>
+    </div><div style="min-width:0"><div class="map zoomable" id="ws_map" data-zoom="studio"><p class="muted" style="padding:10px">Drawing the map…</p></div>
+      <p class="muted" id="ws_mapnote"></p><div id="ws_own"></div></div></div>`;
+  for (const el of document.querySelectorAll('#ws_body input[data-k=name]')) quick(el, () => WS.d.suggest.map(x => [x, x, [], 1]).concat(TI.places));
+  wsCalc();
+}
+let wsT = null;
+function wsCalc() {
+  const c = WS.calc = JSON.parse(api.ws_calc(WS.lid, JSON.stringify(WS.rows), WS.method));
+  c.cells.forEach((x, g) => {
+    for (const k of ['day', 'dwell', 'run', 'mi', 'mph', 'flag']) {
+      const td = document.querySelector(`#ws_body [data-c="${g}:${k}"]`); if (!td) continue;
+      td.textContent = (x.grey.includes(k) ? '≈' : '') + x[k]; td.classList.toggle('grey', x.grey.includes(k));
+    }
+    const i = g - 1; if (i < 0 || i >= WS.rows.length) return;
+    const q = k => document.querySelector(`#ws_body input[data-ws="${i}"][data-k="${k}"]`);
+    q('arr').placeholder = x.sug ? '≈' + x.sug[0] : 'HHMM'; q('dep').placeholder = x.sug ? (x.sug[1] ? '≈' + x.sug[1] : 'passed') : 'passed';
+    q('dwell').placeholder = x.dwell_ph;
+    document.querySelector(`#ws_body [data-wsact=use][data-i="${i}"]`).hidden = !x.sug;
+  });
+  $('#ws_sum').innerHTML = c.summary + c.problems.map(p => `<br><span class="bad">⚠ ${esc(p)}</span>`).join('');
+  $('#ws_useall').hidden = !Object.keys(c.sugg).length; $('#ws_sbar').hidden = !c.show_sugg_bar && !$('#ws_how');
+  $('#ws_move').hidden = !c.dur_move; $('#ws_move').textContent = c.dur_move; $('#ws_clock').hidden = !c.dur_clock; $('#ws_clock').textContent = c.dur_clock;
+  $('#ws_save').disabled = !c.dirty; $('#ws_dirty').hidden = !c.dirty;
+}
+function drawWsMap() {
+  setTimeout(() => {
+    const m = JSON.parse(api.ws_map(WS.lid, WS.view ? JSON.stringify(WS.view) : ''));
+    $('#ws_map').innerHTML = m.svg;
+    $('#ws_mapnote').textContent = 'Coloured by track owner. Saved timing points show as small squares. Pinch or drag to zoom and move' + (WS.view ? ' (zoomed: pick the leg again to fit).' : '.');
+    const o = m.own;
+    $('#ws_own').innerHTML = !o ? '' : o.error ? `<p class="muted">Whose track: ${esc(o.error)}</p>` : `<div class="panel" style="margin-top:8px">
+      <b>Likely operators</b> <span class="muted">· own or have rights over more than half the route</span><div>${o.likely.map(([n, p]) => `<span class="chip"><b>${esc(n)}</b> ${Math.round(p)}%</span>`).join('') || '<span class="muted">no railroad has rights over most of it</span>'}</div>
+      ${o.near.length ? `<p class="muted">also some of it: ${o.near.map(([n, p]) => esc(n) + ' ' + Math.round(p) + '%').join(', ')}</p>` : ''}
+      <h2 style="margin-top:10px">Whose track</h2><p class="muted">${esc(WS.lid)} · map route ${num(o.total)} mi · owners as the rail network records them</p>
+      ${table(['', 'Owner', 'Miles', 'Share', 'Lines'], o.owners.map(g => [`<span style="display:inline-block;width:60px;height:8px;border-radius:4px;background:var(--line)"><span style="display:block;height:8px;border-radius:4px;width:${Math.max(2, g.pct)}%;background:${esc(g.colour)}"></span></span>`,
+        `<b>${esc(g.name)}</b>${g.name !== g.marks ? ` <span class="muted">(${esc(g.marks)})</span>` : ''}`, num(g.miles), Math.round(g.pct) + '%',
+        `<span class="muted">${g.lines.map(([n, m_]) => esc(n) + ' ' + num(m_)).join(' · ')}${g.more ? ` · +${g.more} more` : ''}${g.rights.length ? `<br>others with rights: ${esc(g.rights.join(', '))}` : ''}</span>`])
+        .concat(o.small[0] ? [['', `<span class="muted">${o.small[0]} other${o.small[0] !== 1 ? 's' : ''}</span>`, (+o.small[1]).toFixed(1), '', `<span class="muted">${esc(o.small[2])}</span>`]] : []), [2, 3])}
+      ${o.notes.map(n => `<p class="bad">${esc(n)}</p>`).join('')}</div>`;
+  }, 30);
+}
+async function wsSave(how, useSugg) {
+  let r;
+  try { r = JSON.parse(api.rec_timing(WS.lid, JSON.stringify(WS.rows), WS.method, how, !!useSugg)); }
+  catch (e) { status(String(e.message || e).split('\n').filter(Boolean).pop(), null); return; }
+  WS.ask = null; $('#ws_ask').innerHTML = '';
+  if (!(await record(r))) { status('Nothing changed.', null); return; }
+}
+document.addEventListener('input', e => {
+  const t = e.target.closest('#ws_body input[data-ws]'); if (!t) return;
+  WS.rows[+t.dataset.ws][t.dataset.k] = t.value.trim();
+  clearTimeout(wsT); wsT = setTimeout(wsCalc, 180);
+});
+document.addEventListener('click', e => {
+  const h = e.target.closest('#ws_how [data-k]'); if (h) { WS.method = h.dataset.k; document.querySelectorAll('#ws_how button').forEach(b => b.setAttribute('aria-pressed', b === h)); wsCalc(); return; }
+  const b = e.target.closest('#ws_body [data-wsact]'); if (!b) return;
+  const a = b.dataset.wsact, i = +b.dataset.i, R = WS.rows;
+  if (a === 'add') { R.push({name: '', arr: '', dep: '', dwell: ''}); wsBuild(); setTimeout(() => { const el = document.querySelector(`#ws_body input[data-ws="${R.length - 1}"][data-k=name]`); el && el.focus(); }, 30); }
+  if (a === 'up' && i > 0) { [R[i - 1], R[i]] = [R[i], R[i - 1]]; wsBuild(); }
+  if (a === 'down' && i < R.length - 1) { [R[i + 1], R[i]] = [R[i], R[i + 1]]; wsBuild(); }
+  if (a === 'rm') { R.splice(i, 1); wsBuild(); }
+  if (a === 'clear') { WS.rows = []; wsBuild(); }
+  if (a === 'revert') wsLoad(WS.lid);
+  if (a === 'via') { const v = JSON.parse(api.ws_add_via(WS.lid, JSON.stringify(R))); WS.rows = v.rows; wsBuild(); status(v.added ? `Added ${v.added} Via point${v.added !== 1 ? 's' : ''}.` : 'They are all here already.', null); }
+  if (a === 'tt' || a === 'tt2') { const v = JSON.parse(api.ws_fill_tt(WS.lid, a === 'tt2')); if (v.rows.length) { WS.rows = v.rows; wsBuild(); } status(v.note, null); }
+  if (a === 'use' || a === 'useall') {
+    for (const [k, t] of Object.entries(WS.calc.sugg)) if (a === 'useall' || +k === i) { R[+k].arr = t[0]; R[+k].dep = t[1] || ''; }
+    wsBuild();
+  }
+  if (a === 'save') {
+    const un = WS.calc.untimed; if (!un.length) { wsSave('save'); return; }
+    const covered = un.filter(k => WS.calc.sugg[k]);
+    $('#ws_ask').innerHTML = `<div class="panel" style="margin-top:10px">${un.length} point${un.length !== 1 ? 's have' : ' has'} no time yet: ${esc(un.map(k => R[k].name).join(', '))}.
+      <p class="muted">${covered.length ? 'Save with the suggested (grey ≈) times for them?' + (covered.length === un.length ? '' : ' Any without a suggestion are left out of the save.') : 'There are no suggested times for them, so saving leaves them out.'}</p>
+      <div class="row"><button class="btn" data-wsact="${covered.length ? 'save_sugg' : 'save_plain'}">${covered.length ? 'Use suggested times and save' : 'Save without them'}</button><button class="btn ghost" data-wsact="noask">Go back</button></div></div>`;
+  }
+  if (a === 'save_sugg') wsSave('save', true);
+  if (a === 'save_plain') wsSave('save', false);
+  if (a === 'noask') $('#ws_ask').innerHTML = '';
+  if (a === 'moving') wsSave('moving');
+  if (a === 'clock') wsSave('clock');
+});
+
+// ---------------------------------------------------------------- Floor plans, as the Mac's Rooms tab (7 Dec 2026)
+// Who sleeps where on a leg, drawn on the cars' plans (floorplan.build); Save PNG shares or downloads the picture,
+// one leg or every roomed leg in the period.
+async function fpPng(id) {
+  const r = JSON.parse(api.fp_leg(id));
+  const url = URL.createObjectURL(new Blob([r.svg], {type: 'image/svg+xml'}));
+  const img = new Image(); img.src = url; await img.decode();
+  const c = document.createElement('canvas'); c.width = r.w; c.height = r.h;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, r.w, r.h); URL.revokeObjectURL(url);
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+  return new File([blob], r.file, {type: 'image/png'});
+}
+async function fpSave(ids) {
+  status(`Drawing ${ids.length} floor plan${ids.length !== 1 ? 's' : ''}…`, null);
+  const files = [];
+  for (const id of ids) files.push(await fpPng(id));
+  status(`${files.length} floor plan${files.length !== 1 ? 's' : ''} ready.`, null);
+  if (navigator.canShare && navigator.canShare({files})) { try { await navigator.share({files}); return; } catch (err) { if (err.name === 'AbortError') return; } }
+  for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); await new Promise(ok => setTimeout(ok, 250)); }
+}
+function openFloorPlan(id) {
+  const r = JSON.parse(api.fp_leg(id));
+  $('#formbody').oninput = null;
+  $('#formbody').innerHTML = `<h2>Floor plan · ${esc(id)}</h2>
+    ${r.missing ? '<p class="warn">The floor plans haven\'t come from the Mac yet: they arrive with its next send after the code update.</p>' : ''}
+    <div style="background:#fff;border-radius:8px;overflow:auto;max-height:70vh">${r.svg.replace('<svg ', '<svg style="width:100%;height:auto;display:block" ')}</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="fp_one">Save PNG</button>
+      <button class="btn ghost" id="fp_all">Save every roomed leg in this period</button><button class="btn ghost" id="fp_close">Close</button></div>
+    <p class="muted">${esc(r.file)} · ${r.w} × ${r.h}. Save shares the picture (or downloads it), as the Mac saves it in Floor Plans/Occupancy.</p>`;
+  $('#fp_one').onclick = () => fpSave([id]);
+  $('#fp_all').onclick = () => fpSave(JSON.parse(api.fp_legs(RPERIOD)));
+  $('#fp_close').onclick = () => $('#formdlg').close();
+  if (!$('#formdlg').open) $('#formdlg').showModal();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-fplan]'); if (b) openFloorPlan(b.dataset.fplan); });
+
+// ---------------------------------------------------------------- Layout: Touch or Desktop, chosen by hand (7 Dec 2026)
+// Desktop is for the iPad with a keyboard and trackpad, or the Fold on DeX: denser, the leg beside the list instead
+// of over it, the map's legend beside the map, the scroll wheel zooms maps, and keys for most things (? lists them).
+const LAYOUTS = {touch: ['Touch', 'Big targets, a leg opens over the list. For fingers.'],
+  desk: ['Desktop', 'Denser, the leg opens beside the list, the wheel zooms maps, keyboard shortcuts (?). For a keyboard and trackpad, or DeX.']};
+let CURLEG = '';
+const isDesk = () => document.body.classList.contains('desk');
+const legShown = () => isDesk() ? !!CURLEG && !!$('#legbody').innerHTML : $('#legdlg').open;
+function applyLayout() {
+  const m = LAYOUTS[localStorage.getItem('lite.layout')] ? localStorage.getItem('lite.layout') : 'touch', desk = m === 'desk';
+  document.body.classList.toggle('desk', desk);
+  $('#laybtn').textContent = LAYOUTS[m][0] + ' ▾';
+  const body = $('#legbody');
+  if (desk && body.parentElement.id !== 'legpane') { if ($('#legdlg').open) $('#legdlg').close(); $('#legpane').appendChild(body); }
+  if (!desk && body.parentElement.id === 'legpane') { $('#legdlg').prepend(body); body.innerHTML = ''; CURLEG = ''; }
+  $('#legpane').hidden = !desk;
+  if (desk && !CURLEG) $('#legbody').innerHTML = '<p class="muted">Pick a leg (or press j / k).</p>';
+  if (api) { for (const k in rendered) delete rendered[k]; if (!$('#supers').hidden) show(localStorage.getItem('lite.view') || 'home'); }
+}
+function setLayout(m) { localStorage.setItem('lite.layout', m); $('#laymenu').hidden = true; applyLayout(); status(`${LAYOUTS[m][0]} layout.`, null); }
+$('#laybtn').onclick = e => {
+  const cur = document.body.classList.contains('desk') ? 'desk' : 'touch';
+  $('#laymenu').innerHTML = Object.entries(LAYOUTS).map(([k, [l, d]]) => `<button role="menuitemradio" aria-checked="${k === cur}" data-lay="${k}"><b>${l}</b><span>${esc(d)}</span></button>`).join('');
+  $('#laymenu').hidden = !$('#laymenu').hidden; e.stopPropagation();
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-lay]'); if (b) setLayout(b.dataset.lay); else if (!e.target.closest('#laymenu')) $('#laymenu').hidden = true; });
+const _openLeg = openLeg;
+openLeg = function (id) {                     // desktop: the leg shows beside the list, on the Legs tab
+  CURLEG = id;
+  if (isDesk() && (localStorage.getItem('lite.view') || '') !== 'legs') { show('legs'); }
+  _openLeg(id);
+  if (isDesk()) document.querySelectorAll('#leglist [data-leg]').forEach(x => x.setAttribute('aria-current', x.dataset.leg === id));
+};
+const _renderLegs = renderLegs;
+renderLegs = function () {
+  _renderLegs();
+  if (isDesk() && CURLEG) { if (LEGS.some(l => l.id === CURLEG)) openLeg(CURLEG); else { CURLEG = ''; $('#legbody').innerHTML = ''; } }
+};
+const SHORTCUTS = [['?', 'These shortcuts'], ['/', 'Search or type in this tab'], ['n', 'New leg'], ['j / k', 'Next / previous leg'],
+  ['e', 'Edit the leg'], ['w', 'Waypoint studio for the leg'], ['r', 'Add a room on the leg'], ['m', 'Maps'], ['Option+1…7', 'A section'],
+  ['Option+[ / ]', 'The tab before / after'], ['⌘S or Ctrl+S', 'Save (a form, the studio)'], ['⌘↵ or Ctrl+↵', 'Save a form'], ['Esc', 'Close or leave a box']];
+document.addEventListener('keydown', e => {
+  if (!isDesk() || !api) return;
+  const mod = e.metaKey || e.ctrlKey, dlg = document.querySelector('dialog[open]');
+  if (mod && (e.key === 's' || (e.key === 'Enter' && dlg))) {           // save
+    const b = dlg ? (dlg.querySelector('#f_save, [data-save], .btn:not(.ghost):not([disabled])')) : (!$('#v-studio').hidden && !$('#ws_save').disabled ? $('#ws_save') : null);
+    if (b) { e.preventDefault(); b.click(); }
+    return;
+  }
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (e.key === 'Escape' && typing) { document.activeElement.blur(); return; }
+  if (typing || dlg || mod || e.altKey) return;
+  const view = localStorage.getItem('lite.view') || 'home';
+  if (e.key === '/') { const i = document.querySelector('main > section:not([hidden]) input:not([type=checkbox])'); if (i) { e.preventDefault(); i.focus(); i.select && i.select(); } }
+  else if (e.key === '?') { e.preventDefault(); $('#formbody').oninput = null; $('#formbody').innerHTML = `<h2>Keyboard shortcuts</h2>${table(['Key', ''], SHORTCUTS.map(([k, d]) => [`<kbd>${esc(k)}</kbd>`, esc(d)]))}<div class="row" style="margin-top:10px"><button class="btn ghost" onclick="this.closest('dialog').close()">Close</button></div>`; $('#formdlg').showModal(); }
+  else if (e.key === 'n') { e.preventDefault(); openLegForm(); }
+  else if (e.key === 'm') show('map');
+  else if ((e.key === 'j' || e.key === 'k') && (view === 'legs' || !CURLEG)) {
+    const ids = [...document.querySelectorAll('#leglist [data-leg]')].map(x => x.dataset.leg); if (!ids.length) { show('legs'); return; }
+    const i = ids.indexOf(CURLEG), nx = ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? 0 : i + (e.key === 'j' ? 1 : -1)))];
+    openLeg(nx); const el = document.querySelector(`#leglist [data-leg="${nx}"]`); el && el.scrollIntoView({block: 'nearest'});
+  }
+  else if (CURLEG && e.key === 'e') openLegForm(CURLEG);
+  else if (CURLEG && e.key === 'r') openRoomForm(CURLEG, '', '');
+  else if (CURLEG && e.key === 'w') { WS.lid = CURLEG; localStorage.setItem('lite.ws', CURLEG); delete rendered.studio; show('studio'); }
+});
+applyLayout();
 
 // keep the two tab rows just under the header, whatever its height (it changes with the width, the Fold's two screens)
 new ResizeObserver(() => { const r = document.documentElement.style;

@@ -10,6 +10,7 @@ Mac. Until then the page shows the log as it will be: the snapshot's synced file
 every change not yet taken in onto them with legsync.review, the same code the Mac uses. New legs and threads show
 their likely L-/T-numbers (TENT), but every record refers to them by their provisional id.
 """
+import html
 import json
 import re
 from datetime import date, datetime
@@ -145,7 +146,7 @@ def leg(leg_id: str) -> str:
                for t in LOG.threads if t.leg_id == leg_id or leg_id in (t.layover or '')]
     t = _trip_index().get(leg_id)
     return dumps({'leg': row, 'from': l.o.name, 'to': l.d.name, 'dep': _hm(l.o.time), 'arr': _hm(l.d.time),
-                  'cost': c, 'rooms': rooms, 'threads': threads, 'new': leg_id in TENT,
+                  'cost': c, 'rooms': rooms, 'threads': threads, 'new': leg_id in TENT, 'timing_n': len(l.timing_points),
                   'pending': leg_id in PENDING['targets'], 'cars': _cars(l),
                   'trip': {'id': t['id'], 'name': t.get('name') or ''} if t else None})
 
@@ -1115,3 +1116,333 @@ def map_draw(spec_json: str) -> str:
     P = dict(getattr(MAP, 'last_view', {}) or {})
     out['across'] = round(3958.8 / P['s'] * P['W']) if P.get('s') else None
     return dumps(out)
+
+
+# ------------------------------------------------------------------ Waypoint studio, as the Mac's (7 Dec 2026)
+# The same engine calls as log_studio.WaypointStudio: rows are [{'name', 'arr', 'dep', 'dwell'}] for the points
+# between origin and destination; nothing is saved until rec_timing makes the record.
+def _hhmm(t) -> str:
+    return f'{t[0]:02d}{t[1]:02d}' if t else ''
+
+
+def _parse_hhmm(text: str):
+    t = (text or '').replace(':', '').strip()
+    if len(t) in (3, 4) and t.isdigit():
+        h, m = int(t[:-2]), int(t[-2:])
+        if h < 24 and m < 60:
+            return h, m
+    return None
+
+
+def ws_legs() -> str:
+    """Every leg, newest first, for the quick-typed picker: [id, label, keys, weight]."""
+    out = []
+    for l in reversed(LOG.legs):
+        n = len(l.timing_points)
+        out.append([l.leg_id, f'{l.leg_id} · {l.date} · {l.service} · {l.o.name} → {l.d.name}'
+                    + (f' · {n} timing point{"s" if n != 1 else ""}' if n else ''), [l.leg_id], 2 if n else 1])
+    return dumps(out)
+
+
+def ws_load(leg_id: str) -> str:
+    leg = LOG.leg(leg_id)
+    rows = [{'name': p.name, 'arr': _hhmm(p.arr) if p.arr else '',
+             'dep': _hhmm(p.dep) if p.dep and p.dep != p.arr else '', 'dwell': ''} for p in leg.timing_points]
+    has_tt = bool(MAP.stops_between(leg)) if MAP.available() else False
+    methods = {'timetable': 'Timetable'} if has_tt else {}
+    if MAP.available() and MAP.minutes_per_mile() is not None:
+        methods['speed'] = 'Line speed'
+    methods['distance'] = 'Distance'
+    sub = (f'Leaves {_hhmm(leg.o.time) or "----"}, arrives {_hhmm(leg.d.time) or "----"}'
+           + (f' +{leg.d.time[2]}' if leg.d.time and leg.d.time[2] else '')
+           + f' · {lk.fmt_miles(leg.miles)} mi · {leg.duration}'
+           + (f' · in the post: Via {", ".join(w.name for w in leg.waypoints)}' if leg.waypoints else ''))
+    return dumps({'leg': leg_id, 'rows': rows, 'saved': lk.render_timing(leg.timing_points),
+                  'head': f'{leg.leg_id} · {leg.date} · {leg.service} · {leg.o.name} → {leg.d.name}', 'sub': sub,
+                  'origin': [leg.o.name, _hhmm(leg.o.time)], 'dest': [leg.d.name, _hhmm(leg.d.time)],
+                  'has_tt': has_tt, 'methods': methods, 'via': bool(leg.waypoints),
+                  'suggest': list(dict.fromkeys([w.name for w in leg.waypoints] + LOG.waypoint_suggestions()))})
+
+
+def _ws_points(leg, rows):
+    entries, idx, bad = [], [], []
+    for i, r in enumerate(rows):
+        if not r.get('name'):
+            continue
+        _, a, d, w = lk.studio_entry(r['name'], r.get('arr', ''), r.get('dep', ''), r.get('dwell', ''))
+        for txt in (r.get('arr', ''), r.get('dep', '')):
+            if txt and _parse_hhmm(txt) is None:
+                bad.append(f'{r["name"]}: "{txt}" isn\'t a time (HHMM)')
+        if (r.get('dwell') or '').strip() and w is None:
+            bad.append(f'{r["name"]}: dwell "{r["dwell"]}" isn\'t minutes (e.g. 8, or 1:05)')
+        elif w is not None and _parse_hhmm(r.get('arr')) and _parse_hhmm(r.get('dep')):
+            a_, d_ = _parse_hhmm(r['arr']), _parse_hhmm(r['dep'])
+            given = (d_[0] * 60 + d_[1] - a_[0] * 60 - a_[1]) % 1440
+            if given != w:
+                bad.append(f'{r["name"]}: the dwell you typed ({w} mins) is ignored; its times give {given} mins')
+        entries.append((r['name'], a, d))
+        idx.append(i)
+    return LOG.infer_timing(leg, entries), idx, bad
+
+
+def _ws_complete(tl, pts) -> bool:
+    return bool(pts) and not tl['problems'] and all(p.arr is not None for p in pts) \
+        and tl['span'] is not None and tl['moving'] + tl['dwell'] == tl['span']
+
+
+def _ws_untimed(rows) -> list:
+    out = []
+    for i, r in enumerate(rows):
+        if r.get('name'):
+            _, a, d, _ = lk.studio_entry(r['name'], r.get('arr', ''), r.get('dep', ''), r.get('dwell', ''))
+            if a is None and d is None:
+                out.append(i)
+    return out
+
+
+def ws_calc(leg_id: str, rows_json: str, method: str = 'timetable') -> str:
+    """Everything the studio shows for these rows: per grid row (origin, each point, destination) the day, dwell,
+    runtime, miles, mph and whether it's suggested (grey ≈); suggested times; the summary; problems; the timing text."""
+    leg = LOG.leg(leg_id)
+    rows = json.loads(rows_json or '[]')
+    pts, idx, bad = _ws_points(leg, rows)
+    tl_real = LOG.timeline(leg, pts)
+    try:
+        sugg = MAP.suggest_times(leg, rows, method=method or 'timetable') if MAP.available() else \
+            {'times': {}, 'note': '', 'missing': []}
+    except Exception as e:
+        sugg = {'times': {}, 'note': f'couldn\'t suggest times ({type(e).__name__})', 'missing': []}
+    sug = {int(k): v for k, v in (sugg.get('times') or {}).items()}
+    merged = [dict(r, arr=sug[i][0], dep=sug[i][1]) if i in sug else r for i, r in enumerate(rows)]
+    pts_m, idx, _ = _ws_points(leg, merged)
+    tl = LOG.timeline(leg, pts_m)
+    trows = tl['rows']
+    grid_of = [0] + [k + 1 for k in idx] + [len(rows) + 1]
+    row_of = [None] + list(idx) + [None]
+    cells = [{'day': '', 'dwell': '', 'run': '', 'mi': '', 'mph': '', 'flag': '', 'grey': [], 'dwell_ph': 'mins',
+              'sug': sug.get(g - 1)} for g in range(len(rows) + 2)]
+    along = MAP.along_route(leg, [r['name'] for r in trows[1:-1]]) if MAP.available() else None
+    try:
+        logged = float(leg.miles)
+    except ValueError:
+        logged = None
+    cum = None
+    if along:
+        cum = [0.0] + along['cum'] + [along['total']]
+        if logged and along['total']:
+            cum = [None if v is None else v * logged / along['total'] for v in cum]
+    base = lk.parse_date(leg.date)
+    last_mi = 0.0 if cum else None
+    off_map = []
+    for k, r in enumerate(trows):
+        c = cells[grid_of[k]]
+        is_s = row_of[k] in sug
+        prev_s = k > 0 and row_of[k - 1] in sug
+        t = r['arr'] or r['dep']
+        if t is not None:
+            day = (t.date() - base).days
+            c['day'] = t.strftime('%Z') + (f' +{day}' if day else '')
+        if 0 < grid_of[k] <= len(rows):
+            dw = r['dwell'] if r['dwell'] is not None and r['dwell'] > 0 else None
+            c['dwell_ph'] = (('≈' if is_s else '') + f'{dw} min') if dw else 'mins'
+        elif r['dwell'] is not None and r['dwell'] > 0:
+            c['dwell'] = lk.fmt_duration(r['dwell'])
+        if r['run'] is not None:
+            c['run'] = lk.fmt_duration(r['run']) if r['run'] >= 0 else '⚠ ' + lk.fmt_duration(-r['run'])
+        if cum is not None and k > 0:
+            if cum[k] is None:
+                off_map.append(r['name'])
+            elif last_mi is not None:
+                seg = cum[k] - last_mi
+                c['mi'] = f'{seg:,.0f}' if seg >= 10 else f'{seg:.1f}'
+                if r['run']:
+                    c['mph'] = f'{seg / (r["run"] / 60):.0f}'
+                last_mi = cum[k]
+        if r['in_post']:
+            c['flag'] = 'in post'
+        c['grey'] = [x for x in (('day', 'dwell', 'run', 'mi', 'mph') if is_s else ('run', 'mi', 'mph') if prev_s else ())
+                     if c[x]]
+    moving, dwell, span = tl_real['moving'], tl_real['dwell'], tl_real['span']
+    parts = [f'<b>{len(pts)}</b> point{"s" if len(pts) != 1 else ""} · moving <b>{lk.fmt_duration(moving)}</b> · '
+             f'standing <b>{lk.fmt_duration(dwell)}</b>']
+    if span is not None and pts:
+        ok = moving + dwell == span
+        parts.append(f'<span class="{"ok" if ok else "bad"}">{"✓" if ok else "⚠"} adds up to '
+                     f'{lk.fmt_duration(moving + dwell)}; the leg runs {lk.fmt_duration(span)}</span>')
+    if cum is None and pts:
+        parts.append('<span class="muted">no map route for this leg yet, so no miles</span>')
+    problems = bad + [p_ for p_ in tl_real['problems'] if not p_.endswith('has no time')]
+    untimed = [r['name'] for r in tl_real['rows'][1:-1] if r['arr'] is None]
+    if sug:
+        parts.append(f'<span class="sugg">≈ {len(sug)} suggested time{"s" if len(sug) != 1 else ""} (grey): '
+                     f'{html.escape(sugg.get("note", ""))}. Use them with ✓ or "Use suggested times".</span>')
+    elif untimed and sugg.get('note'):
+        parts.append(f'<span class="muted">No suggestions: {html.escape(sugg["note"])}</span>')
+    missing = [m_ for m_ in sugg.get('missing', []) if m_ in untimed and m_ not in off_map]
+    if missing:
+        problems.append('no suggestion for ' + ', '.join(missing) + ' (not on the map yet, or out of order)')
+    leftover = [n_ for n_ in untimed if n_ not in missing and n_ not in off_map
+                and not any(rows[i_]['name'] == n_ for i_ in sug)]
+    if leftover:
+        problems.append(('still needs a time: ' if sug else 'needs a time: ') + ', '.join(leftover))
+    if off_map:
+        problems.append('not on the map, or off this leg\'s route: ' + ', '.join(off_map)
+                        + '. Use a station, a known place or "lat, lon" (new places are looked up on the Mac).')
+    stated = lk.parse_duration(leg.duration)
+    complete = _ws_complete(tl_real, pts)
+    if span is not None:
+        kind = ('the clock time' if stated == span else
+                'the moving time' if complete and stated == moving else 'neither the clock nor the moving time')
+        parts.append(f'Leg duration: <b>{html.escape(leg.duration or "none")}</b>, {kind} '
+                     f'(clock {lk.fmt_duration(span)}' + (f', moving {lk.fmt_duration(moving)}' if complete else '') + ')')
+    text = lk.render_timing(pts)
+    return dumps({'cells': cells, 'sugg': {str(k): v for k, v in sug.items()}, 'summary': '<br>'.join(parts),
+                  'problems': problems, 'text': text, 'dirty': text != lk.render_timing(leg.timing_points),
+                  'untimed': _ws_untimed(rows), 'show_sugg_bar': bool(untimed),
+                  'dur_move': f'Duration = moving time ({lk.fmt_duration(moving)})' if complete and stated != moving else '',
+                  'dur_clock': f'Duration = clock time ({lk.fmt_duration(span)})' if span is not None and stated != span else ''})
+
+
+def ws_fill_tt(leg_id: str, shift: bool = False) -> str:
+    leg = LOG.leg(leg_id)
+    res = MAP.timetable_entries(leg, shift=bool(shift))
+    rows = [{'name': n, 'arr': f'{a[0]:02d}{a[1]:02d}', 'dep': f'{d[0]:02d}{d[1]:02d}' if d else '', 'dwell': ''}
+            for n, a, d in res['entries']]
+    note = (f'Filled {len(rows)} stops from the {res["note"]}' + (' (times shifted to match)' if shift and res.get('lateness')
+                                                                  else '') + '. Edit them to what happened.') if rows else res['note']
+    return dumps({'rows': rows, 'note': note})
+
+
+def ws_add_via(leg_id: str, rows_json: str) -> str:
+    leg = LOG.leg(leg_id)
+    rows = json.loads(rows_json or '[]')
+    pts, idx, _ = _ws_points(leg, rows)
+    tl = LOG.timeline(leg, pts)['rows'][1:-1]
+    times = {idx[k]: (r['arr'] or r['dep']) for k, r in enumerate(tl)}
+    added = 0
+    for w in leg.waypoints:
+        if any(LOG._same_point(w.name, r['name']) for r in rows if r.get('name')):
+            continue
+        t = LOG.waypoint_time(leg, w)
+        row = {'name': w.name, 'arr': _hhmm(w.time) if w.time else '', 'dep': '', 'dwell': ''}
+        at = next((i for i in range(len(rows)) if t is not None and times.get(i) is not None and times[i] > t), len(rows))
+        rows.insert(at, row)
+        times = {(k + 1 if k >= at else k): v for k, v in times.items()}
+        times[at] = t
+        added += 1
+    return dumps({'rows': rows, 'added': added})
+
+
+def ws_map(leg_id: str, view_json: str = '') -> str:
+    """The leg's own map coloured by track owner, and whose track it runs on (as the Mac's own_html)."""
+    leg = LOG.leg(leg_id)
+    view = json.loads(view_json) if view_json else None
+    svg = MAP.svg(f'leg:{leg_id}', highlight=leg_id, width=460, view=view, by_owner=True,
+                  title=f'{leg_id} · {leg.o.name.split(",")[0]} → {leg.d.name.split(",")[0]}')
+    own = None
+    try:
+        o = MAP.ownership(leg)
+    except Exception as e:
+        o, own = None, {'error': type(e).__name__}
+    if o is not None and o.get('routed'):
+        big = [g for g in o['owners'] if g['pct'] >= 1 or g['miles'] >= 2]
+        small = [g for g in o['owners'] if g not in big]
+        notes = []
+        if o['out_of_service'] >= 0.5:
+            notes.append(f'⚠ {o["out_of_service"]:,.0f} mi of it is track the rail network lists as out of service')
+        if o.get('future', 0) >= 0.5:
+            notes.append(f'ℹ {o["future"]:,.0f} mi of it is future trackage (not yet in service)')
+        try:
+            lg = float(leg.miles)
+            if abs(o['total'] - lg) > max(8.0, 0.12 * lg):
+                notes.append(f'the map route ({o["total"]:,.0f} mi) differs from the logged {lg:,.0f} mi, so these '
+                             f'shares are only as right as the route')
+        except ValueError:
+            pass
+        likely = o.get('likely', [])
+        own = {'total': o['total'], 'notes': notes,
+               'owners': [{'name': g['name'], 'marks': g['marks'], 'miles': g['miles'], 'pct': g['pct'], 'colour': g['colour'],
+                           'lines': [[n, m] for n, m in g['lines'][:4] if m >= 0.5], 'more': max(0, len(g['lines']) - 4),
+                           'rights': g['rights'][:8]} for g in big],
+               'small': [len(small), sum(g['miles'] for g in small), ', '.join(g['name'] for g in small)],
+               'likely': [[r['name'], r['pct']] for r in likely],
+               'near': [[r['name'], r['pct']] for r in o.get('coverage', []) if r not in likely and r['pct'] >= 15][:3]}
+    elif o is not None:
+        own = {'error': 'no track route found for this leg (drawn straight)'}
+    return dumps({'svg': svg, 'own': own})
+
+
+def rec_timing(leg_id: str, rows_json: str, method: str = 'timetable', how: str = 'save', use_sugg: bool = False) -> str:
+    """The record for saving the studio: how 'save' (the timing; points with no time take their suggested time when
+    use_sugg, else are left out), 'moving' (timing + duration = moving time) or 'clock' (duration = clock time)."""
+    leg = LOG.leg(leg_id)
+    rows = json.loads(rows_json or '[]')
+    if use_sugg:
+        sug = {int(k): v for k, v in json.loads(ws_calc(leg_id, rows_json, method))['sugg'].items()}
+        rows = [dict(r, arr=sug[i][0], dep=sug[i][1]) if i in sug else r for i, r in enumerate(rows)]
+    keep = set(_ws_untimed(rows))
+    pts, _, _ = _ws_points(leg, [r for i, r in enumerate(rows) if i not in keep])
+    tl = LOG.timeline(leg, pts)
+    cur = _row('train_log', leg_id) or {}
+    new = {}
+    if how in ('save', 'moving'):
+        new['timing'] = lk.render_timing(pts)
+    if how == 'moving':
+        if not _ws_complete(tl, pts):
+            raise ValueError('Give every point a time first, with nothing out of order.')
+        new['duration'] = lk.fmt_duration(tl['moving'])
+    if how == 'clock' and tl['span'] is not None:
+        new['duration'] = lk.fmt_duration(tl['span'])
+    fields = {k: {'old': cur.get(k, ''), 'new': v} for k, v in new.items() if cur.get(k, '') != v}
+    if not fields:
+        return 'null'
+    return dumps({'file': 'train_log', 'kind': 'edit', 'key': _prov(leg_id), 'fields': fields})
+
+
+# ------------------------------------------------------------------ Floor plans, as the Mac's (7 Dec 2026)
+def _file_uri(path: str, mime: str):
+    import base64
+    import os
+    if not os.path.exists(path):
+        return None
+    with open(path, 'rb') as f:
+        return f'data:{mime};base64,' + base64.b64encode(f.read()).decode()
+
+
+def fp_ready() -> str:
+    """Whether the Mac has sent the floor plans (Floor Plans/floorplans.json and the trimmed plans)."""
+    import floorplan
+    return dumps({'plans': sorted(floorplan.plans(LOG))})
+
+
+def fp_legs(period: str = '') -> str:
+    """The legs with rooms, in a Rooms period (or all), for "every roomed leg"."""
+    keys = {l['id'] for l in json.loads(room_legs(period))} if period else None
+    return dumps([l.leg_id for l in LOG.legs if (keys is None or l.leg_id in keys) and LOG.rooms_for_leg(l.leg_id)])
+
+
+def fp_leg(leg_id: str) -> str:
+    """The floor-plan picture for a leg (floorplan.build, as the Mac draws it): the plans and portraits inlined so
+    the page can turn it into a PNG itself."""
+    import floorplan
+    spec = floorplan.build(LOG, LOG.leg(leg_id))
+    pdir = f'{ROOT}/{floorplan.PLAN_DIR}'
+    for o in spec['ops']:
+        if o['op'] == 'image' and o['src'].startswith('/floor_plans/'):
+            from urllib.parse import unquote
+            o['src'] = _file_uri(f'{pdir}/Trimmed/{unquote(o["src"][13:])}', 'image/png') or ''
+        elif o['op'] == 'disc' and o.get('text') and not o.get('badge'):
+            uri = _portrait_uri(o.get('name', ''))
+            if uri:
+                o['photo'] = uri
+                o.pop('fill', None)
+                o.pop('text', None)
+        elif o['op'] == 'disc' and o.get('photo', '').startswith('/'):
+            uri = _portrait_uri(o.get('name', ''))
+            if uri:
+                o['photo'] = uri
+            else:
+                o.pop('photo')
+                o['fill'], o['text'] = floorplan._colour(o['name']), floorplan.initials(o['name'])
+    return dumps({'svg': floorplan.svg(spec), 'w': spec['w'], 'h': spec['h'], 'file': spec['file'],
+                  'missing': not floorplan.plans(LOG)})
