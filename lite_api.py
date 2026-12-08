@@ -486,7 +486,7 @@ def _diff(file: str, before: dict, after: dict) -> list:
 def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
     """Run one of the Rooms tab's own operations on the engine (set a room, copy from a leg, clear, add or remove an
     extra person) without saving, and return the change records that do the same. ops: set {car, room, names, note},
-    copy {from}, clear, add_virtual {name}, remove_virtual {name}."""
+    copy {from}, clear, add_virtual {name}, remove_virtual {name}, suggest {names (or all)}."""
     a = json.loads(args_json or '{}')
     rows_r = lambda: {k: v for k, v in _keyed('rooms', [r.row() for r in LOG.rooms]).items()
                       if (v.get('occupants') or v.get('note'))}
@@ -516,6 +516,9 @@ def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
             LOG.add_virtual(leg_id, a['name'], save=False)
         elif op == 'remove_virtual':
             LOG.remove_virtual(leg_id, a['name'])
+        elif op == 'suggest':
+            _lend_usual_rooms()
+            LOG.apply_room_suggestions(leg_id, a.get('names') or None, save=False)
         else:
             raise ValueError(f'unknown rooms operation {op!r}')
         recs = _diff('rooms', before_r, rows_r())
@@ -1121,19 +1124,6 @@ def map_draw(spec_json: str) -> str:
 # ------------------------------------------------------------------ Waypoint studio, as the Mac's (7 Dec 2026)
 # The same engine calls as log_studio.WaypointStudio: rows are [{'name', 'arr', 'dep', 'dwell'}] for the points
 # between origin and destination; nothing is saved until rec_timing makes the record.
-def _hhmm(t) -> str:
-    return f'{t[0]:02d}{t[1]:02d}' if t else ''
-
-
-def _parse_hhmm(text: str):
-    t = (text or '').replace(':', '').strip()
-    if len(t) in (3, 4) and t.isdigit():
-        h, m = int(t[:-2]), int(t[-2:])
-        if h < 24 and m < 60:
-            return h, m
-    return None
-
-
 def ws_legs() -> str:
     """Every leg, newest first, for the quick-typed picker: [id, label, keys, weight]."""
     out = []
@@ -1446,3 +1436,33 @@ def fp_leg(leg_id: str) -> str:
                 o['fill'], o['text'] = floorplan._colour(o['name']), floorplan.initials(o['name'])
     return dumps({'svg': floorplan.svg(spec), 'w': spec['w'], 'h': spec['h'], 'file': spec['file'],
                   'missing': not floorplan.plans(LOG)})
+
+
+# ------------------------------------------------------------------ Usual rooms and suggestions (7 Dec 2026)
+# The engine's own (logkit.Log.room_usuals / room_suggestions / apply_room_suggestions, sent to the Mac as a code update);
+# until the Mac's logkit has them, the same code below is lent to it.
+def _lend_usual_rooms():
+    from typing import Dict, List, Optional, Tuple  # noqa: F401
+    if hasattr(lk.Log, 'room_suggestions'):
+        return
+    ns = {'Dict': Dict, 'List': List, 'Optional': Optional, 'Tuple': Tuple, 'Leg': lk.Leg}
+    exec(compile(_USUAL_SRC, 'usual_rooms', 'exec'), ns)
+    for n in ('room_habits', '_leg_room_keys', 'room_usuals', 'room_suggestions', 'apply_room_suggestions'):
+        setattr(lk.Log, n, ns[n])
+
+
+_USUAL_SRC = 'def room_habits(self, skip_leg: str = \'\') -> Dict[str, Dict[Tuple[str, str], List[int]]]:\n    """{person: {(car, room): [times, position of the latest of those legs in log order]}} over every leg\'s rooms\n    (skip_leg left out, so a leg\'s own rooms don\'t count towards its suggestions)."""\n    pos = {l.leg_id: i for i, l in enumerate(self.legs)}\n    out: Dict[str, Dict[Tuple[str, str], List[int]]] = {}\n    for r in self.rooms:\n        if r.leg_id == skip_leg or r.leg_id not in pos:\n            continue\n        for p in r.people:\n            p = self.aliases.get(p, p)\n            h = out.setdefault(p, {}).setdefault((r.car, r.room), [0, -1])\n            h[0] += 1\n            h[1] = max(h[1], pos[r.leg_id])\n    return out\n\ndef _leg_room_keys(self, leg: Leg) -> List[Tuple[str, str]]:\n    keys: List[Tuple[str, str]] = []\n    for c in self.cars_of(leg):\n        for r in self.car_rooms(c):\n            if (c, r[\'room\']) not in keys:\n                keys.append((c, r[\'room\']))\n    return keys\n\ndef room_usuals(self, leg: Leg, habits=None) -> Dict[str, Dict[str, object]]:\n    """For everyone aboard who has slept in any of this leg\'s cars before: the room of this leg they were most\n    often in (on other legs), latest first on a tie. {name: {\'car\', \'room\', \'n\', \'of\', \'ranked\': [(car, room, n)]}}:\n    n = times in that room, of = times in any room of these cars."""\n    habits = self.room_habits(leg.leg_id) if habits is None else habits\n    keys = set(self._leg_room_keys(leg))\n    out: Dict[str, Dict[str, object]] = {}\n    for p in self.aboard(leg):\n        h = {k: v for k, v in (habits.get(self.aliases.get(p, p)) or {}).items() if k in keys}\n        if not h:\n            continue\n        ranked = sorted(h.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]))\n        (car, room), (n, _last) = ranked[0]\n        out[p] = {\'car\': car, \'room\': room, \'n\': n, \'of\': sum(v[0] for v in h.values()),\n                  \'ranked\': [(c, r, v[0]) for (c, r), v in ranked]}\n    return out\n\ndef room_suggestions(self, leg: Leg) -> Dict[str, Dict[str, object]]:\n    """A room for each person aboard without one, from where they usually sleep (room_usuals): strongest habits\n    first, people before pets, each in their most usual room that still takes them (capacity and pet rules, with\n    whoever is in it and whoever was suggested before); if it doesn\'t, their next most usual. {name: {\'car\',\n    \'room\', \'n\', \'of\', \'usual\': is it their most usual room, \'instead\': (car, room) of the usual one that was full}}.\n    People who never slept in these cars get no suggestion."""\n    usual = self.room_usuals(leg)\n    chk = self.room_check(leg)\n    occ = {k: list(r.people) for k, r in self.rooms_for_leg(leg.leg_id).items()}\n    info = {(c, r[\'room\']): r for c in self.cars_of(leg) for r in self.car_rooms(c)}\n    todo = [p for p in chk[\'unassigned\'] if p in usual]\n    todo.sort(key=lambda p: (self.is_pet(p), -int(usual[p][\'n\']), p))\n    out: Dict[str, Dict[str, object]] = {}\n    for p in todo:\n        u = usual[p]\n        for i, (c, r, n) in enumerate(u[\'ranked\']):\n            inf = info.get((c, r))\n            if inf is None or self.room_problem(inf, occ.get((c, r), []) + [p]):\n                continue\n            occ.setdefault((c, r), []).append(p)\n            out[p] = {\'car\': c, \'room\': r, \'n\': n, \'of\': u[\'of\'], \'usual\': i == 0,\n                      \'instead\': None if i == 0 else (u[\'car\'], u[\'room\'])}\n            break\n    return out\n\ndef apply_room_suggestions(self, leg_id: str, names: Optional[List[str]] = None, save: bool = True) -> int:\n    """Put people (all with a suggestion, or these) in their suggested rooms. Returns how many were placed."""\n    if save:\n        self.refresh_if_changed()\n    sug = self.room_suggestions(self.leg(leg_id))\n    n = 0\n    for p, s_ in sug.items():\n        if names is not None and p not in names:\n            continue\n        cur = self.rooms_for_leg(leg_id).get((s_[\'car\'], s_[\'room\']))\n        self.set_room(leg_id, s_[\'car\'], s_[\'room\'], (list(cur.people) if cur else []) + [p], save=False)\n        n += 1\n    if save and n:\n        self.save_rooms()\n    return n\n\n'
+
+
+def room_usual(leg_id: str) -> str:
+    """Usual rooms and suggestions for one leg: {usual: {name: {car, room, n, of}}, suggest: {name: {car, room, n,
+    of, usual, instead}}, regulars: {'car room': [names]}}."""
+    _lend_usual_rooms()
+    l = LOG.leg(leg_id)
+    us = LOG.room_usuals(l)
+    reg = {}
+    for p, u in us.items():
+        reg.setdefault(f'{u["car"]} {u["room"]}', []).append(p)
+    return dumps({'usual': {p: {k: u[k] for k in ('car', 'room', 'n', 'of')} for p, u in us.items()},
+                  'suggest': LOG.room_suggestions(l), 'regulars': reg,
+                  'names': {c: LOG.car_name(c) for c in LOG.cars_of(l)}})

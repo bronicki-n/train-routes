@@ -149,6 +149,7 @@ body.desk .ws input{min-height:30px}
 .pick{display:block;width:100%;text-align:left;background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:9px 12px;margin-bottom:6px;color:var(--ink);cursor:pointer}
 .pick[aria-current=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .pick b{color:var(--gold)}
+.usual{color:#5fc9b5;font-size:13px}.sugchip{cursor:pointer;border-color:#2f8f7f;color:#bfeee5;background:rgba(47,143,127,.18);font:inherit;font-size:14px}.sugchip:hover{background:rgba(47,143,127,.32)}
 .ws{width:100%}.ws td,.ws th{padding:3px 5px;white-space:nowrap}.ws input{min-height:36px;padding:4px 6px;font-variant-numeric:tabular-nums}
 .ws input[data-k=name]{min-width:11em}.ws tr.end td{background:var(--deep)}.ws td.grey{color:var(--ink3);font-style:italic}.ws-act{white-space:nowrap}
 .wsb{background:none;border:1px solid transparent;color:var(--ink2);border-radius:8px;min-width:32px;min-height:32px;cursor:pointer;font-size:15px}.wsb:hover{border-color:var(--line);color:var(--ink)}
@@ -865,9 +866,16 @@ let RPLAN = null;
 function roomPlan() {
   if (!RLEG) { $('#rplan').innerHTML = ''; return; }
   const p = RPLAN = JSON.parse(api.room_plan(RLEG));
+  const U = p.usual = JSON.parse(api.room_usual(RLEG));   // usual rooms and suggestions (owner, 7 Dec 2026)
+  const short = n => /^(Mr|Mrs|Ms|Dr)\.|\d|'|’/.test(n) || !n.includes(' ') ? n : n.split(' ')[0];   // Bodyguard #4, Mr. Cohn, Jeremy's wife stay whole
+  const regulars = (car, room) => { const rs = U.regulars[car + ' ' + room] || []; if (!rs.length) return '';
+    const cur = (p.cars.find(x => x.code === car).rooms.find(x => x.room === room) || {people: []}).people, off = rs.filter(n => !cur.includes(n));
+    return `<div class="${off.length ? 'warn' : 'usual'}" title="Who has had this room most often, of this leg's rooms${off.length ? '; * not in it now' : ''}">usually: ${rs.map(n => esc(short(n)) + (off.includes(n) ? '*' : '')).join(', ')}</div>`; };
+  const sugg = Object.entries(U.suggest), nUsual = Object.keys(U.usual).length;
+  const inUsual = Object.entries(U.usual).filter(([n, u]) => (p.assigned[n] || []).join(' ') === u.car + ' ' + u.room).length;
   const issues = p.issues.map(i => `<div class="${i.level === 'error' ? 'err' : 'warn'}">${esc(i.message)}</div>`).join('');
   const cars = p.cars.map(c => `<div class="panel"><h2>${esc(c.name)} <span class="muted">${esc(c.code)}</span></h2><table><tbody>
-    ${c.rooms.map(r => `<tr><td><b>${esc(r.room)}</b><div class="muted">${esc(r.kind)}${r.capacity ? ' · ' + r.capacity : ''}</div></td>
+    ${c.rooms.map(r => `<tr><td><b>${esc(r.room)}</b><div class="muted">${esc(r.kind)}${r.capacity ? ' · ' + r.capacity : ''}</div>${regulars(c.code, r.room)}</td>
       <td>${r.people.map(n => `<span class="chip">${esc(n)}</span>`).join('') || '<span class="muted">empty</span>'}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td>
       <td class="n"><button class="btn ghost" data-setroom="${esc(c.code)}|${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`).join('');
   $('#rplan').innerHTML = `<div class="panel"><h2>${esc(p.label)}${p.new ? '<span class="badge new">new</span>' : ''}</h2>
@@ -880,6 +888,10 @@ function roomPlan() {
       <button class="btn ghost" id="rclear">Clear all rooms</button></div>
     ${p.previous && p.previous.left_out.length ? `<div class="muted">Copying from ${esc(p.previous.id)} would leave out: ${esc(p.previous.left_out.join(', '))}</div>` : ''}
     ${issues ? `<div style="margin:8px 0">${issues}</div>` : ''}
+    ${nUsual ? `<div class="muted" style="margin-top:8px">Usual rooms: ${inUsual} of ${nUsual} people who have slept in these cars before are in the room they have had most often (named under each room).</div>` : ''}
+    ${sugg.length ? `<div style="margin-top:8px"><b>Suggested:</b> ${sugg.map(([n, g]) => `<button class="chip sugchip" data-rsug="${esc(n)}" title="${g.n} of their ${g.of} nights in these cars were in ${esc(U.names[g.car] || g.car)} ${esc(g.room)}${g.instead ? `; their usual ${esc(U.names[g.instead[0]] || g.instead[0])} ${esc(g.instead[1])} is full on this leg` : ''}">${g.usual ? '' : '↪ '}${esc(short(n))} → ${esc(U.names[g.car] || g.car)} ${esc(g.room)}</button>`).join('')}
+      ${sugg.length > 1 ? `<button class="btn ghost" data-rsug="*">Use all ${sugg.length}</button>` : ''}
+      <div class="muted">From where each has slept most often on other legs, among this leg's rooms (the next most often when that one is full). Tap one to put them there.</div></div>` : ''}
     <div style="margin-top:8px"><b>Needs a room:</b> ${p.unassigned.map(n => `<span class="chip">${esc(n)}</span>`).join('') || '<span class="ok">nobody</span>'}</div>
     <div style="margin-top:8px"><b>Extra people</b> <span class="muted">(in no post or statistic)</span>: ${p.virtual.map(n => `<span class="chip">${esc(n)}${p.can_virtual ? `<button data-rvirt="${esc(n)}" aria-label="Remove ${esc(n)}">×</button>` : ''}</span>`).join('') || '<span class="muted">none</span>'}
       ${p.can_virtual ? `<div class="row" style="margin-top:6px"><input id="rvname" placeholder="Add an extra person (e.g. Porter #3)" autocomplete="off" style="flex:1"><button class="btn ghost" id="rvadd">Add</button></div>` : ''}</div></div>${cars}`;
@@ -896,6 +908,8 @@ document.addEventListener('click', async e => {
   if (v) await record(JSON.parse(api.rooms_change(RLEG, 'remove_virtual', JSON.stringify({name: v.dataset.rvirt}))));
   const s = e.target.closest('[data-setroom]');
   if (s) openSetRoom(...s.dataset.setroom.split('|'));
+  const g = e.target.closest('[data-rsug]');
+  if (g) await record(JSON.parse(api.rooms_change(RLEG, 'suggest', JSON.stringify(g.dataset.rsug === '*' ? {} : {names: [g.dataset.rsug]}))));
 });
 function openSetRoom(car, room) {
   const p = RPLAN, c = p.cars.find(x => x.code === car), r = c.rooms.find(x => x.room === room);
@@ -903,7 +917,8 @@ function openSetRoom(car, room) {
   $('#formbody').innerHTML = `<h2>${esc(c.name)} ${esc(room)} · ${esc(p.id)}</h2><p class="muted">${esc(r.kind)}${r.capacity ? ', for ' + r.capacity : ''}</p>
     <div class="checks">${p.aboard.map(n => { const at = p.assigned[n]; const here = r.people.includes(n);
       const where = at && !here ? ` <span class="muted">(now in ${esc((p.cars.find(x => x.code === at[0]) || {name: at[0]}).name)} ${esc(at[1])})</span>` : '';
-      return `<label><input type="checkbox" value="${esc(n)}" ${here ? 'checked' : ''}> ${esc(n)}${where}</label>`; }).join('')}</div>
+      const u = (p.usual || {usual: {}}).usual[n], usualHere = u && u.car === car && u.room === room;
+      return `<label><input type="checkbox" value="${esc(n)}" ${here ? 'checked' : ''}> ${esc(n)}${where}${usualHere ? ' <span class="usual">· usually here</span>' : ''}</label>`; }).join('')}</div>
     <div class="form" style="margin-top:8px">${field('Note', 'rs_note', r.note, '', 'w4')}</div>
     <div class="row" style="margin-top:10px"><button class="btn" id="rs_save">Save</button><button class="btn ghost" id="rs_cancel">Cancel</button></div>`;
   $('#rs_cancel').onclick = () => $('#formdlg').close();

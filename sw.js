@@ -2,7 +2,7 @@
 // API is never cached here): the page, its engine and data, and the Python runtime are kept on the device after the first
 // visit. The pages and their code (OWN): from the network when online, so a new version shows at the next opening
 // (from the cache if the network is slow or away). Map data and the Python runtime: from the cache.
-const CACHE = 'train-routes-v11';
+const CACHE = 'train-routes-v12';
 const OWN = ['./', 'index.html', 'sb_api.py', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
              'log.html', 'lite_api.py', 'manifest-lite.webmanifest', 'icon-lite-180.png', 'icon-lite-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(OWN))); self.skipWaiting(); });
