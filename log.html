@@ -68,6 +68,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .legrow:hover,.legrow:focus-visible{border-color:var(--blue);outline:none}
 .legrow .id{font-weight:700;color:var(--gold)}
 #lfilt .frow{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:start;margin-bottom:8px}#lfilt .fl{color:var(--ink2);font-size:14px;padding-top:8px}
+.pwpic{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.pwpic svg{height:44px;width:auto;max-width:100%}
 #lfilt .chips{margin:0}#lfbtn[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 @media(max-width:640px){#lfilt .frow{grid-template-columns:1fr}#lfilt .fl{padding-top:0}}
 .legrow .rt{font-weight:600}
@@ -465,7 +466,7 @@ function renderHome() {
 
 function legRow(l) {
   return `<button class="legrow" data-leg="${esc(l.id)}"><span class="id" title="${esc(l.id)}${l.old ? ' (was ' + esc(l.old) + ')' : ''}">${esc(l.id.split('_')[0])}</span><span class="rt">${esc(l.from)} → ${esc(l.to)}${l.new ? '<span class="badge new">new</span>' : l.pending ? '<span class="badge pend">changed</span>' : ''}</span><span class="mi">${esc(l.miles || '')} mi</span>
-    <span class="sv">${esc(l.date)} · ${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}</span><span class="mi">${l.cost != null ? money(l.cost) : ''}</span></button>`;
+    <span class="sv">${esc(l.date)} · ${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}${l.rt ? ` · <span title="run-through power">↪ ${esc(l.pw)}</span>` : ''}</span><span class="mi">${l.cost != null ? money(l.cost) : ''}</span></button>`;
 }
 function renderLegs() {
   const q = ($('#q').value || '').trim().toLowerCase();
@@ -498,14 +499,37 @@ function openLeg(id) {
     <div class="kv">${kv('Number before', L.l_old)}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
       ${kv('Cost', c.cost != null ? money(c.cost) + (c.reason ? ' · ' + c.reason : '') : '')}${kv('Billed as', c.basis || '')}</div>
+    <div id="legpower"></div>
     ${d.rooms.length ? `<h2 style="margin-top:14px">Rooms</h2><table><tbody>${d.rooms.map(r => `<tr><td>${esc(r.car_name)} ${esc(r.room)}</td><td>${esc(r.people)}${r.note ? ` <span class="muted">${esc(r.note)}</span>` : ''}</td><td class="n"><button class="btn ghost" data-act="room" data-id="${esc(id)}" data-car="${esc(r.car)}" data-room="${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${d.threads.length ? `<h2 style="margin-top:14px">Threads</h2><table><tbody>${d.threads.map(t => `<tr><td>${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title || t.id)}</a>` : esc(t.title || t.id)}<div class="muted">${esc(t.people)}</div></td><td class="n">${esc(t.status)} <button class="btn ghost" data-act="thread" data-id="${esc(id)}" data-thread="${esc(t.id)}">Edit</button></td></tr>`).join('')}</tbody></table>` : ''}
     <div class="map" style="margin-top:14px" id="legmap"><p class="muted" style="padding:10px">Drawing the map…</p></div>`;
   LEGDLG = d;
+  drawPower(id);
   if (!isDesk() && !$('#legdlg').open) $('#legdlg').showModal();
   setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, ['flag', 'operator'].includes(MAPST.mode) ? MAPST.mode : 'owner', id); }, 30);
 }
 let LEGDLG = null;
+// Power (owner, 7 Dec 2026): the leg's locomotive, run-through power (the same locomotive kept on from the leg before)
+// and whose power it is, as the Mac's Leg editor. Whose power is set for the whole run, on the leg it starts on.
+function drawPower(id) {
+  const box = $('#legpower'); if (!box) return;
+  let p = null; try { p = JSON.parse(api.power(id)); } catch (e) { console.warn(e); }
+  if (!p) { box.innerHTML = ''; return; }
+  const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
+  const auto = p.candidate ? `Auto: ${p.guess ? 'yes' : 'no'} (${p.why})` : 'Auto: no (the cars come from no logged leg)';
+  const run = p.run.length > 1 ? `same locomotive on ${p.run.length} legs: ${p.run[0].split('_')[0]} … ${p.run[p.run.length - 1].split('_')[0]}` : '';
+  box.innerHTML = `<h2 style="margin-top:14px">Power</h2>
+    <div class="pwpic">${p.svg || ''}<div><b>${esc(p.omit ? 'No road locomotive' : p.name)}</b><div class="muted">${esc(p.reason)}${p.label && !/power/.test(p.reason) ? ' · ' + esc(p.label) : ''}${run ? '<br>' + esc(run) : ''}</div></div></div>
+    ${p.can_edit ? `<div class="row" style="margin-top:8px"><label class="muted">Run-through <select id="pwrt" data-id="${esc(id)}">${opt('', auto, p.status)}${opt('yes', `Yes, the power from ${(p.candidate || 'the leg before').split('_')[0]} stays on`, p.status)}${opt('no', 'No, its own power', p.status)}</select></label>
+      <label class="muted">Whose power${p.head !== id ? ` (the run's, from ${esc(p.head.split('_')[0])})` : ''} <select id="pwown" data-id="${esc(id)}">${opt('', 'By operator', p.set_owner)}${Object.entries(p.owners).map(([k, v]) => opt(k, v + ' power', p.set_owner)).join('')}</select></label></div>`
+      : '<p class="muted">Run-through power can be changed here once the Mac has the update of 7 Dec 2026 and has sent the log.</p>'}`;
+}
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'pwrt' && e.target.id !== 'pwown') return;
+  const id = e.target.dataset.id, v = e.target.value;
+  const r = JSON.parse(e.target.id === 'pwrt' ? api.rec_power(id, v, undefined) : api.rec_power(id, undefined, v));
+  if (r) { await record(r); openLeg(id); }
+});
 document.addEventListener('click', e => { const t = e.target.closest('[data-leg]'); if (t) { e.preventDefault(); openLeg(t.dataset.leg); } });
 $('#legclose').onclick = () => $('#legdlg').close();
 
@@ -1845,19 +1869,21 @@ $('#commit').onclick = () => flush();
 // ---------------------------------------------------------------- Legs: filters (owner, 7 Dec 2026)
 // Narrow the list by series (legs, Barn shuttles, switches), consist (exactly, or with a car), time aboard, from / to
 // (either way if wanted) and operator; with the search box on top. Kept on the device.
-const FL = Object.assign({open: false, kinds: [], consists: [], cars: [], dmin: '', dmax: '', from: '', to: '', either: false, ops: []},
+const FL = Object.assign({open: false, kinds: [], consists: [], cars: [], dmin: '', dmax: '', from: '', to: '', either: false, ops: [], pows: [], rts: []},
   JSON.parse(localStorage.getItem('lite.lfilter') || '{}'));
 const flSave = () => localStorage.setItem('lite.lfilter', JSON.stringify(FL));
 const hrs = t => { t = String(t || '').trim(); if (!t) return null; const m = t.match(/^(\d+):(\d{1,2})$/); return m ? +m[1] * 60 + +m[2] : (isNaN(+t) ? null : Math.round(+t * 60)); };
 const KIND_NAMES = {L: 'Legs', B: 'Barn shuttles', S: 'Switches'};
 function flActive() {
-  return FL.kinds.length + FL.consists.length + FL.cars.length + FL.ops.length + (hrs(FL.dmin) != null) + (hrs(FL.dmax) != null) + !!FL.from + !!FL.to;
+  return FL.kinds.length + FL.consists.length + FL.cars.length + FL.ops.length + (FL.pows || []).length + (FL.rts || []).length + (hrs(FL.dmin) != null) + (hrs(FL.dmax) != null) + !!FL.from + !!FL.to;
 }
 function flMatch(l) {
   if (FL.kinds.length && !FL.kinds.includes(l.kind)) return false;
   if (FL.consists.length && !FL.consists.includes(l.cars)) return false;
   if (FL.cars.length && !FL.cars.every(c => (l.cars || '').includes(c))) return false;
   if (FL.ops.length && !FL.ops.includes(l.op)) return false;
+  if ((FL.pows || []).length && !FL.pows.includes(l.pw || '')) return false;
+  if ((FL.rts || []).length && !FL.rts.includes(l.rt ? 'yes' : 'no')) return false;
   const a = hrs(FL.dmin), b = hrs(FL.dmax);
   if (a != null && !(l.minutes >= a)) return false;
   if (b != null && !(l.minutes <= b)) return false;
@@ -1879,6 +1905,7 @@ function flPanel() {
     <div class="frow"><span class="fl">From / to</span><div class="row"><input id="ffrom" placeholder="From: NCR, Philadelphia…" value="${esc(FL.from)}" style="flex:1;min-width:160px"><input id="fto" placeholder="To" value="${esc(FL.to)}" style="flex:1;min-width:160px">
       <label class="row muted"><input type="checkbox" id="feither" ${FL.either ? 'checked' : ''} style="min-height:auto"> either way</label></div></div>
     <div class="frow"><span class="fl">Operator</span><div class="chips">${chips('ops', count(l => l.op), FL.ops)}</div></div>
+    ${LEGS.some(l => 'pw' in l) ? `<div class="frow"><span class="fl">Whose power</span><div class="chips">${chips('pows', count(l => l.pw), FL.pows, k => k + ' power')}${chips('rts', count(l => l.pw ? (l.rt ? 'yes' : 'no') : ''), FL.rts, k => k === 'yes' ? 'run-through' : 'own power')}</div></div>` : ''}
     <div class="row"><button class="btn ghost" id="fclear">Clear the filters</button><span class="muted">Filters add up; the search box narrows them further.</span></div>`;
   const cities = () => [...new Set(LEGS.flatMap(l => [l.from_city, l.to_city]))].sort().map(c => [c, c, [], 1]);
   const placeList = () => (TI ? TI.places : []).concat(cities());
@@ -1896,10 +1923,10 @@ document.addEventListener('click', e => {
   if (e.target.closest('#lfbtn')) { FL.open = !FL.open; flSave(); if (FL.open) flPanel(); flBar(); return; }
   if (!e.target.closest('#lfilt')) return;
   const c = e.target.closest('[data-fg]');
-  if (c) { const g = c.dataset.fg, k = c.dataset.fk, arr = FL[g]; const i = arr.indexOf(k); i < 0 ? arr.push(k) : arr.splice(i, 1); c.setAttribute('aria-pressed', i < 0); flSave(); renderLegs(); return; }
+  if (c) { const g = c.dataset.fg, k = c.dataset.fk, arr = FL[g] = FL[g] || []; const i = arr.indexOf(k); i < 0 ? arr.push(k) : arr.splice(i, 1); c.setAttribute('aria-pressed', i < 0); flSave(); renderLegs(); return; }
   const d = e.target.closest('[data-da]');
   if (d) { const on = d.getAttribute('aria-pressed') !== 'true'; FL.dmin = on ? d.dataset.da : ''; FL.dmax = on ? d.dataset.db : ''; flSave(); flPanel(); renderLegs(); return; }
-  if (e.target.id === 'fclear') { Object.assign(FL, {kinds: [], consists: [], cars: [], dmin: '', dmax: '', from: '', to: '', either: false, ops: []}); flSave(); flPanel(); renderLegs(); }
+  if (e.target.id === 'fclear') { Object.assign(FL, {kinds: [], consists: [], cars: [], dmin: '', dmax: '', from: '', to: '', either: false, ops: [], pows: [], rts: []}); flSave(); flPanel(); renderLegs(); }
 });
 document.addEventListener('input', e => {
   if (!e.target.closest('#lfilt')) return;

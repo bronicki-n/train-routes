@@ -109,11 +109,29 @@ def _trip_index():
     return out
 
 
+def _locos():
+    """locos.py when it knows run-through power (the Mac's update of 7 Dec 2026), else None."""
+    try:
+        import locos
+    except Exception:
+        return None
+    return locos if hasattr(locos, 'power_links') else None
+
+
 def legs() -> str:
     trips = _trip_index()
     cost = {c['leg_id']: c for c in costs()}
     rows = []
+    lo = _locos()
     for l in LOG.legs:
+        pw = {}
+        if lo:
+            try:
+                info = lo.pick_loco(LOG, l)
+                pw = {'pw': '' if info.get('omit') else info.get('owner_code', ''), 'rt': bool(info.get('run_through_from')),
+                      'loco': '' if info.get('omit') else info.get('short', '')}
+            except Exception:
+                pw = {}
         t = trips.get(l.leg_id)
         try:
             op = LOG.operator_of(l)
@@ -129,7 +147,7 @@ def legs() -> str:
                      'cars': ''.join(LOG.cars_of(l)), 'minutes': l.minutes, 'op': op,
                      'from_city': LOG.city_of(l.o.name), 'to_city': LOG.city_of(l.d.name),
                      'kind': LOG.leg_kind(l) if hasattr(LOG, 'leg_kind') else ('S' if 'switching' in l.service.lower() else 'L'),
-                     'old': getattr(l, 'l_old', '')})
+                     'old': getattr(l, 'l_old', ''), **pw})
     return dumps(rows)
 
 
@@ -158,6 +176,68 @@ def leg(leg_id: str) -> str:
                   'cost': c, 'rooms': rooms, 'threads': threads, 'new': leg_id in TENT, 'timing_n': len(l.timing_points),
                   'pending': leg_id in PENDING['targets'], 'cars': _cars(l),
                   'trip': {'id': t['id'], 'name': t.get('name') or ''} if t else None})
+
+
+# ------------------------------------------------------------------ Power (run-through, whose power; 7 Dec 2026)
+def power(leg_id: str) -> str:
+    """The leg's locomotive for the leg dialog: its picture, whose it is, the run-through guess and the owner's word."""
+    lo = _locos()
+    if not lo:
+        return 'null'
+    l = LOG.leg(leg_id)
+    info = lo.pick_loco(LOG, l)
+    link = lo.power_links(LOG).get(l.leg_id) or {}
+    head = lo.power_head(LOG, l.leg_id)
+    omit = bool(info.get('omit') or info.get('id') == 'none')
+    try:
+        svg = '' if omit else lo.loco_svg(info['id'])
+    except Exception:
+        svg = ''
+    return dumps({'name': info.get('name', ''), 'id': info.get('id', ''), 'omit': omit, 'reason': info.get('reason', ''),
+                  'label': '' if omit else lo.power_label(info), 'owner': info.get('owner', ''), 'owner_code': info.get('owner_code', ''),
+                  'foreign': bool(info.get('foreign')), 'from': info.get('run_through_from', ''), 'head': head,
+                  'run': lo.power_run(LOG, l.leg_id), 'status': link.get('status', ''), 'guess': bool(link.get('guess')),
+                  'why': link.get('why', ''), 'candidate': link.get('candidate', ''),
+                  'set_owner': LOG.power_row(head).get('owner', ''), 'owners': lo.POWER_OWNERS, 'svg': svg,
+                  'can_edit': has('power')})
+
+
+def _power_recs(leg_id: str, **change) -> list:
+    """Records turning run_through.csv's row for leg_id into the row with these changes."""
+    cur = next((r for r in getattr(LOG, 'power_rows', []) if r['leg_id'] == leg_id), None)
+    new = dict(cur or LOG.power_row(leg_id))
+    new.update({k: v for k, v in change.items() if v is not None})
+    filled = any(new.get(c) for c in lk.POWER_COLUMNS if c != 'leg_id')
+    key = _prov(leg_id)
+    if cur and not filled:
+        return [{'file': 'power', 'kind': 'delete', 'key': key, 'old': dict(cur)}]
+    if cur:
+        fields = {c: {'old': cur.get(c, ''), 'new': new.get(c, '')} for c in lk.POWER_COLUMNS
+                  if c != 'leg_id' and cur.get(c, '') != new.get(c, '')}
+        return [{'file': 'power', 'kind': 'edit', 'key': key, 'fields': fields}] if fields else []
+    if filled:
+        row = {c: new.get(c, '') for c in lk.POWER_COLUMNS}
+        row['leg_id'] = key
+        if row.get('from_leg'):
+            row['from_leg'] = _prov(row['from_leg'])
+        return [{'file': 'power', 'kind': 'add', 'row': row}]
+    return []
+
+
+def rec_power(leg_id: str, run_through: str = None, owner: str = None) -> str:
+    """run_through 'yes'/'no'/'' (automatic) for this leg; owner (whose power) goes on the head of its run, as on the Mac."""
+    lo = _locos()
+    if not lo or not has('power'):
+        return 'null'
+    run_through = run_through if isinstance(run_through, str) else None      # JS null / undefined: leave it
+    owner = owner if isinstance(owner, str) else None
+    want = {}
+    if run_through is not None:
+        want.setdefault(leg_id, {})['run_through'] = run_through if run_through in ('yes', 'no') else ''
+    if owner is not None:
+        want.setdefault(lo.power_head(LOG, leg_id), {})['owner'] = owner if owner in lo.POWER_OWNERS else ''
+    recs = [r for lid, ch in want.items() for r in _power_recs(lid, **ch)]
+    return dumps(recs) if recs else 'null'
 
 
 # ------------------------------------------------------------------ Maps
