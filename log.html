@@ -626,8 +626,12 @@ async function updateCommit(state) {
 }
 async function refreshAll() {
   await applyPending();
+  // redraw in place (owner, 7 Dec 2026): the page, and any list scrolled on its own, stay where they were
+  const y = window.scrollY, panes = [...document.querySelectorAll('main [id]')].filter(e => e.scrollTop > 0).map(e => [e.id, e.scrollTop]);
   for (const k in rendered) delete rendered[k];
   show(localStorage.getItem('lite.view') || 'legs');
+  const back = () => { for (const [id, t] of panes) { const e = document.getElementById(id); if (e) e.scrollTop = t; } window.scrollTo(0, y); };
+  back(); requestAnimationFrame(back);
   updateCommit();
 }
 let flushing = false, SWREG = null;
