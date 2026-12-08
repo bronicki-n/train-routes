@@ -1211,10 +1211,11 @@ function renderHooks() {
 
 function renderInfo() {
   const ps = JSON.parse(api.info_posts());
-  $('#v-info').innerHTML = `<div class="chips" id="ipc">${ps.map(p => `<button data-ip="${p.i}" aria-pressed="${p.i === 0}">${esc(p.name)}</button>`).join('')}</div><div id="ipost"></div>`;
-  const show = i => { $('#ipost').innerHTML = copyBox('iptext', api.info_post(i)); };
+  const at = Math.min(+(localStorage.getItem('lite.ipost') || 0), Math.max(0, ps.length - 1));   // stays on the post you had open
+  $('#v-info').innerHTML = `<div class="chips" id="ipc">${ps.map(p => `<button data-ip="${p.i}" aria-pressed="${p.i === at}">${esc(p.name)}</button>`).join('')}</div><div id="ipost"></div>`;
+  const show = i => { localStorage.setItem('lite.ipost', i); $('#ipost').innerHTML = copyBox('iptext', api.info_post(i)); };
   $('#ipc').onclick = e => { const b = e.target.closest('[data-ip]'); if (b) { document.querySelectorAll('#ipc button').forEach(x => x.setAttribute('aria-pressed', x === b)); show(+b.dataset.ip); } };
-  if (ps.length) show(0);
+  if (ps.length) show(at);
 }
 
 function renderTbox() {
