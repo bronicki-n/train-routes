@@ -115,12 +115,21 @@ def legs() -> str:
     rows = []
     for l in LOG.legs:
         t = trips.get(l.leg_id)
+        try:
+            op = LOG.operator_of(l)
+        except Exception:
+            op = ''
         rows.append({'id': l.leg_id, 'date': l.date, 'service': l.service, 'from': l.o.name, 'to': l.d.name,
                      'dep': _hm(l.o.time), 'arr': _hm(l.d.time), 'miles': l.miles, 'consist': l.consist,
                      'people': l.passengers, 'trip': t['id'] if t else '',
                      'trip_name': (t.get('name') or '') if t else '', 'hidden': bool(getattr(l, 'hidden', '')),
                      'new': l.leg_id in TENT, 'pending': l.leg_id in PENDING['targets'],
-                     'cost': (cost.get(l.leg_id) or {}).get('cost')})
+                     'cost': (cost.get(l.leg_id) or {}).get('cost'),
+                     # for the filters (7 Dec 2026): cars in running order, minutes, operator, cities, series, old no.
+                     'cars': ''.join(LOG.cars_of(l)), 'minutes': l.minutes, 'op': op,
+                     'from_city': LOG.city_of(l.o.name), 'to_city': LOG.city_of(l.d.name),
+                     'kind': LOG.leg_kind(l) if hasattr(LOG, 'leg_kind') else ('S' if 'switching' in l.service.lower() else 'L'),
+                     'old': getattr(l, 'l_old', '')})
     return dumps(rows)
 
 
@@ -222,7 +231,7 @@ def overlay(records_json: str, taken_json: str) -> str:
 
 def _prov(text: str) -> str:
     """Likely numbers of not-yet-taken legs/threads -> their provisional ids (records must use those)."""
-    return re.sub(r'\b[LT]\d+\b', lambda m: TENT.get(m.group(0), m.group(0)), text or '')
+    return re.sub(r'\b(?:[LBS]\d+(?:_\d{8})?|T\d+)\b', lambda m: TENT.get(m.group(0), m.group(0)), text or '')
 
 
 def suggestions() -> str:

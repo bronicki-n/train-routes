@@ -67,6 +67,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .legrow{display:grid;grid-template-columns:62px 1fr auto;gap:4px 12px;background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:10px 12px;margin-bottom:6px;cursor:pointer;width:100%;text-align:left;color:var(--ink)}
 .legrow:hover,.legrow:focus-visible{border-color:var(--blue);outline:none}
 .legrow .id{font-weight:700;color:var(--gold)}
+#lfilt .frow{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:start;margin-bottom:8px}#lfilt .fl{color:var(--ink2);font-size:14px;padding-top:8px}
+#lfilt .chips{margin:0}#lfbtn[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+@media(max-width:640px){#lfilt .frow{grid-template-columns:1fr}#lfilt .fl{padding-top:0}}
 .legrow .rt{font-weight:600}
 .legrow .sv{grid-column:2;color:var(--ink2);font-size:14px}
 .legrow .mi{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);font-size:14px}
@@ -195,8 +198,9 @@ a{color:var(--blue)}
   </section>
   <section id="v-home" hidden></section>
   <section id="v-legs" hidden>
-    <div class="row" style="margin-bottom:8px"><input id="q" type="search" placeholder="Search legs: place, train, person, L-number" style="flex:1">
-      <button class="btn" id="newleg">+ New leg</button></div>
+    <div class="row" style="margin-bottom:8px"><input id="q" type="search" placeholder="Search legs: place, train, person, leg number (new or old)" style="flex:1">
+      <button class="btn ghost" id="lfbtn" aria-pressed="false">Filters</button><button class="btn" id="newleg">+ New leg</button></div>
+    <div id="lfilt" class="panel" hidden></div><div id="lfcount" class="muted" style="margin:0 0 6px"></div>
     <div class="legsplit"><div id="leglist"></div><div id="legpane" hidden></div></div>
   </section>
   <section id="v-map" hidden>
@@ -460,13 +464,13 @@ function renderHome() {
 }
 
 function legRow(l) {
-  return `<button class="legrow" data-leg="${esc(l.id)}"><span class="id">${esc(l.id)}</span><span class="rt">${esc(l.from)} → ${esc(l.to)}${l.new ? '<span class="badge new">new</span>' : l.pending ? '<span class="badge pend">changed</span>' : ''}</span><span class="mi">${esc(l.miles || '')} mi</span>
+  return `<button class="legrow" data-leg="${esc(l.id)}"><span class="id" title="${esc(l.id)}${l.old ? ' (was ' + esc(l.old) + ')' : ''}">${esc(l.id.split('_')[0])}</span><span class="rt">${esc(l.from)} → ${esc(l.to)}${l.new ? '<span class="badge new">new</span>' : l.pending ? '<span class="badge pend">changed</span>' : ''}</span><span class="mi">${esc(l.miles || '')} mi</span>
     <span class="sv">${esc(l.date)} · ${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}</span><span class="mi">${l.cost != null ? money(l.cost) : ''}</span></button>`;
 }
 function renderLegs() {
   const q = ($('#q').value || '').trim().toLowerCase();
   const tripOf = Object.fromEntries(TRIPS.map(t => [t.id, t]));
-  const match = l => !q || [l.id, l.from, l.to, l.service, l.people, l.date, l.consist, l.trip, l.trip_name].join(' ').toLowerCase().includes(q);
+  const match = l => flMatch(l) && (!q || [l.id, l.old, l.from, l.to, l.service, l.people, l.date, l.consist, l.trip, l.trip_name, l.op].join(' ').toLowerCase().includes(q));
   let html = '', cur = null, n = 0;
   for (const l of [...LEGS].reverse()) {
     if (!match(l)) continue;
@@ -478,6 +482,7 @@ function renderLegs() {
     html += legRow(l);
   }
   $('#leglist').innerHTML = html || '<p class="muted">No legs match.</p>';
+  if (typeof flBar === 'function') { flBar(); $('#lfcount').textContent = (flActive() || q) ? `${n} of ${LEGS.length} legs` : ''; }
 }
 $('#q').oninput = () => renderLegs();
 
@@ -490,7 +495,7 @@ function openLeg(id) {
       <button class="btn ghost" data-act="room" data-id="${esc(id)}">+ Room</button><button class="btn ghost" data-act="thread" data-id="${esc(id)}">+ Thread</button>
       <button class="btn ghost" data-act="studio" data-id="${esc(id)}">Waypoint studio${d.timing_n ? ` (${d.timing_n})` : ''}</button>
       <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
-    <div class="kv">${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
+    <div class="kv">${kv('Number before', L.l_old)}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
       ${kv('Cost', c.cost != null ? money(c.cost) + (c.reason ? ' · ' + c.reason : '') : '')}${kv('Billed as', c.basis || '')}</div>
     ${d.rooms.length ? `<h2 style="margin-top:14px">Rooms</h2><table><tbody>${d.rooms.map(r => `<tr><td>${esc(r.car_name)} ${esc(r.room)}</td><td>${esc(r.people)}${r.note ? ` <span class="muted">${esc(r.note)}</span>` : ''}</td><td class="n"><button class="btn ghost" data-act="room" data-id="${esc(id)}" data-car="${esc(r.car)}" data-room="${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table>` : ''}
@@ -1837,6 +1842,77 @@ document.addEventListener('keydown', e => {
 applyLayout();
 
 $('#commit').onclick = () => flush();
+// ---------------------------------------------------------------- Legs: filters (owner, 7 Dec 2026)
+// Narrow the list by series (legs, Barn shuttles, switches), consist (exactly, or with a car), time aboard, from / to
+// (either way if wanted) and operator; with the search box on top. Kept on the device.
+const FL = Object.assign({open: false, kinds: [], consists: [], cars: [], dmin: '', dmax: '', from: '', to: '', either: false, ops: []},
+  JSON.parse(localStorage.getItem('lite.lfilter') || '{}'));
+const flSave = () => localStorage.setItem('lite.lfilter', JSON.stringify(FL));
+const hrs = t => { t = String(t || '').trim(); if (!t) return null; const m = t.match(/^(\d+):(\d{1,2})$/); return m ? +m[1] * 60 + +m[2] : (isNaN(+t) ? null : Math.round(+t * 60)); };
+const KIND_NAMES = {L: 'Legs', B: 'Barn shuttles', S: 'Switches'};
+function flActive() {
+  return FL.kinds.length + FL.consists.length + FL.cars.length + FL.ops.length + (hrs(FL.dmin) != null) + (hrs(FL.dmax) != null) + !!FL.from + !!FL.to;
+}
+function flMatch(l) {
+  if (FL.kinds.length && !FL.kinds.includes(l.kind)) return false;
+  if (FL.consists.length && !FL.consists.includes(l.cars)) return false;
+  if (FL.cars.length && !FL.cars.every(c => (l.cars || '').includes(c))) return false;
+  if (FL.ops.length && !FL.ops.includes(l.op)) return false;
+  const a = hrs(FL.dmin), b = hrs(FL.dmax);
+  if (a != null && !(l.minutes >= a)) return false;
+  if (b != null && !(l.minutes <= b)) return false;
+  const has = (want, got) => !want || got.toLowerCase().includes(want.toLowerCase());
+  const fwd = has(FL.from, l.from_city + ' ' + l.from) && has(FL.to, l.to_city + ' ' + l.to);
+  const back = FL.either && has(FL.from, l.to_city + ' ' + l.to) && has(FL.to, l.from_city + ' ' + l.from);
+  return fwd || back;
+}
+function flPanel() {
+  const count = key => { const m = new Map(); for (const l of LEGS) { const k = key(l); if (k) m.set(k, (m.get(k) || 0) + 1); } return [...m.entries()].sort((x, y) => y[1] - x[1] || String(x[0]).localeCompare(y[0])); };
+  const chips = (group, pairs, sel, label = k => k) => pairs.map(([k, n]) => `<button data-fg="${group}" data-fk="${esc(k)}" aria-pressed="${sel.includes(k)}">${esc(label(k))} <span class="muted">${n}</span></button>`).join('');
+  const cars = [...new Set(LEGS.flatMap(l => [...(l.cars || '')]))].sort();
+  $('#lfilt').innerHTML = `
+    <div class="frow"><span class="fl">Series</span><div class="chips">${chips('kinds', count(l => l.kind), FL.kinds, k => KIND_NAMES[k] || k)}</div></div>
+    <div class="frow"><span class="fl">Consist</span><div class="chips">${chips('consists', count(l => l.cars), FL.consists)}</div></div>
+    <div class="frow"><span class="fl">With car</span><div class="chips">${cars.map(c => `<button data-fg="cars" data-fk="${esc(c)}" aria-pressed="${FL.cars.includes(c)}">${esc(c)}</button>`).join('')}</div></div>
+    <div class="frow"><span class="fl">Time aboard</span><div class="row"><input id="fdmin" inputmode="decimal" placeholder="from (h or h:mm)" value="${esc(FL.dmin)}" style="width:150px"><span class="muted">to</span><input id="fdmax" inputmode="decimal" placeholder="to" value="${esc(FL.dmax)}" style="width:110px">
+      <div class="chips" id="fdpre">${[['', '1', 'under 1 h'], ['1', '4', '1–4 h'], ['4', '12', '4–12 h'], ['12', '', '12 h +']].map(([a, b, t]) => `<button data-da="${a}" data-db="${b}" aria-pressed="${FL.dmin === a && FL.dmax === b && (a || b) ? 'true' : 'false'}">${t}</button>`).join('')}</div></div></div>
+    <div class="frow"><span class="fl">From / to</span><div class="row"><input id="ffrom" placeholder="From: NCR, Philadelphia…" value="${esc(FL.from)}" style="flex:1;min-width:160px"><input id="fto" placeholder="To" value="${esc(FL.to)}" style="flex:1;min-width:160px">
+      <label class="row muted"><input type="checkbox" id="feither" ${FL.either ? 'checked' : ''} style="min-height:auto"> either way</label></div></div>
+    <div class="frow"><span class="fl">Operator</span><div class="chips">${chips('ops', count(l => l.op), FL.ops)}</div></div>
+    <div class="row"><button class="btn ghost" id="fclear">Clear the filters</button><span class="muted">Filters add up; the search box narrows them further.</span></div>`;
+  const cities = () => [...new Set(LEGS.flatMap(l => [l.from_city, l.to_city]))].sort().map(c => [c, c, [], 1]);
+  const placeList = () => (TI ? TI.places : []).concat(cities());
+  quick($('#ffrom'), placeList, {onPick: it => { FL.from = (it[1] || it[0]).split(' (')[0].split(' · ')[0]; $('#ffrom').value = FL.from; flSave(); renderLegs(); }});
+  quick($('#fto'), placeList, {onPick: it => { FL.to = (it[1] || it[0]).split(' (')[0].split(' · ')[0]; $('#fto').value = FL.to; flSave(); renderLegs(); }});
+}
+function flBar() {
+  const n = flActive();
+  $('#lfbtn').textContent = n ? `Filters (${n})` : 'Filters';
+  $('#lfbtn').setAttribute('aria-pressed', FL.open);
+  if (FL.open && !$('#lfilt').innerHTML) flPanel();
+  $('#lfilt').hidden = !FL.open;
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('#lfbtn')) { FL.open = !FL.open; flSave(); if (FL.open) flPanel(); flBar(); return; }
+  if (!e.target.closest('#lfilt')) return;
+  const c = e.target.closest('[data-fg]');
+  if (c) { const g = c.dataset.fg, k = c.dataset.fk, arr = FL[g]; const i = arr.indexOf(k); i < 0 ? arr.push(k) : arr.splice(i, 1); c.setAttribute('aria-pressed', i < 0); flSave(); renderLegs(); return; }
+  const d = e.target.closest('[data-da]');
+  if (d) { const on = d.getAttribute('aria-pressed') !== 'true'; FL.dmin = on ? d.dataset.da : ''; FL.dmax = on ? d.dataset.db : ''; flSave(); flPanel(); renderLegs(); return; }
+  if (e.target.id === 'fclear') { Object.assign(FL, {kinds: [], consists: [], cars: [], dmin: '', dmax: '', from: '', to: '', either: false, ops: []}); flSave(); flPanel(); renderLegs(); }
+});
+document.addEventListener('input', e => {
+  if (!e.target.closest('#lfilt')) return;
+  const id = e.target.id;
+  if (id === 'fdmin') FL.dmin = e.target.value.trim();
+  if (id === 'fdmax') FL.dmax = e.target.value.trim();
+  if (id === 'ffrom') FL.from = e.target.value.trim();
+  if (id === 'fto') FL.to = e.target.value.trim();
+  if (id === 'feither') FL.either = e.target.checked;
+  flSave(); renderLegs();
+});
+document.addEventListener('change', e => { if (e.target.id === 'feither') { FL.either = e.target.checked; flSave(); renderLegs(); } });
+
 // keep the two tab rows just under the header, whatever its height (it changes with the width, the Fold's two screens)
 new ResizeObserver(() => { const r = document.documentElement.style;
   r.setProperty('--hh', document.querySelector('header').offsetHeight + 'px'); r.setProperty('--sh', ($('#supers').offsetHeight || 46) + 'px');
