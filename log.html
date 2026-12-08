@@ -373,7 +373,7 @@ for f in os.listdir('/log/map_data'):
             open(p, 'wb').write(gzip.compress(b))
 for p in ('/lite', '/studio'):
     if p not in sys.path: sys.path.insert(0, p)
-for m in [m for m in sys.modules if m in ('lite_api', 'logkit', 'logmap', 'costing', 'homedash', 'bbcode_outputs', 'livery', 'tracker_tabs')]:
+for m in [m for m in sys.modules if m in ('lite_api', 'logkit', 'logmap', 'locos', 'costing', 'homedash', 'bbcode_outputs', 'livery', 'tracker_tabs')]:
     del sys.modules[m]
 import lite_api
 lite_api.start('/log')
@@ -1413,79 +1413,198 @@ document.addEventListener('click', e => {
 
 // ---------------------------------------------------------------- Post headers (the Mac's Post headers tab)
 let HDR = null, HSET = null;
+const CONSIST_FB = new Map(), CONSIST_FB_FAIL = new Set();
+function hConsistLeg() {
+  if (HDR.consist_leg) return HDR.consist_leg;
+  if (HDR.sel && HDR.sel.length) return HDR.sel[0];
+  return (HSET && HSET.legs_pick && HSET.legs_pick.length) ? HSET.legs_pick[0][0] : '';
+}
+function hLegLabel(id) {
+  const hit = (HSET && HSET.legs_pick || []).find(x => x[0] === id);
+  return hit ? hit[1] : (id || '');
+}
+function hLocoSelectHtml(legId) {
+  const info = JSON.parse(api.header_leg_loco(legId || ''));
+  const cur = HDR.consist_loco || '';
+  const opts = [['', info.auto_label || 'Auto (leg locomotive)'], ...((HSET && HSET.locos) || []), ['none', 'No locomotive (coaches only)']];
+  return `<select id="hcloco" aria-label="Locomotive override" style="max-width:290px">${opts.map(([k, l]) =>
+    `<option value="${esc(k)}"${cur === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+}
+async function ensureConsistFb(need) {
+  if (!need || !need.code || !need.url) return null;
+  if (CONSIST_FB.has(need.code)) return CONSIST_FB.get(need.code);
+  if (CONSIST_FB_FAIL.has(need.code)) return null;
+  try {
+    const resp = await fetch(need.url, {mode: 'cors'});
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    const uri = await new Promise((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
+    const im = new Image(); im.src = uri; await im.decode();
+    const rec = {code: need.code, uri, w: im.naturalWidth || 0, h: im.naturalHeight || 0};
+    CONSIST_FB.set(need.code, rec);
+    return rec;
+  } catch (err) {
+    CONSIST_FB_FAIL.add(need.code);
+    return null;
+  }
+}
+function hOptsForApi() {
+  const legId = hConsistLeg();
+  const payload = Object.assign({}, HDR, {consist_leg: legId});
+  if ((HDR.who === 'consist' || HDR.embed_consist) && legId) {
+    const info = JSON.parse(api.header_leg_loco(legId));
+    if (info.code && CONSIST_FB.has(info.code)) payload.consist_fb = CONSIST_FB.get(info.code);
+  }
+  return payload;
+}
 function renderHeaders() {
-  HSET = HSET || JSON.parse(api.header_setup());
-  HDR = HDR || Object.assign({who: 'one', person: HSET.people[0] || '', group: [], layout: 'auto', theme: 'offwhite', mode: 'operator', name: true, stats: true, legend: true, credit: true, px: 1500, only: true, sel: null},
+  HSET = JSON.parse(api.header_setup());
+  HDR = HDR || Object.assign({who: 'one', person: HSET.people[0] || '', group: [], layout: 'auto', theme: 'offwhite',
+    mode: 'operator', name: true, stats: true, legend: true, credit: true, px: 1500, only: true, sel: null,
+    embed_consist: false, consist_leg: '', consist_loco: '', consist_aspect: 'banner', consist_details: true, consist_caption: true},
     JSON.parse(localStorage.getItem('lite.hdr') || '{}'));
   if (!HDR.sel) HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
+  const cLeg = hConsistLeg();
+  if (cLeg && !HDR.consist_leg) HDR.consist_leg = cLeg;
+  const isConsist = HDR.who === 'consist';
   const seg = (k, opts) => `<div class="seg" data-hseg="${k}">${Object.entries(opts).map(([v, l]) => `<button data-hv="${esc(v)}" aria-pressed="${String(HDR[k]) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
   const themes = HDR.who === 'group' ? Object.fromEntries(Object.entries(HSET.themes).filter(([k]) => HSET.group_themes.includes(k))) : HSET.themes;
   const chk = (k, l) => `<label class="row muted"><input type="checkbox" data-hchk="${k}" ${HDR[k] ? 'checked' : ''} style="min-height:auto"> ${l}</label>`;
-  $('#v-headers').innerHTML = `<p class="muted">A 3:1 picture for the top of a JCink post: the dates of the legs you tick, a passenger's picture (or up to five) and a map of those legs.</p>
-    <div class="row" style="margin-bottom:8px">${seg('who', {one: 'One passenger', group: 'Group (up to 5)'})}
-      ${HDR.who === 'group' ? `<div class="row">${HDR.group.map(n => `<span class="chip">${esc(n)}<button data-hgdel="${esc(n)}">×</button></span>`).join('')}${HDR.group.length < 5 ? '<input id="hg" placeholder="Add someone" style="width:200px">' : ''}</div>`
-        : `<input id="hp" value="${esc(HDR.person)}" placeholder="Passenger (empty: no one)" style="width:260px">`}</div>
-    <div class="row" style="margin-bottom:8px">${seg('layout', HSET.layouts)}</div>
-    <div class="row" style="margin-bottom:8px">${seg('theme', themes)}${seg('mode', HSET.modes)}</div>
-    <div class="row" style="margin-bottom:8px">${chk('name', HDR.who === 'group' ? 'Names' : 'Name')}${chk('stats', 'Route and miles')}${chk('legend', 'Legend')}${chk('credit', 'Map credit')}
-      ${seg('px', {1200: '1200', 1500: '1500', 1800: '1800', 2400: '2400', 3000: '3000'})}<button class="btn" id="hexport">Export PNG</button></div>
-    <p class="muted" id="hnote"></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
-    <div class="row" style="margin:14px 0 8px"><input id="hscope" placeholder="Tick a whole trip or month: type T39, July…" style="flex:1;min-width:240px">
-      <label class="row muted"><input type="checkbox" id="honly" ${HDR.only ? 'checked' : ''} style="min-height:auto"> Only legs ${HDR.who === 'group' ? 'the whole group' : 'they'} rode</label>
-      <button class="btn ghost" id="hclear">Clear</button></div><div id="hlegs"></div>`;
-  if ($('#hp')) quick($('#hp'), () => TI.people, {onPick: it => hSet('person', it[0])});
-  if ($('#hp')) $('#hp').addEventListener('change', () => { if (!$('#hp').value.trim()) hSet('person', ''); });
-  if ($('#hg')) quick($('#hg'), () => TI.people, {onPick: it => { if (!HDR.group.includes(it[0])) HDR.group.push(it[0]); hSave(); HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew()))); renderHeaders(); }});
-  quick($('#hscope'), () => SCOPES.filter(s => s[0] !== 'all' && !s[0].startsWith('person:')), {onPick: it => { HDR.sel = JSON.parse(api.scope_legs(it[0])); hSave(); drawHeader(); hLegs(); $('#hscope').value = ''; }});
-  $('#honly').onchange = () => { HDR.only = $('#honly').checked; hSave(); hLegs(); };
-  $('#hclear').onclick = () => { HDR.sel = []; hSave(); drawHeader(); hLegs(); };
+  const whoSeg = seg('who', {one: 'One passenger', group: 'Group (up to 5)', consist: 'Consist header'});
+  const pxSeg = seg('px', {1200: '1200', 1500: '1500', 1800: '1800', 2400: '2400', 3000: '3000'});
+
+  if (isConsist) {
+    $('#v-headers').innerHTML = `<p class="muted">A thread header featuring a selected leg's full coupled consist and locomotive on an off-white (#f6f3ec) background — sleek banner or 3:1 header.</p>
+      <div class="row" style="margin-bottom:8px">${whoSeg}</div>
+      <div class="row" style="margin-bottom:8px"><input id="hcleg" value="${esc(hLegLabel(cLeg))}" placeholder="Type a leg, date, service, city, or consist…" style="flex:1;min-width:260px">${hLocoSelectHtml(cLeg)}</div>
+      <div class="row" style="margin-bottom:8px">${seg('theme', HSET.themes)}${seg('consist_aspect', HSET.consist_aspects || {banner: 'Banner (sleek)', '3to1': '3:1 header'})}</div>
+      <div class="row" style="margin-bottom:8px">${chk('consist_details', 'Date, service & route')}${chk('consist_caption', 'Car & loco caption')}${pxSeg}<button class="btn" id="hexport">Export PNG</button></div>
+      <p class="muted" id="hnote"></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
+      <p class="muted" style="margin:14px 0 6px">Or tap a leg below:</p><div id="hlegs"></div>`;
+    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; hSave(); renderHeaders(); }});
+    if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
+  } else {
+    $('#v-headers').innerHTML = `<p class="muted">A 3:1 picture for the top of a JCink post: the dates of the legs you tick, a passenger's picture (or up to five), a map of those legs, and optionally a selected leg's full consist with locomotive.</p>
+      <div class="row" style="margin-bottom:8px">${whoSeg}
+        ${HDR.who === 'group' ? `<div class="row">${HDR.group.map(n => `<span class="chip">${esc(n)}<button data-hgdel="${esc(n)}">×</button></span>`).join('')}${HDR.group.length < 5 ? '<input id="hg" placeholder="Add someone" style="width:200px">' : ''}</div>`
+          : `<input id="hp" value="${esc(HDR.person)}" placeholder="Passenger (empty: no one)" style="width:260px">`}</div>
+      <div class="row" style="margin-bottom:8px">${seg('layout', HSET.layouts)}</div>
+      <div class="row" style="margin-bottom:8px">${seg('theme', themes)}${seg('mode', HSET.modes)}</div>
+      <div class="row" style="margin-bottom:8px">${chk('name', HDR.who === 'group' ? 'Names' : 'Name')}${chk('stats', 'Route and miles')}${chk('legend', 'Legend')}${chk('credit', 'Map credit')}
+        ${pxSeg}<button class="btn" id="hexport">Export PNG</button></div>
+      <div class="row" style="margin-bottom:8px">${chk('embed_consist', 'Embed consist + loco')}
+        ${HDR.embed_consist ? `<input id="hcleg" value="${esc(hLegLabel(cLeg))}" placeholder="Consist leg…" style="flex:1;min-width:230px">${hLocoSelectHtml(cLeg)}` : ''}</div>
+      <p class="muted" id="hnote"></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
+      <div class="row" style="margin:14px 0 8px"><input id="hscope" placeholder="Tick a whole trip or month: type T39, July…" style="flex:1;min-width:240px">
+        <label class="row muted"><input type="checkbox" id="honly" ${HDR.only ? 'checked' : ''} style="min-height:auto"> Only legs ${HDR.who === 'group' ? 'the whole group' : 'they'} rode</label>
+        <button class="btn ghost" id="hclear">Clear</button></div><div id="hlegs"></div>`;
+    if ($('#hp')) quick($('#hp'), () => TI.people, {onPick: it => hSet('person', it[0])});
+    if ($('#hp')) $('#hp').addEventListener('change', () => { if (!$('#hp').value.trim()) hSet('person', ''); });
+    if ($('#hg')) quick($('#hg'), () => TI.people, {onPick: it => { if (!HDR.group.includes(it[0])) HDR.group.push(it[0]); hSave(); HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew()))); renderHeaders(); }});
+    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; hSave(); renderHeaders(); }});
+    if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
+    quick($('#hscope'), () => SCOPES.filter(s => s[0] !== 'all' && !s[0].startsWith('person:')), {onPick: it => { HDR.sel = JSON.parse(api.scope_legs(it[0])); hSave(); drawHeader(); hLegs(); $('#hscope').value = ''; }});
+    $('#honly').onchange = () => { HDR.only = $('#honly').checked; hSave(); hLegs(); };
+    $('#hclear').onclick = () => { HDR.sel = []; hSave(); drawHeader(); hLegs(); };
+  }
   $('#hexport').onclick = exportHeader;
   drawHeader(); hLegs();
 }
-const crew = () => HDR.who === 'group' ? HDR.group.slice() : (HDR.person ? [HDR.person] : []);
+const crew = () => HDR.who === 'group' ? HDR.group.slice() : (HDR.who === 'consist' ? [] : (HDR.person ? [HDR.person] : []));
 const hSave = () => localStorage.setItem('lite.hdr', JSON.stringify(HDR));
 function hSet(k, v) {
   HDR[k] = v;
   if (k === 'who' && v === 'group' && !HSET.group_themes.includes(HDR.theme)) HDR.theme = 'offwhite';
-  if (['person', 'group', 'who'].includes(k)) HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
+  if (k === 'who' && v === 'consist') { HDR.theme = 'offwhite'; if (!HDR.consist_leg) HDR.consist_leg = hConsistLeg(); }
+  if (['person', 'group', 'who'].includes(k) && HDR.who !== 'consist') HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
   hSave(); renderHeaders();
 }
-function drawHeader() {
+async function drawHeader() {
   $('#hprev').innerHTML = '<p class="muted" style="padding:12px;line-height:1.4">Drawing…</p>';
-  setTimeout(() => {
-    const r = JSON.parse(api.header_svg(JSON.stringify(HDR)));
+  setTimeout(async () => {
+    let r = JSON.parse(api.header_svg(JSON.stringify(hOptsForApi())));
+    if (r.need_consist_url && !CONSIST_FB_FAIL.has(r.need_consist_url.code)) {
+      const fb = await ensureConsistFb(r.need_consist_url);
+      if (fb) r = JSON.parse(api.header_svg(JSON.stringify(hOptsForApi())));
+    }
     $('#hprev').innerHTML = r.svg.replace(/(<svg [^>]*?) width="\d+" height="\d+"/, '$1 width="100%"');
     const i = r.info || {};
-    $('#hnote').textContent = !HDR.sel.length ? 'Tick some legs below (or type a trip or month) to make a header.' :
-      `${i.legs} leg${i.legs === 1 ? '' : 's'} · ${i.dates || ''} · ${(HSET.layouts[i.layout] || '').toLowerCase()}` +
-      (r.missing.length ? ` · no picture for ${r.missing.join(', ')} on this iPad yet (the Mac sends them)` : '');
+    if (HDR.who === 'consist') {
+      const asp = ((HSET.consist_aspects || {})[i.layout] || i.layout || 'banner').toLowerCase();
+      $('#hnote').textContent = !i.leg_id ? 'Pick a leg above (or tap one below) to build its consist header.' :
+        `${i.leg_id} · ${i.dates || ''} · consist ${i.consist || '—'}${i.loco ? ' · ' + i.loco : ''} · ${asp}`;
+    } else {
+      const cNote = HDR.embed_consist && i.leg_id ? ` · consist ${i.leg_id} [${i.consist || '—'}]${i.loco ? ' + ' + i.loco : ''}` : '';
+      const uNote = r.need_mac_update ? ' · apply the Mac Code update & sync to enable embedded consist on map headers' : '';
+      $('#hnote').textContent = !HDR.sel.length ? 'Tick some legs below (or type a trip or month) to make a header.' :
+        `${i.legs} leg${i.legs === 1 ? '' : 's'} · ${i.dates || ''} · ${(HSET.layouts[i.layout] || '').toLowerCase()}${cNote}${uNote}` +
+        (r.missing.length ? ` · no picture for ${r.missing.join(', ')} on this iPad yet (the Mac sends them)` : '');
+    }
   }, 20);
 }
 function hLegs() {
-  const rows = JSON.parse(api.header_legs(JSON.stringify(crew()), HDR.only)), sel = new Set(HDR.sel);
-  $('#hlegs').innerHTML = `<div class="panel">${table(['', 'Leg', 'Date', 'Route', 'Miles'], rows.slice(0, 200).map(r => [
-    `<input type="checkbox" data-hleg="${esc(r.id)}" ${sel.has(r.id) ? 'checked' : ''} style="min-height:auto;width:22px;height:22px">`, esc(r.id), esc(r.date),
-    `${esc(r.route)}<div class="muted">${esc(r.service)}</div>`, esc(r.miles)]), [4])}</div>`;
+  const isConsist = HDR.who === 'consist';
+  const rows = JSON.parse(api.header_legs(JSON.stringify(crew()), isConsist ? false : HDR.only));
+  const sel = new Set(HDR.sel || []), cLeg = hConsistLeg();
+  if (isConsist) {
+    $('#hlegs').innerHTML = `<div class="panel">${table(['', 'Leg', 'Date', 'Consist', 'Route', 'Miles'], rows.slice(0, 200).map(r => [
+      `<input type="radio" name="hcleg_pick" data-hcleg="${esc(r.id)}" ${r.id === cLeg ? 'checked' : ''} style="min-height:auto;width:20px;height:20px">`,
+      esc(r.id), esc(r.date), esc(r.consist || '—'),
+      `${esc(r.route)}<div class="muted">${esc(r.service)}</div>`, esc(r.miles)]), [5])}</div>`;
+  } else {
+    $('#hlegs').innerHTML = `<div class="panel">${table(['', 'Leg', 'Date', 'Consist', 'Route', 'Miles'], rows.slice(0, 200).map(r => [
+      `<input type="checkbox" data-hleg="${esc(r.id)}" ${sel.has(r.id) ? 'checked' : ''} style="min-height:auto;width:22px;height:22px">`,
+      esc(r.id), esc(r.date), esc(r.consist || '—'),
+      `${esc(r.route)}<div class="muted">${esc(r.service)}</div>`, esc(r.miles)]), [5])}</div>`;
+  }
 }
 document.addEventListener('click', e => {
   if (!e.target.closest('#v-headers')) return;
   const s = e.target.closest('[data-hseg] [data-hv]'); if (s) { const k = s.parentElement.dataset.hseg; hSet(k, k === 'px' ? +s.dataset.hv : s.dataset.hv); return; }
-  const g = e.target.closest('[data-hgdel]'); if (g) { HDR.group = HDR.group.filter(n => n !== g.dataset.hgdel); hSet('group', HDR.group); }
+  const g = e.target.closest('[data-hgdel]'); if (g) { HDR.group = HDR.group.filter(n => n !== g.dataset.hgdel); hSet('group', HDR.group); return; }
+  if (HDR && HDR.who === 'consist') {
+    const tr = e.target.closest('#hlegs tbody tr');
+    if (tr) { const rb = tr.querySelector('[data-hcleg]'); if (rb) { HDR.consist_leg = rb.dataset.hcleg; hSave(); renderHeaders(); } }
+  }
 });
 document.addEventListener('change', e => {
   if (!e.target.closest('#v-headers')) return;
-  const c = e.target.closest('[data-hchk]'); if (c) { HDR[c.dataset.hchk] = c.checked; hSave(); drawHeader(); }
-  const l = e.target.closest('[data-hleg]'); if (l) { const set = new Set(HDR.sel); l.checked ? set.add(l.dataset.hleg) : set.delete(l.dataset.hleg);
-    HDR.sel = LEGS.map(x => x.id).filter(id => set.has(id)); hSave(); drawHeader(); }
+  const c = e.target.closest('[data-hchk]');
+  if (c) {
+    HDR[c.dataset.hchk] = c.checked;
+    hSave();
+    if (c.dataset.hchk === 'embed_consist') renderHeaders(); else drawHeader();
+    return;
+  }
+  const rl = e.target.closest('[data-hcleg]');
+  if (rl) { HDR.consist_leg = rl.dataset.hcleg; hSave(); renderHeaders(); return; }
+  const l = e.target.closest('[data-hleg]');
+  if (l) {
+    const set = new Set(HDR.sel); l.checked ? set.add(l.dataset.hleg) : set.delete(l.dataset.hleg);
+    HDR.sel = LEGS.map(x => x.id).filter(id => set.has(id));
+    if (HDR.embed_consist && HDR.sel.length && (!HDR.consist_leg || !set.has(HDR.consist_leg))) {
+      HDR.consist_leg = HDR.sel[0]; hSave(); renderHeaders(); return;
+    }
+    hSave(); drawHeader();
+  }
 });
 async function exportHeader() {
-  const r = JSON.parse(api.header_svg(JSON.stringify(HDR)));
-  const W = +HDR.px, H = Math.round(W / 3);
+  let r = JSON.parse(api.header_svg(JSON.stringify(hOptsForApi())));
+  if (r.need_consist_url && !CONSIST_FB_FAIL.has(r.need_consist_url.code)) {
+    const fb = await ensureConsistFb(r.need_consist_url);
+    if (fb) r = JSON.parse(api.header_svg(JSON.stringify(hOptsForApi())));
+  }
+  const m = r.svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+  const W = +HDR.px, H = m ? Math.max(1, Math.round(W * (+m[2]) / Math.max(1, +m[1]))) : Math.round(W / 3);
   const url = URL.createObjectURL(new Blob([r.svg], {type: 'image/svg+xml'}));
   const img = new Image(); img.src = url; await img.decode();
   const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(img, 0, 0, W, H); URL.revokeObjectURL(url);
   const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
-  const name = `header ${(crew()[0] || 'map').replace(/[^\w]+/g, '_')} ${new Date().toISOString().slice(0, 10)}.png`, file = new File([blob], name, {type: 'image/png'});
+  const info = r.info || {};
+  const name = HDR.who === 'consist'
+    ? `consist_header_${(info.leg_id || 'leg').replace(/[^\w]+/g, '_')}_${(info.consist || 'train').replace(/[^\w]+/g, '_')}.png`
+    : `header_${(crew()[0] || 'map').replace(/[^\w]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.png`;
+  const file = new File([blob], name, {type: 'image/png'});
   if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file]}); return; } catch (err) { if (err.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
 }

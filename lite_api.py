@@ -1071,9 +1071,23 @@ def rec_info(post_json: str, delete: bool = False) -> str:
 
 
 def header_setup() -> str:
+    lo = _locos()
+    loco_list = [[k, lo.LOCOS[k]['name']] for k in lo.LOCO_ORDER] if lo else []
+    legs_pick = []
+    for i, l in enumerate(reversed(LOG.legs)):
+        code = LOG.consist_code(l)
+        o_c = l.o.name.split(',')[0].strip()
+        d_c = l.d.name.split(',')[0].strip()
+        lbl = f'{l.leg_id} · {l.date} · {l.service} · {o_c} → {d_c}' + (f' [{code}]' if code else '')
+        keys = f'{l.leg_id} {getattr(l, "old_id", "")} {l.date} {l.service} {l.o.name} {l.d.name} {code}'
+        legs_pick.append([l.leg_id, lbl, keys, len(LOG.legs) - i])
     return dumps({'people': [r['name'] for r in LOG.leaderboard()], 'layouts': logmap.HEADER_LAYOUTS,
                   'themes': logmap.HEADER_THEME_NAMES, 'group_themes': list(logmap.HEADER_GROUP_THEMES),
-                  'modes': {k: v for k, v in logmap.MAP_MODES.items()}, 'portraits': sorted(_portraits())})
+                  'consist_aspects': getattr(logmap, 'HEADER_CONSIST_ASPECTS',
+                                             {'banner': 'Banner (sleek)', '3to1': '3:1 header'}),
+                  'modes': {k: v for k, v in logmap.MAP_MODES.items()}, 'portraits': sorted(_portraits()),
+                  'locos': loco_list, 'legs_pick': legs_pick,
+                  'has_consist_embed': hasattr(MAP, 'consist_header_svg')})
 
 
 def _portraits() -> dict:
@@ -1095,6 +1109,177 @@ def _portrait_uri(name: str):
         return 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()
 
 
+def _consist_local_uri(code: str):
+    import base64
+    import os
+    import struct
+    if not code:
+        return None, 0, 0
+    for rel in (f'consists/{code}.png', f'Cars GFX/_Consists/cropped/{code}.png', f'Cars GFX/_Consists/web/{code}.png'):
+        p = f'{ROOT}/{rel}'
+        if os.path.isfile(p):
+            with open(p, 'rb') as f:
+                data = f.read()
+            w, h = (0, 0)
+            if len(data) >= 24 and data[:8] == b'\x89PNG\r\n\x1a\n':
+                w, h = struct.unpack('>II', data[16:24])
+            return 'data:image/png;base64,' + base64.b64encode(data).decode('ascii'), int(w), int(h)
+    return None, 0, 0
+
+
+def _header_consist_spec(leg_id: str, loco_override: str = '', fb: dict = None):
+    """Build consist spec dict for Post headers (uses locos.header_consist_spec when available, else compatible fallback)."""
+    leg = None
+    if leg_id:
+        try:
+            leg = LOG.leg(leg_id)
+        except Exception:
+            leg = None
+    if leg is None:
+        return None
+    lo = _locos()
+    fb = fb or {}
+    code = LOG.consist_code(leg)
+    fb_ok = bool(fb.get('uri')) and (not fb.get('code') or fb.get('code') == code)
+    fb_uri = fb.get('uri', '') if fb_ok else ''
+    fb_w = int(fb.get('w') or 0) if fb_ok else 0
+    fb_h = int(fb.get('h') or 0) if fb_ok else 0
+    if lo and hasattr(lo, 'header_consist_spec'):
+        return lo.header_consist_spec(LOG, leg, loco_override=loco_override or '',
+                                      fallback_uri=fb_uri, fallback_w=fb_w, fallback_h=fb_h)
+    # Fallback when studio/locos.py predates header_consist_spec
+    cars = [LOG.car_name(c) for c in LOG.cars_of(leg)]
+    ov = (loco_override or '').strip()
+    omit, loco_id, loco_name, loco_short, l_w, l_svg = True, 'none', 'No locomotive', 'No loco', 0, ''
+    if lo:
+        ov_norm = getattr(lo, 'LOCO_ALIASES', {}).get(ov, ov)
+        if ov == 'none':
+            omit, loco_id, loco_name, loco_short = True, 'none', 'No locomotive', 'Coaches only'
+        elif ov_norm in lo.LOCOS:
+            m = lo.LOCOS[ov_norm]
+            omit, loco_id, loco_name, loco_short, l_w = False, ov_norm, m['name'], m['short'], int(m['width'])
+            l_svg = lo.loco_svg(loco_id)
+        else:
+            p = lo.pick_loco(LOG, leg)
+            omit = bool(p.get('omit') or p.get('id') == 'none')
+            if not omit:
+                loco_id, loco_name, loco_short, l_w = p['id'], p['name'], p['short'], int(p['width'])
+                l_svg = lo.loco_svg(loco_id)
+            else:
+                loco_name = 'Trackmobile (no loco)' if p.get('auto') else 'No locomotive'
+    c_uri, c_w, c_h = _consist_local_uri(code)
+    if not c_uri and fb_uri:
+        c_uri, c_w, c_h = fb_uri, fb_w, fb_h
+    c_url = LOG.car_image_url(code) if code and hasattr(LOG, 'car_image_url') else ''
+    return {'leg_id': leg.leg_id, 'date': leg.date, 'service': (leg.service or '').strip(),
+            'origin': leg.o.name, 'dest': leg.d.name, 'miles': leg.miles, 'code': code, 'cars': cars,
+            'loco_id': loco_id, 'loco_name': loco_name, 'loco_short': loco_short, 'omit': omit,
+            'c_uri': c_uri or '', 'c_w': int(c_w or 0), 'c_h': int(c_h or 0), 'c_url': c_url or '',
+            'l_svg': l_svg, 'l_w': l_w, 'l_h': 96}
+
+
+def _fallback_consist_header_svg(spec: dict, theme: str = 'offwhite', width: int = 900,
+                                 aspect: str = 'banner', show_details: bool = True, show_caption: bool = True) -> str:
+    """Standalone off-white consist header fallback used if studio/logmap.py has not yet received consist_header_svg."""
+    W = int(width)
+    T = logmap.HEADER_THEMES.get(theme) or logmap.HEADER_THEMES['offwhite']
+    esc = lambda t: str(t).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+    is_3to1 = (aspect == '3to1')
+    pad_x = round(0.03 * W)
+    avail_w = W - 2 * pad_x
+    if not spec:
+        H = W // 3 if is_3to1 else max(110, round(0.16 * W))
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+                f'font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><rect width="{W}" height="{H}" fill="{T["bg"]}"/>'
+                f'<text x="{W / 2:.1f}" y="{H / 2 + 6:.1f}" font-size="22" font-weight="700" text-anchor="middle" '
+                f'fill="{T["faint"]}">Pick a leg to render its consist</text></svg>')
+    leg_obj = None
+    try:
+        leg_obj = LOG.leg(spec['leg_id'])
+    except Exception:
+        pass
+    date_str = logmap.header_dates([leg_obj]) if leg_obj is not None else spec.get('date', '')
+    o_n, d_n = (spec.get('origin') or '').split(',')[0].strip(), (spec.get('dest') or '').split(',')[0].strip()
+    mi = lk._num(spec.get('miles'))
+    route_str = f'{o_n} → {d_n}' + (f' · {mi:,.0f} mi' if mi else '') if (o_n and d_n) else ''
+    top_lines = []
+    if show_details:
+        title = f'{date_str}  ·  {spec.get("service", "")}' if (date_str and spec.get('service')) else (date_str or spec.get('service') or spec['leg_id'])
+        top_lines.append((title, round((0.029 if is_3to1 else 0.025) * W, 1), True, 'ink'))
+        if route_str:
+            top_lines.append((route_str, round((0.0185 if is_3to1 else 0.0165) * W, 1), False, 'soft'))
+    cap_text = ''
+    if show_caption:
+        cars_str = ' · '.join(spec.get('cars') or []) or spec.get('code', '')
+        ln = spec.get('loco_name', '')
+        cap_text = f'{cars_str}   —   {ln}' if (cars_str and ln and not spec.get('omit')) else (cars_str or ln)
+    c_uri, c_w, c_h = spec.get('c_uri', ''), int(spec.get('c_w') or 0), int(spec.get('c_h') or 0)
+    cw96 = (c_w * 96.0 / c_h) if (c_uri and c_w > 0 and c_h > 0) else (max(1, len(spec.get('code', ''))) * 535.0 if c_uri else 0.0)
+    lw96 = float(spec.get('l_w') or 0) if (spec.get('l_svg') and not spec.get('omit')) else 0.0
+    ov96 = 3.0 if (cw96 > 0 and lw96 > 0) else 0.0
+    tot96 = max(1.0, cw96 + lw96 - ov96)
+    max_th = round((0.145 if is_3to1 else 0.118) * W)
+    sc = min(avail_w / tot96, max_th / 96.0) if (cw96 > 0 or lw96 > 0) else 0.5
+    tw, th = tot96 * sc, 96.0 * sc
+    top_h = sum(fs * 1.32 for _, fs, _, _ in top_lines)
+    cap_fs = round((0.016 if is_3to1 else 0.0145) * W, 1)
+    cap_h = cap_fs * 1.35 if cap_text else 0.0
+    gap_top = round(0.022 * W) if top_lines else 0.0
+    gap_bot = round(0.016 * W) if cap_text else 0.0
+    content_h = top_h + gap_top + th + gap_bot + cap_h
+    pad_y = round(0.026 * W)
+    H = W // 3 if is_3to1 else max(int(round(content_h + 2 * pad_y)), int(round(0.11 * W)))
+    y0 = max(pad_y * 0.6, (H - content_h) / 2.0)
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+         f'font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><rect width="{W}" height="{H}" fill="{T["bg"]}"/>']
+    yy = y0
+    for t, fs, b, col in top_lines:
+        bw = 'font-weight="700" ' if b else ''
+        o.append(f'<text x="{W / 2:.1f}" y="{yy + fs * 0.92:.1f}" font-size="{fs:.1f}" '
+                 f'{bw}text-anchor="middle" fill="{T[col]}">{esc(t)}</text>')
+        yy += fs * 1.32
+    yy += gap_top
+    tx = pad_x + (avail_w - tw) / 2.0
+    rail_y = yy + 94.2 * sc
+    o.append(f'<line x1="{pad_x}" y1="{rail_y:.2f}" x2="{W - pad_x}" y2="{rail_y:.2f}" stroke="{T["edge"]}" stroke-width="1.2" opacity="0.85"/>')
+    if cw96 > 0:
+        o.append(f'<image href="{c_uri}" x="{tx:.2f}" y="{yy:.2f}" width="{cw96 * sc:.2f}" height="{th:.2f}" preserveAspectRatio="none"/>')
+    if lw96 > 0:
+        ls = spec['l_svg']
+        i, j = ls.find('>'), ls.rfind('</svg>')
+        inner = ls[i + 1:j] if (i != -1 and j != -1 and j > i) else ls
+        o.append(f'<svg x="{tx + (cw96 - ov96) * sc:.2f}" y="{yy:.2f}" width="{lw96 * sc:.2f}" height="{th:.2f}" '
+                 f'viewBox="0 0 {int(lw96)} 96" preserveAspectRatio="xMidYMid meet">{inner}</svg>')
+    yy += th + gap_bot
+    if cap_text:
+        o.append(f'<text x="{W / 2:.1f}" y="{yy + cap_fs * 0.92:.1f}" font-size="{cap_fs:.1f}" text-anchor="middle" fill="{T["faint"]}">{esc(cap_text)}</text>')
+    o.append('</svg>')
+    return ''.join(o)
+
+
+def header_leg_loco(leg_id: str) -> str:
+    """Auto locomotive label + consist info for one leg, for the Lite Post headers locomotive override dropdown."""
+    leg = None
+    if leg_id:
+        try:
+            leg = LOG.leg(leg_id)
+        except Exception:
+            leg = None
+    if leg is None:
+        return dumps({'auto_label': 'Auto (leg locomotive)', 'code': '', 'c_url': '', 'has_local': False})
+    lo = _locos()
+    auto_label = 'Auto (leg locomotive)'
+    if lo:
+        p = lo.pick_loco(LOG, leg)
+        omit = bool(p.get('omit') or p.get('id') == 'none')
+        auto_label = ('Auto (Trackmobile — no loco)' if omit and p.get('auto') else
+                      'Auto (No locomotive)' if omit else f'Auto ({p["short"]})')
+    code = LOG.consist_code(leg)
+    c_uri, _, _ = _consist_local_uri(code)
+    c_url = LOG.car_image_url(code) if code and hasattr(LOG, 'car_image_url') else ''
+    return dumps({'auto_label': auto_label, 'code': code, 'c_url': c_url, 'has_local': bool(c_uri)})
+
+
 def header_legs(crew_json: str = '[]', only: bool = True) -> str:
     crew = json.loads(crew_json or '[]')
     rows = []
@@ -1102,8 +1287,8 @@ def header_legs(crew_json: str = '[]', only: bool = True) -> str:
         ppl = LOG.people(l)
         if only and crew and any(c not in ppl for c in crew):
             continue
-        rows.append({'id': l.leg_id, 'date': l.date, 'service': l.service, 'route': f'{l.o.name} → {l.d.name}',
-                     'miles': l.miles, 'people': ', '.join(ppl)})
+        rows.append({'id': l.leg_id, 'date': l.date, 'service': l.service, 'consist': LOG.consist_code(l),
+                     'route': f'{l.o.name} → {l.d.name}', 'miles': l.miles, 'people': ', '.join(ppl)})
     return dumps(rows)
 
 
@@ -1123,21 +1308,62 @@ def scope_legs(scope: str) -> str:
 
 
 def header_svg(opts_json: str) -> str:
-    """The Mac's post header (MAP.post_header_svg) with the portraits the Mac sent."""
+    """The Mac's post header (MAP.post_header_svg / MAP.consist_header_svg) with synced portraits & consists."""
     h = json.loads(opts_json)
+    who = h.get('who', 'one')
+    width = int(h.get('px', 1500)) // 2
+    theme = h.get('theme', 'offwhite')
+    sel = list(h.get('sel') or [])
+    c_leg_id = (h.get('consist_leg') or '').strip()
+    if not c_leg_id:
+        c_leg_id = sel[0] if sel else (LOG.legs[-1].leg_id if LOG.legs else '')
+    fb = h.get('consist_fb') or None
+    need_url = None
+    need_mac_update = False
+
+    if who == 'consist':
+        spec = _header_consist_spec(c_leg_id, h.get('consist_loco') or '', fb=fb)
+        if spec and not spec.get('c_uri') and spec.get('c_url'):
+            need_url = {'code': spec['code'], 'url': spec['c_url']}
+        asp = h.get('consist_aspect', 'banner')
+        det = bool(h.get('consist_details', True))
+        cap = bool(h.get('consist_caption', True))
+        if hasattr(MAP, 'consist_header_svg'):
+            svg = MAP.consist_header_svg(spec, theme=theme, width=width, aspect=asp, show_details=det, show_caption=cap)
+            info = dict(getattr(MAP, 'last_header', {}) or {})
+        else:
+            svg = _fallback_consist_header_svg(spec, theme=theme, width=width, aspect=asp, show_details=det, show_caption=cap)
+            info = {'legs': 1 if spec else 0, 'dates': spec['date'] if spec else '', 'layout': asp, 'aspect': 0,
+                    'consist': spec['code'] if spec else '', 'loco': spec['loco_short'] if spec else '',
+                    'leg_id': spec['leg_id'] if spec else ''}
+        return dumps({'svg': svg,
+                      'info': {k: info.get(k) for k in ('legs', 'dates', 'layout', 'aspect', 'consist', 'loco', 'leg_id')},
+                      'missing': [], 'need_consist_url': need_url, 'need_mac_update': False})
+
+    spec = None
+    if h.get('embed_consist'):
+        spec = _header_consist_spec(c_leg_id, h.get('consist_loco') or '', fb=fb)
+        if spec and not spec.get('c_uri') and spec.get('c_url'):
+            need_url = {'code': spec['code'], 'url': spec['c_url']}
     common = dict(mode=h.get('mode', 'operator'), layout=h.get('layout', 'auto'), show_name=bool(h.get('name', True)),
                   show_stats=bool(h.get('stats', True)), show_legend=bool(h.get('legend', True)),
-                  credit=bool(h.get('credit', True)), theme=h.get('theme', 'offwhite'), width=int(h.get('px', 1500)) // 2)
-    sel = list(h.get('sel') or [])
-    if h.get('who') == 'group':
+                  credit=bool(h.get('credit', True)), theme=theme, width=width)
+    if spec is not None:
+        if hasattr(MAP, 'consist_header_svg'):
+            common['consist'] = spec
+        else:
+            need_mac_update = True
+    if who == 'group':
         svg = MAP.post_header_svg(sel, group=[(n, _portrait_uri(n)) for n in (h.get('group') or [])[:5]], **common)
     else:
         person = h.get('person') or None
         svg = MAP.post_header_svg(sel, person=person, portrait=_portrait_uri(person) if person else None, **common)
     info = dict(getattr(MAP, 'last_header', {}) or {})
-    return dumps({'svg': svg, 'info': {k: info.get(k) for k in ('legs', 'dates', 'layout', 'aspect')},
-                  'missing': [n for n in ([h.get('person')] if h.get('who') != 'group' else h.get('group') or [])
-                              if n and not _portrait_uri(n)]})
+    return dumps({'svg': svg,
+                  'info': {k: info.get(k) for k in ('legs', 'dates', 'layout', 'aspect', 'consist', 'loco', 'leg_id')},
+                  'missing': [n for n in ([h.get('person')] if who != 'group' else h.get('group') or [])
+                              if n and not _portrait_uri(n)],
+                  'need_consist_url': need_url, 'need_mac_update': need_mac_update})
 
 
 # ------------------------------------------------------------------ Maps, as the Mac's Maps tab (7 Dec 2026)
