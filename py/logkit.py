@@ -4259,6 +4259,171 @@ class Log:
         if len(self.virtual) != before:
             self.save_virtual()
 
+    # -------- usual rooms (owner, 7 Dec 2026): where each person most often slept, among the rooms a leg has
+    def room_habits(self, skip_leg: str = '') -> Dict[str, Dict[Tuple[str, str], List[int]]]:
+        """{person: {(car, room): [times, position of the latest of those legs in log order]}} over every leg's rooms
+        (skip_leg left out, so a leg's own rooms don't count towards its suggestions)."""
+        pos = {l.leg_id: i for i, l in enumerate(self.legs)}
+        out: Dict[str, Dict[Tuple[str, str], List[int]]] = {}
+        for r in self.rooms:
+            if r.leg_id == skip_leg or r.leg_id not in pos:
+                continue
+            for p in r.people:
+                p = self.aliases.get(p, p)
+                h = out.setdefault(p, {}).setdefault((r.car, r.room), [0, -1])
+                h[0] += 1
+                h[1] = max(h[1], pos[r.leg_id])
+        return out
+
+    def night_minutes(self, a: datetime, b: datetime) -> int:
+        """Minutes of a..b inside the overnight window (config common_room_night, default 2100 to 0700), in a's time
+        zone (as is_overnight). An 8 PM to 2 PM leg counts 2100 to 0700: 600 minutes."""
+        if a is None or b is None or b <= a:
+            return 0
+        def hm(v, default):
+            t = re.sub(r'\D', '', str(v or default)).zfill(4)
+            return int(t[:2]) % 24, int(t[2:4]) % 60
+        night = self.config.get('common_room_night') or ['2100', '0700']
+        (sh, sm), (eh, em) = hm(night[0], '2100'), hm(night[1], '0700')
+        tz = a.tzinfo
+        b = b.astimezone(tz)
+        total = 0.0
+        day = a.date() - timedelta(days=1)
+        while day <= b.date():
+            start = datetime(day.year, day.month, day.day, sh, sm, tzinfo=tz)
+            end_day = day + timedelta(days=1) if (eh, em) <= (sh, sm) else day
+            end = datetime(end_day.year, end_day.month, end_day.day, eh, em, tzinfo=tz)
+            lo, hi = max(a, start), min(b, end)
+            if hi > lo:
+                total += (hi - lo).total_seconds() / 60
+            day += timedelta(days=1)
+        return int(round(total))
+
+    def overnight_rooms(self) -> Dict[str, Dict[str, object]]:
+        return self._memo('overnight_rooms', (), self._overnight_rooms_raw)
+
+    def _overnight_rooms_raw(self) -> Dict[str, Dict[str, object]]:
+        """Everyone's overnight minutes aboard (night_minutes of each leg they ride and each counted layover they are
+        credited with) and how many of them were spent in each room: {person: {'total', 'roomed', 'rooms': {(car,
+        room): minutes}}}. A layover's room is the one they had on the leg that brought them in (else the next one)."""
+        out: Dict[str, Dict[str, object]] = {}
+        where: Dict[str, Dict[str, Tuple[str, str]]] = {}
+        for r in self.rooms:
+            for p in r.people:
+                where.setdefault(r.leg_id, {})[self.aliases.get(p, p)] = (r.car, r.room)
+        def add(p, mins, room):
+            d = out.setdefault(p, {'total': 0, 'roomed': 0, 'rooms': {}})
+            d['total'] += mins
+            if room:
+                d['roomed'] += mins
+                d['rooms'][room] = d['rooms'].get(room, 0) + mins
+        for l in self.legs:
+            mins = self.night_minutes(l.dep, l.arr)
+            if mins:
+                for p in self.people(l):
+                    add(p, mins, where.get(l.leg_id, {}).get(p))
+        for lay in self.layovers():
+            mins = self.night_minutes(lay.arr, lay.dep)
+            if mins:
+                for p in lay.credited:
+                    add(p, mins, where.get(lay.from_leg, {}).get(p) or where.get(lay.to_leg, {}).get(p))
+        return out
+
+    def common_rooms(self, name: str) -> List[Tuple[str, str, float]]:
+        """The rooms a person spent more than common_room_share (default 20%) of their overnight hours aboard in,
+        most first: [(car, room, share)]; when none passes it but they had a room overnight, just their top room. Overnight hours = night_minutes over every leg and counted layover they
+        were aboard for (config common_room_basis "roomed": only those with a room on record)."""
+        d = self.overnight_rooms().get(self.aliases.get(name, name))
+        if not d:
+            return []
+        base = d['roomed'] if self.config.get('common_room_basis') == 'roomed' else d['total']
+        share = float(self.config.get('common_room_share', 0.2))
+        if not base:
+            return []
+        rows = sorted(((c, r, m / base) for (c, r), m in d['rooms'].items()), key=lambda t: (-t[2], t[0], t[1]))
+        # none past the share but they did have a room overnight: their top room (owner, 7 Dec 2026)
+        return [t for t in rows if t[2] > share] or rows[:1]
+
+    def room_top(self, k: int = 3) -> List[Dict[str, object]]:
+        """Everyone who has had a room, real or virtual, with their k most common rooms of all time (fewer when they
+        have had fewer rooms), most legs first, the latest first on a tie: [{'name', 'virtual': never a passenger,
+        'nights': legs with any room, 'rooms': [(car, room, legs)]}], most legs first."""
+        habits = self.room_habits()
+        real = set(self.roster)
+        out = []
+        for p, h in habits.items():
+            ranked = sorted(h.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]))[:k]
+            out.append({'name': p, 'virtual': p not in real, 'nights': sum(v[0] for v in h.values()),
+                        'rooms': [(c, r, v[0]) for (c, r), v in ranked]})
+        out.sort(key=lambda d: (-int(d['nights']), d['virtual'], d['name']))
+        return out
+
+    def _leg_room_keys(self, leg: Leg) -> List[Tuple[str, str]]:
+        keys: List[Tuple[str, str]] = []
+        for c in self.cars_of(leg):
+            for r in self.car_rooms(c):
+                if (c, r['room']) not in keys:
+                    keys.append((c, r['room']))
+        return keys
+
+    def room_usuals(self, leg: Leg, habits=None) -> Dict[str, Dict[str, object]]:
+        """For everyone aboard who has slept in any of this leg's cars before: the room of this leg they were most
+        often in (on other legs), latest first on a tie. {name: {'car', 'room', 'n', 'of', 'ranked': [(car, room, n)]}}:
+        n = times in that room, of = times in any room of these cars."""
+        habits = self.room_habits(leg.leg_id) if habits is None else habits
+        keys = set(self._leg_room_keys(leg))
+        out: Dict[str, Dict[str, object]] = {}
+        for p in self.aboard(leg):
+            h = {k: v for k, v in (habits.get(self.aliases.get(p, p)) or {}).items() if k in keys}
+            if not h:
+                continue
+            ranked = sorted(h.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]))
+            (car, room), (n, _last) = ranked[0]
+            out[p] = {'car': car, 'room': room, 'n': n, 'of': sum(v[0] for v in h.values()),
+                      'ranked': [(c, r, v[0]) for (c, r), v in ranked]}
+        return out
+
+    def room_suggestions(self, leg: Leg) -> Dict[str, Dict[str, object]]:
+        """A room for each person aboard without one, from where they usually sleep (room_usuals): strongest habits
+        first, people before pets, each in their most usual room that still takes them (capacity and pet rules, with
+        whoever is in it and whoever was suggested before); if it doesn't, their next most usual. {name: {'car',
+        'room', 'n', 'of', 'usual': is it their most usual room, 'instead': (car, room) of the usual one that was full}}.
+        People who never slept in these cars get no suggestion."""
+        usual = self.room_usuals(leg)
+        chk = self.room_check(leg)
+        occ = {k: list(r.people) for k, r in self.rooms_for_leg(leg.leg_id).items()}
+        info = {(c, r['room']): r for c in self.cars_of(leg) for r in self.car_rooms(c)}
+        todo = [p for p in chk['unassigned'] if p in usual]
+        todo.sort(key=lambda p: (self.is_pet(p), -int(usual[p]['n']), p))
+        out: Dict[str, Dict[str, object]] = {}
+        for p in todo:
+            u = usual[p]
+            for i, (c, r, n) in enumerate(u['ranked']):
+                inf = info.get((c, r))
+                if inf is None or self.room_problem(inf, occ.get((c, r), []) + [p]):
+                    continue
+                occ.setdefault((c, r), []).append(p)
+                out[p] = {'car': c, 'room': r, 'n': n, 'of': u['of'], 'usual': i == 0,
+                          'instead': None if i == 0 else (u['car'], u['room'])}
+                break
+        return out
+
+    def apply_room_suggestions(self, leg_id: str, names: Optional[List[str]] = None, save: bool = True) -> int:
+        """Put people (all with a suggestion, or these) in their suggested rooms. Returns how many were placed."""
+        if save:
+            self.refresh_if_changed()
+        sug = self.room_suggestions(self.leg(leg_id))
+        n = 0
+        for p, s_ in sug.items():
+            if names is not None and p not in names:
+                continue
+            cur = self.rooms_for_leg(leg_id).get((s_['car'], s_['room']))
+            self.set_room(leg_id, s_['car'], s_['room'], (list(cur.people) if cur else []) + [p], save=False)
+            n += 1
+        if save and n:
+            self.save_rooms()
+        return n
+
     def room_orphans(self) -> List[RoomAssignment]:
         """Room rows whose leg no longer exists."""
         ids = {l.leg_id for l in self.legs}
