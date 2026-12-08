@@ -55,6 +55,18 @@ STATION_COLUMNS = ['code', 'station', 'city', 'state', 'wiki_url', 'tz', 'lat', 
 THREAD_COLUMNS = ['thread_id', 'kind', 'leg_id', 'layover', 'date', 'time', 'location', 'title', 'url', 'participants', 'status', 'notes']
 THREAD_STATUSES = ('complete', 'ongoing', 'planned')
 ROOM_COLUMNS = ['leg_id', 'car', 'room', 'occupants', 'note']   # rooms.csv: who slept where on an overnight leg
+ROOM_SKIP_COLUMNS = ['leg_id', 'reason']   # room_skips.csv: overnight legs where nobody sleeps (no rooms needed)
+_REMOTE_NOTES_RE = re.compile(r'\b(phone(?:\s+call)?|call|video\s+call|facetime|zoom|remote|texting|sms|telecon)\b', re.I)
+_REMOTE_LOC_RE = re.compile(r'\b(phone(?:\s+call)?|video\s+call|facetime|zoom|remote)\b', re.I)
+
+
+def is_remote_thread(t) -> bool:
+    """True when a thread is marked as a phone call or remote conversation (notes or location)."""
+    notes = (getattr(t, 'notes', '') or '').strip()
+    loc = (getattr(t, 'location', '') or '').strip()
+    return bool((notes and _REMOTE_NOTES_RE.search(notes)) or (loc and _REMOTE_LOC_RE.search(loc)))
+
+
 # virtual people with one of these words in their name are never offered to be made real (plus config
 # "not_real_name_words"; prefixes great-/grand-/step-/half- and "-in-law" are handled too)
 NOT_REAL_NAME_WORDS = {
@@ -1108,13 +1120,14 @@ class Log:
         ]
         self.virtual = [r for r in _read_csv(self.path('virtual_people.csv'), VIRTUAL_COLUMNS)
                         if r['leg_id'] and r['name']]
+        self.room_skips = [r for r in _read_csv(self.path('room_skips.csv'), ROOM_SKIP_COLUMNS) if r['leg_id']]
         self._derive()
 
     def _disk_stamp(self):
         out = []
         for n in ('train_log.csv', 'layover_overrides.csv', 'links.csv', 'log_config.json', 'stations.csv',
                   'trip_names.csv', 'accepted_warnings.csv', 'short_switches.csv', 'threads.csv',
-                  'cars_gfx_web.csv', 'rooms.csv', 'virtual_people.csv', 'barn_shuttles.csv'):
+                  'cars_gfx_web.csv', 'rooms.csv', 'virtual_people.csv', 'barn_shuttles.csv', 'room_skips.csv'):
             try:
                 out.append(os.path.getmtime(self.path(n)))
             except OSError:
@@ -1377,16 +1390,18 @@ class Log:
         self.save(f'delete {leg_id}')
 
     # -------- layovers
-    def layovers(self) -> List[Layover]:
-        return self._memo('layovers', (), self._layovers_raw)
+    def layovers(self, include_virtual: bool = False) -> List[Layover]:
+        iv = bool(include_virtual)
+        return self._memo('layovers', (iv,), lambda: self._layovers_raw(iv))
 
-    def _layovers_raw(self) -> List[Layover]:
+    def _layovers_raw(self, include_virtual: bool = False) -> List[Layover]:
         """Layovers, worked out per passenger, so parallel strings of legs (different cars running at the same time,
         coming apart and back together) each get theirs. For every passenger, a leg and their next leg are a
         candidate when the gap is 1 minute to 48 hours and they could have stayed aboard the whole time: a car of
         the first leg didn't move before the second left, or a car of the second leg was already there and didn't
         move. The second leg must leave from the same town, unless one car runs straight from the first leg to the
-        second (a short switch with no leg logged). Passengers with the same pair of legs share one Layover."""
+        second (a short switch with no leg logged). Passengers with the same pair of legs share one Layover.
+        include_virtual=True also tracks virtual_people.csv riders (studio-only leaderboard; never published)."""
         ov = {(o['from_leg'], o['to_leg']): o for o in self.overrides}
         legs = [l for l in self.legs if l.dep is not None]
         deps: Dict[str, List[datetime]] = {}            # car -> its legs' departures
@@ -1416,10 +1431,13 @@ class Log:
                 return True
             return any(nxt.get((k, a.leg_id)) == b.leg_id for k in self.cars_of(a))
 
+        def riders_of(leg: Leg) -> List[str]:
+            return self.aboard(leg) if include_virtual else self.people(leg)
+
         pairs: Dict[Tuple[str, str], List] = {}
         last: Dict[str, Leg] = {}
         for b in legs:
-            for p in self.people(b):
+            for p in riders_of(b):
                 a = last.get(p)
                 last[p] = b
                 if a is None or a.arr is None:
@@ -1433,7 +1451,7 @@ class Log:
                 pairs.setdefault(key, [a, b, set()])[2].add(p)
         out = []
         for key, (a, b, who) in sorted(pairs.items(), key=lambda kv: (kv[1][1].dep, kv[1][0].arr or kv[1][1].dep)):
-            shared = [p for p in self.people(a) if p in who]
+            shared = [p for p in riders_of(a) if p in who]
             lay = Layover(a.leg_id, b.leg_id, a.d.name, a.arr, b.dep, shared)
             if key in ov:
                 o = ov[key]
@@ -1462,34 +1480,51 @@ class Log:
         self.save_overrides()
 
     # -------- leaderboard
-    def leaderboard(self) -> List[Dict]:
-        return self._memo('leaderboard', (), self._leaderboard_raw)
+    def leaderboard(self, include_virtual: bool = False) -> List[Dict]:
+        iv = bool(include_virtual)
+        return self._memo('leaderboard', (iv,), lambda: self._leaderboard_raw(iv))
 
-    def _leaderboard_raw(self) -> List[Dict]:
+    def _leaderboard_raw(self, include_virtual: bool = False) -> List[Dict]:
         stats: Dict[str, Dict] = {}
         for l in self.legs:
-            for p in self.people(l):
-                s = stats.setdefault(p, {'name': p, 'legs': 0, 'miles': 0.0, 'transit': 0, 'layover': 0})
+            real = self.people(l)
+            real_set = set(real)
+            riders = self.aboard(l) if include_virtual else real
+            for p in riders:
+                s = stats.setdefault(p, {'name': p, 'legs': 0, 'miles': 0.0, 'transit': 0, 'layover': 0,
+                                         'real_legs': 0, 'virtual_legs': 0})
                 s['legs'] += 1
+                if p in real_set:
+                    s['real_legs'] += 1
+                else:
+                    s['virtual_legs'] += 1
                 try:
                     s['miles'] += float(l.miles or 0)
                 except ValueError:
                     pass
                 s['transit'] += l.minutes
-        for lay in self.layovers():
+        for lay in self.layovers(include_virtual=include_virtual):
             for p in lay.credited:
                 if p in stats:
                     stats[p]['layover'] += lay.minutes
         rows = sorted(stats.values(), key=lambda s: (-s['miles'], -(s['transit'] + s['layover']), s['name']))
         trips_by_person: Dict[str, int] = {}
         for t in self.trips():
-            for p in t['people']:
+            if include_virtual:
+                tp = set()
+                for l in t['legs']:
+                    tp.update(self.aboard(l))
+            else:
+                tp = t['people']
+            for p in tp:
                 trips_by_person[p] = trips_by_person.get(p, 0) + 1
         for i, r in enumerate(rows, 1):
             r['rank'] = i
             r['total'] = r['transit'] + r['layover']
             r['mph'] = r['miles'] / (r['transit'] / 60) if r['transit'] else None
             r['trips'] = trips_by_person.get(r['name'], 0)
+            r['virtual_only'] = bool(r['real_legs'] == 0 and r['virtual_legs'] > 0)
+            r['has_virtual'] = bool(r['virtual_legs'] > 0)
         return rows
 
     # -------- passenger order
@@ -1564,11 +1599,350 @@ class Log:
                 with open(path, encoding='utf-8') as f:
                     d = json.load(f)
                 self._family_people = d.get('people') or {}
+                self._family_links = d.get('links') or []
                 self._family_settings = d.get('settings') or {}
             except (OSError, ValueError):
-                self._family_people, self._family_settings = {}, {}
+                self._family_people, self._family_links, self._family_settings = {}, [], {}
             self._family_mtime = mt
         return self._family_people
+
+    def family_links(self) -> List[Dict]:
+        """family_tree.json "links" list, re-read when the file changes."""
+        self.family_people()
+        return list(self.__dict__.get('_family_links') or [])
+
+    def family_relations(self, name: str) -> List[Tuple[str, str]]:
+        """Direct relations for `name` from family_tree.json: [(label, other_name)]."""
+        who = self.aliases.get(name, name)
+        links = self.family_links()
+        out: List[Tuple[str, str]] = []
+        seen = set()
+
+        def push(lbl: str, other: str):
+            if not other or other == who or (lbl, other) in seen:
+                return
+            seen.add((lbl, other))
+            out.append((lbl, other))
+
+        my_parents = set()
+        for lk_ in links:
+            k = lk_.get('kind')
+            a, b = lk_.get('a', ''), lk_.get('b', '')
+            if k == 'partner':
+                st = (lk_.get('status') or 'partner').strip()
+                if a == who:
+                    push(st, b)
+                elif b == who:
+                    push(st, a)
+            elif k == 'parent':
+                t = (lk_.get('type') or 'birth').strip()
+                suf = f' ({t})' if t and t != 'birth' else ''
+                if b == who:
+                    my_parents.add(a)
+                    push('parent' + suf, a)
+                elif a == who:
+                    push('child' + suf, b)
+            elif k == 'sibling':
+                if a == who:
+                    push('sibling', b)
+                elif b == who:
+                    push('sibling', a)
+            elif k == 'pet':
+                if a == who:
+                    push('pet', b)
+                elif b == who:
+                    push('owner', a)
+        # shared-parent siblings
+        if my_parents:
+            for lk_ in links:
+                if lk_.get('kind') == 'parent' and lk_.get('a') in my_parents and lk_.get('b') != who:
+                    push('sibling', lk_.get('b', ''))
+        return out
+
+    # -------- links.csv management
+    def save_links(self):
+        """Write links.csv atomically, update disk stamp and notify listeners."""
+        _write_csv(self.path('links.csv'), LINK_COLUMNS, self.links)
+        self._stamp = self._disk_stamp()
+        self._version = getattr(self, '_version', 0) + 1
+        self._notify()
+
+    def add_link(self, text: str, url: str, where: str = 'service') -> Dict[str, str]:
+        """Add or update a link entry in links.csv."""
+        self.refresh_if_changed()
+        text = (text or '').strip()
+        url = (url or '').strip()
+        where = (where or 'service').strip().lower()
+        if where not in ('service', 'place', 'any'):
+            where = 'service'
+        if not text:
+            raise ValueError('Link text is required.')
+        if not url:
+            raise ValueError('URL is required.')
+        row = {'text': text, 'url': url, 'where': where}
+        for i, r in enumerate(self.links):
+            if r['text'].lower() == text.lower():
+                self.links[i] = row
+                break
+        else:
+            self.links.append(row)
+        self.save_links()
+        return row
+
+    def edit_link(self, old_text: str, text: str, url: str, where: str = 'service') -> Dict[str, str]:
+        """Update an existing link entry (matched by old_text) in links.csv."""
+        self.refresh_if_changed()
+        old_low = (old_text or '').strip().lower()
+        text = (text or '').strip()
+        url = (url or '').strip()
+        where = (where or 'service').strip().lower()
+        if where not in ('service', 'place', 'any'):
+            where = 'service'
+        if not text or not url:
+            raise ValueError('Link text and URL are required.')
+        row = {'text': text, 'url': url, 'where': where}
+        replaced = False
+        out = []
+        for r in self.links:
+            low = r['text'].lower()
+            if low == old_low and not replaced:
+                out.append(row)
+                replaced = True
+            elif low != text.lower():
+                out.append(r)
+        if not replaced:
+            out.append(row)
+        self.links = out
+        self.save_links()
+        return row
+
+    def delete_link(self, text: str) -> bool:
+        """Delete a link entry from links.csv by text."""
+        self.refresh_if_changed()
+        low = (text or '').strip().lower()
+        before = len(self.links)
+        self.links = [r for r in self.links if r['text'].lower() != low]
+        if len(self.links) != before:
+            self.save_links()
+            return True
+        return False
+
+    # -------- cross-dataset character analytics (People tab: chronology, entourage, co-occurrence)
+    def all_cast(self) -> List[str]:
+        """Every real character known across legs, threads, and family_tree.json: leaderboard order first,
+        then thread-only characters by thread count, then remaining family-tree people alphabetically."""
+        board = [r['name'] for r in self.leaderboard()]
+        seen = set(board)
+        tcounts: Dict[str, int] = {}
+        for t in self.threads:
+            for p in self.thread_people(t):
+                if p not in seen:
+                    tcounts[p] = tcounts.get(p, 0) + 1
+        extra_t = sorted(tcounts, key=lambda n: (-tcounts[n], n))
+        seen.update(extra_t)
+        fam = sorted(n for n in self.family_people() if n not in seen)
+        return board + extra_t + fam
+
+    def person_entourage(self, name: str) -> Dict:
+        """Cross-dataset social & family picture for `name`: rides together (legs, miles), shared rooms
+        (nights, most common room), shared threads, and direct family_tree.json links."""
+        who = self.aliases.get(name, name)
+        ride_legs: Dict[str, int] = {}
+        ride_miles: Dict[str, float] = {}
+        for l in self.legs:
+            ppl = self.people(l)
+            if who not in ppl:
+                continue
+            mi = _num(l.miles)
+            for other in set(ppl):
+                if other != who:
+                    ride_legs[other] = ride_legs.get(other, 0) + 1
+                    ride_miles[other] = ride_miles.get(other, 0.0) + mi
+        companions = sorted(((o, ride_legs[o], round(ride_miles[o])) for o in ride_legs),
+                            key=lambda x: (-x[1], -x[2], x[0]))
+
+        # shared rooms (same leg, same car, same room in rooms.csv)
+        rm_counts: Dict[str, int] = {}
+        rm_spots: Dict[str, Dict[Tuple[str, str], int]] = {}
+        for r in self.rooms:
+            ppl = [self.aliases.get(p, p) for p in r.people]
+            if who not in ppl:
+                continue
+            for other in set(ppl):
+                if other != who:
+                    rm_counts[other] = rm_counts.get(other, 0) + 1
+                    sp = rm_spots.setdefault(other, {})
+                    sp[(r.car, r.room)] = sp.get((r.car, r.room), 0) + 1
+        roommates = []
+        for other, n in sorted(rm_counts.items(), key=lambda x: (-x[1], x[0])):
+            top_c, top_r = max(rm_spots[other].items(), key=lambda kv: kv[1])[0]
+            roommates.append((other, n, f'{self.car_name(top_c)} {top_r}'))
+
+        # shared threads
+        th_counts: Dict[str, int] = {}
+        for t in self.threads:
+            ppl = self.thread_people(t)
+            if who not in ppl:
+                continue
+            for other in set(ppl):
+                if other != who:
+                    th_counts[other] = th_counts.get(other, 0) + 1
+        co_threads = sorted(th_counts.items(), key=lambda x: (-x[1], x[0]))
+
+        info = self.family_people().get(who) or {}
+        return {
+            'name': who,
+            'born': (info.get('born') or '').strip(),
+            'died': (info.get('died') or '').strip(),
+            'age_now': self.age(who),
+            'companions': companions,
+            'roommates': roommates,
+            'co_threads': co_threads,
+            'family': self.family_relations(who),
+        }
+
+    def person_timeline(self, name: str) -> List[Dict]:
+        """Chronological feed of every leg, counted layover, and thread for `name`, with room slept in and
+        exact age on each date (from family_tree.json). Returned oldest-first."""
+        who = self.aliases.get(name, name)
+        # rooms by leg_id for `who`
+        room_by_leg: Dict[str, Tuple[str, str, List[str]]] = {}
+        for r in self.rooms:
+            ppl = [self.aliases.get(p, p) for p in r.people]
+            if who in ppl:
+                mates = [p for p in ppl if p != who]
+                room_by_leg[r.leg_id] = (r.car, r.room, mates)
+
+        events: List[Dict] = []
+
+        def _date_key(d: Optional[Date], mins: int = 0, order: int = 0):
+            return (d or Date(1900, 1, 1), mins, order)
+
+        # legs
+        for l in self.legs:
+            ppl = self.people(l)
+            if who not in ppl:
+                continue
+            try:
+                d = parse_date(l.date)
+            except Exception:
+                d = None
+            mins = (l.o.time[0] * 60 + l.o.time[1]) if l.o.time else 0
+            rm = room_by_leg.get(l.leg_id)
+            rm_text = f'{self.car_name(rm[0])} {rm[1]}' if rm else ''
+            rm_mates = rm[2] if rm else []
+            events.append({
+                'kind': 'leg', 'id': l.leg_id, 'date': l.date, 'date_obj': d,
+                'sort': _date_key(d, mins, 1),
+                'age': self.age(who, on=d) if d else None,
+                'title': f'{l.o.name} → {l.d.name}',
+                'subtitle': l.service,
+                'detail': f'{fmt_miles(l.miles)} mi · {l.duration} · {self.consist_code(l)}',
+                'room': rm_text, 'roommates': rm_mates,
+                'others': [p for p in ppl if p != who],
+                'hidden': l.is_hidden,
+            })
+
+        # counted layovers
+        for lay in self.layovers():
+            if not lay.counts or who not in lay.credited:
+                continue
+            d = lay.arr.date() if lay.arr else None
+            mins = (lay.arr.hour * 60 + lay.arr.minute) if lay.arr else 0
+            events.append({
+                'kind': 'layover', 'id': f'{lay.from_leg}->{lay.to_leg}',
+                'leg_id': lay.from_leg, 'date': fmt_date(d) if d else '', 'date_obj': d,
+                'sort': _date_key(d, mins, 2),
+                'age': self.age(who, on=d) if d else None,
+                'title': f'Layover at {self.place_label(lay.location)}',
+                'subtitle': f'{fmt_duration(lay.minutes)} ({lay.from_leg} → {lay.to_leg})',
+                'detail': '', 'room': '', 'roommates': [],
+                'others': [p for p in lay.credited if p != who],
+            })
+
+        # threads
+        for t in self.threads:
+            ppl = self.thread_people(t)
+            if who not in ppl:
+                continue
+            d = self.thread_anchor_date(t)
+            mins = self.thread_minutes(t)
+            if mins is None:
+                mins = 1440
+            dstr = t.date or (fmt_date(d) if d else '')
+            sub_bits = []
+            if t.kind == 'leg' and t.leg_id:
+                sub_bits.append(f'during {t.leg_id}')
+            elif t.layover:
+                sub_bits.append(f'layover {t.layover.replace("->", "→")}')
+            if t.location:
+                sub_bits.append(t.location)
+            if t.status and t.status != 'complete':
+                sub_bits.append(t.status)
+            if is_remote_thread(t):
+                sub_bits.append('phone/remote')
+            events.append({
+                'kind': 'thread', 'id': t.thread_id, 'date': dstr, 'date_obj': d,
+                'sort': _date_key(d, mins, 3),
+                'age': self.age(who, on=d) if d else None,
+                'title': t.title or t.thread_id,
+                'subtitle': ' · '.join(sub_bits),
+                'detail': t.url, 'status': t.status, 'room': '', 'roommates': [],
+                'others': [p for p in ppl if p != who],
+            })
+
+        events.sort(key=lambda e: e['sort'])
+        return events
+
+    def co_occurrence(self, mode: str = 'legs', limit: int = 14) -> Dict:
+        """Pairwise co-occurrence matrix across top regulars.
+        mode: 'legs' (shared legs), 'rooms' (shared room nights in rooms.csv), 'threads' (shared threads).
+        Returns {'names': [...], 'matrix': {a: {b: n}}, 'pairs': [(a, b, n)], 'max': int}."""
+        groups: List[List[str]] = []
+        totals: Dict[str, int] = {}
+        if mode == 'rooms':
+            for r in self.rooms:
+                ppl = list(dict.fromkeys(self.aliases.get(p, p) for p in r.people))
+                if len(ppl) >= 2:
+                    groups.append(ppl)
+                for p in ppl:
+                    totals[p] = totals.get(p, 0) + 1
+        elif mode == 'threads':
+            for t in self.threads:
+                ppl = list(dict.fromkeys(self.thread_people(t)))
+                if len(ppl) >= 2:
+                    groups.append(ppl)
+                for p in ppl:
+                    totals[p] = totals.get(p, 0) + 1
+        else:
+            for l in self.legs:
+                ppl = list(dict.fromkeys(self.people(l)))
+                if len(ppl) >= 2:
+                    groups.append(ppl)
+                for p in ppl:
+                    totals[p] = totals.get(p, 0) + 1
+
+        pair_counts: Dict[Tuple[str, str], int] = {}
+        for grp in groups:
+            for i in range(len(grp)):
+                for j in range(i + 1, len(grp)):
+                    a, b = (grp[i], grp[j]) if grp[i] < grp[j] else (grp[j], grp[i])
+                    pair_counts[(a, b)] = pair_counts.get((a, b), 0) + 1
+
+        # order people by activity in this mode, breaking ties by leaderboard rank
+        rank = {r['name']: i for i, r in enumerate(self.leaderboard())}
+        active = {p for pair in pair_counts for p in pair}
+        names = sorted(active, key=lambda n: (-totals.get(n, 0), rank.get(n, 9999), n))[:limit]
+        nset = set(names)
+        matrix: Dict[str, Dict[str, int]] = {a: {} for a in names}
+        mx = 0
+        for (a, b), c in pair_counts.items():
+            if a in nset and b in nset:
+                matrix[a][b] = matrix[b][a] = c
+                if c > mx:
+                    mx = c
+        pairs = sorted(((a, b, c) for (a, b), c in pair_counts.items()), key=lambda x: (-x[2], x[0], x[1]))
+        return {'names': names, 'matrix': matrix, 'pairs': pairs, 'max': mx, 'totals': totals}
 
     def story_today(self) -> Date:
         """The day ages are worked out for: the family tree's "Ages as of" setting, else the latest leg's date."""
@@ -2627,14 +3001,28 @@ class Log:
             if l.train_numbers and not l.asm_date:
                 add('info', l.leg_id, 'no ASM date — the leg date will be used for the transitdocs link',
                     self.guess_asm_date(l), 'asm_date')
-            # continuity with the previous leg
-            if i and l.dep is not None and legs[i - 1].arr is not None:
-                prev = legs[i - 1]
-                gap = (l.dep - prev.arr).total_seconds() / 60
-                if gap < 0 and ({l.leg_id, prev.leg_id} & barn_ids) and not (set(self.cars_of(l)) & set(self.cars_of(prev))):
-                    gap = 0                  # a Barn shuttle overlapping another car's move: nothing to check
+        # per-car and per-person time overlaps (parallel consists running at the same time are fine)
+        for code, track in self.car_tracks().items():
+            timed = [x for x in track if x.dep is not None and x.arr is not None]
+            for a, b in zip(timed, timed[1:]):
+                gap = (b.dep - a.arr).total_seconds() / 60
                 if gap < 0:
-                    add('warn', l.leg_id, f'departs {fmt_duration(-gap)} before the previous leg ({prev.leg_id}) arrives')
+                    add('error', b.leg_id, f'{self.car_name(code)} ({code}) departs {fmt_duration(-gap)} before its '
+                        f'previous leg ({a.leg_id}) arrives')
+        by_person: Dict[str, List[Leg]] = {}
+        for l in legs:
+            if l.dep is None or l.arr is None:
+                continue
+            for p in self.people(l):
+                by_person.setdefault(p, []).append(l)
+        for p, pls in by_person.items():
+            pls.sort(key=lambda x: x.dep)
+            for idx, a in enumerate(pls):
+                for b in pls[idx + 1:]:
+                    if b.dep >= a.arr:
+                        break
+                    add('error', b.leg_id, f'{p} is on {a.leg_id} ({a.o.name} → {a.d.name}) and {b.leg_id} '
+                        f'({b.o.name} → {b.d.name}) at the same time')
 
         self.trips()
         for name in getattr(self, '_orphan_trip_names', []):
@@ -2680,7 +3068,9 @@ class Log:
                 name = re.sub(r'\s*["“\'(].*$', '', name).strip()
                 if name and name not in reported and not any(t and t in name for t in texts):
                     reported.add(name)
-                    add('info', l.leg_id, f'no link saved for "{name}" — add it to links.csv to link it')
+                    issues.append({'level': 'info', 'leg': l.leg_id,
+                                   'message': f'no link saved for "{name}" — add it to links.csv to link it',
+                                   'fix': None, 'field': None, 'link_text': name})
         for extra in self.extra_checks:
             try:
                 issues.extend(extra.issues())
@@ -3099,6 +3489,22 @@ class Log:
         self._stamp = self._disk_stamp()
         self._version = getattr(self, '_version', 0) + 1
         self._notify()
+
+    def set_thread_remote(self, thread_id: str, on: bool = True) -> Thread:
+        """Mark or unmark a thread as a phone call / remote conversation via its notes field."""
+        self.refresh_if_changed()
+        t = self.thread(thread_id)
+        notes = (t.notes or '').strip()
+        if on:
+            if not is_remote_thread(t):
+                t.notes = f'{notes}; Phone call' if notes else 'Phone call'
+                self.save_threads()
+        else:
+            cleaned = re.sub(r'(?:^|;\s*)\bphone\s*call\b\s*(?:;\s*)?', '; ', notes, flags=re.I).strip(' ;')
+            if cleaned != notes:
+                t.notes = cleaned
+                self.save_threads()
+        return t
 
     @staticmethod
     def parse_layover_key(val: str) -> Optional[Tuple[str, str]]:
@@ -4033,12 +4439,13 @@ class Log:
     def rooms_for_leg(self, leg_id: str) -> Dict[Tuple[str, str], RoomAssignment]:
         return {(r.car, r.room): r for r in self.rooms if r.leg_id == leg_id and r.people}
 
-    def save_rooms(self):
+    def save_rooms(self, notify: bool = True):
         self.rooms = [r for r in self.rooms if r.people or r.note]
         _write_csv(self.path('rooms.csv'), ROOM_COLUMNS, [r.row() for r in self.rooms])
         self._stamp = self._disk_stamp()
         self._version = getattr(self, '_version', 0) + 1
-        self._notify()
+        if notify:
+            self._notify()
 
     def set_room(self, leg_id: str, car: str, room: str, names: List[str], save: bool = True):
         """Put exactly these people in a room on a leg (an empty list empties it)."""
@@ -4058,6 +4465,10 @@ class Log:
         else:
             if occ:
                 self.rooms.append(RoomAssignment(leg_id=leg_id, car=car, room=room, occupants=occ))
+        if occ and self.is_room_skipped(leg_id):
+            self.room_skips = [r for r in self.room_skips if r['leg_id'] != leg_id]
+            if save:
+                _write_csv(self.path('room_skips.csv'), ROOM_SKIP_COLUMNS, self.room_skips)
         if save:
             self.save_rooms()
 
@@ -4065,6 +4476,71 @@ class Log:
         self.refresh_if_changed()
         self.rooms = [r for r in self.rooms if r.leg_id != leg_id]
         self.save_rooms()
+
+    # -------- "No rooms needed" (room_skips.csv): overnight legs where nobody sleeps (switching, short hops, etc.)
+    def is_room_skipped(self, leg_id: str) -> bool:
+        return any(r['leg_id'] == leg_id for r in getattr(self, 'room_skips', []))
+
+    def room_skip_reason(self, leg_id: str) -> str:
+        for r in getattr(self, 'room_skips', []):
+            if r['leg_id'] == leg_id:
+                return (r.get('reason') or '').strip()
+        return ''
+
+    def save_room_skips(self):
+        seen = set()
+        rows = []
+        for r in self.room_skips:
+            lid = (r.get('leg_id') or '').strip()
+            if lid and lid not in seen:
+                seen.add(lid)
+                rows.append({'leg_id': lid, 'reason': (r.get('reason') or '').strip()})
+        self.room_skips = rows
+        _write_csv(self.path('room_skips.csv'), ROOM_SKIP_COLUMNS, rows)
+        self._stamp = self._disk_stamp()
+        self._version = getattr(self, '_version', 0) + 1
+        self._notify()
+
+    def set_room_skip(self, leg_id: str, skip: bool = True, reason: str = '', save: bool = True):
+        """Mark or unmark an overnight leg as needing no rooms (stored in room_skips.csv)."""
+        if save:
+            self.refresh_if_changed()
+        self.room_skips = [r for r in self.room_skips if r['leg_id'] != leg_id]
+        if skip:
+            self.room_skips.append({'leg_id': leg_id, 'reason': (reason or '').strip()})
+        if save:
+            self.save_room_skips()
+
+    def suggest_room_skips(self, period_key: Optional[str] = None) -> List[Tuple[Leg, str]]:
+        """Unroomed, unskipped overnight legs that look like non-sleeping moves (switching moves or short
+        morning/evening hops that don't cross the deep-night 0000-0500 core)."""
+        out: List[Tuple[Leg, str]] = []
+        for l in self.overnight_legs(period_key):
+            if self.is_room_skipped(l.leg_id) or self.rooms_for_leg(l.leg_id):
+                continue
+            if not self.aboard(l):
+                continue
+            svc = (l.service or '').lower()
+            if 'switching' in svc or l.is_hidden:
+                out.append((l, 'Switching move'))
+                continue
+            if l.dep is not None and l.arr is not None:
+                tz = l.dep.tzinfo
+                a, b = l.dep, l.arr.astimezone(tz)
+                span_min = (b - a).total_seconds() / 60
+                # check if the leg overlaps 00:00..05:00 local
+                deep_night = False
+                day = a.date()
+                while day <= b.date():
+                    s0 = datetime(day.year, day.month, day.day, 0, 0, tzinfo=tz)
+                    e0 = datetime(day.year, day.month, day.day, 5, 0, tzinfo=tz)
+                    if a < e0 and b > s0:
+                        deep_night = True
+                        break
+                    day += timedelta(days=1)
+                if not deep_night and span_min <= 240:
+                    out.append((l, 'Short evening/morning hop'))
+        return out
 
     def previous_room_leg(self, leg: Leg) -> Optional[Leg]:
         """The latest earlier overnight leg that shares a car with this one and has rooms assigned."""
@@ -4125,17 +4601,23 @@ class Log:
                     if p in src_virtual:
                         self.add_virtual(to_leg, p, save=False)
                 n += 1
+        if n and self.is_room_skipped(to_leg):
+            self.room_skips = [r for r in self.room_skips if r['leg_id'] != to_leg]
+            _write_csv(self.path('room_skips.csv'), ROOM_SKIP_COLUMNS, self.room_skips)
         self.save_virtual()
         self.save_rooms()
         return n
 
     def room_check(self, leg: Leg) -> Dict[str, object]:
         """Room problems on one leg: {'issues': [{'level', 'car', 'room', 'message'}], 'unassigned': [names],
-        'assigned': {name: (car, room)}}. Levels: 'error' (over capacity, someone in two rooms, a room or car
-        that isn't on the leg) and 'warn' (someone not on the leg's manifest, a leg that isn't overnight)."""
+        'assigned': {name: (car, room)}, 'skipped': bool, 'skip_reason': str}. Levels: 'error' (over capacity,
+        someone in two rooms, a room or car that isn't on the leg) and 'warn' (someone not on the leg's manifest,
+        a leg that isn't overnight)."""
         rooms = self.rooms_for_leg(leg.leg_id)
         cars = self.cars_of(leg)
         aboard = self.aboard(leg)
+        skipped = self.is_room_skipped(leg.leg_id)
+        skip_reason = self.room_skip_reason(leg.leg_id)
         issues: List[Dict[str, str]] = []
         where: Dict[str, List[Tuple[str, str]]] = {}
         if rooms and not self.is_overnight(leg):
@@ -4164,8 +4646,10 @@ class Log:
                 names = ', '.join(f'{self.car_name(c)} {rm}' for c, rm in spots)
                 issues.append({'level': 'error', 'car': spots[0][0], 'room': spots[0][1],
                                'message': f'{p} is in more than one room: {names}.'})
-        return {'issues': issues, 'unassigned': [p for p in aboard if p not in where],
-                'assigned': {p: spots[0] for p, spots in where.items()}}
+        unassigned = [] if (skipped and not rooms) else [p for p in aboard if p not in where]
+        return {'issues': issues, 'unassigned': unassigned,
+                'assigned': {p: spots[0] for p, spots in where.items()},
+                'skipped': skipped, 'skip_reason': skip_reason}
 
 
     # -------- virtual people (virtual_people.csv): aboard a leg for the Rooms tab, in no post and no statistic
@@ -4209,7 +4693,7 @@ class Log:
     def real_looking_virtual(self, leg_id: str) -> List[str]:
         return [p for p in self.virtual_people(leg_id) if self.looks_real(p)]
 
-    def save_virtual(self):
+    def save_virtual(self, notify: bool = True):
         seen = set()
         rows = []
         for r in self.virtual:
@@ -4221,7 +4705,8 @@ class Log:
         _write_csv(self.path('virtual_people.csv'), VIRTUAL_COLUMNS, rows)
         self._stamp = self._disk_stamp()
         self._version = getattr(self, '_version', 0) + 1
-        self._notify()
+        if notify:
+            self._notify()
 
     def add_virtual(self, leg_id: str, name: str, save: bool = True) -> str:
         """Add a virtual person to a leg (no-op when they are already aboard). Returns the cleaned name."""
@@ -4258,6 +4743,195 @@ class Log:
         self.virtual = [r for r in self.virtual if r['name'] not in real.get(r['leg_id'], set())]
         if len(self.virtual) != before:
             self.save_virtual()
+
+    def _family_refs_for(self, name: str) -> int:
+        """How many references to `name` exist in family_tree.json (people entry, links, views)."""
+        path = self.path('family_tree.json')
+        if not os.path.exists(path):
+            return 0
+        try:
+            with open(path, encoding='utf-8') as f:
+                data = json.load(f)
+        except Exception:
+            return 0
+        n = 0
+        if name in (data.get('people') or {}):
+            n += 1
+        for lk_ in (data.get('links') or []):
+            if lk_.get('a') == name or lk_.get('b') == name:
+                n += 1
+        for v in (data.get('views') or []):
+            if name in (v.get('members') or []) or name in (v.get('hidden') or []) or name in (v.get('pos') or {}):
+                n += 1
+        return n
+
+    def all_virtual_people(self) -> List[Dict]:
+        """Summary of every distinct virtual person across virtual_people.csv, rooms.csv, and family_tree.json,
+        sorted by virtual leg count descending then name."""
+        leg_by_id = {l.leg_id: l for l in self.legs}
+        real_by_leg = {l.leg_id: set(self.people(l)) for l in self.legs}
+        real_anywhere = set()
+        for s_ in real_by_leg.values():
+            real_anywhere.update(s_)
+        by_name: Dict[str, Dict] = {}
+        for r in self.virtual:
+            lid, nm = r['leg_id'], r['name']
+            if not lid or not nm or nm in real_by_leg.get(lid, set()):
+                continue
+            ent = by_name.setdefault(nm, {'name': nm, 'legs': [], 'room_legs': [], 'miles': 0.0})
+            if lid not in ent['legs']:
+                ent['legs'].append(lid)
+                leg = leg_by_id.get(lid)
+                if leg is not None:
+                    ent['miles'] += _num(leg.miles)
+        for ra in self.rooms:
+            for nm in ra.people:
+                if nm in by_name and nm not in real_by_leg.get(ra.leg_id, set()):
+                    if ra.leg_id not in by_name[nm]['room_legs']:
+                        by_name[nm]['room_legs'].append(ra.leg_id)
+        out = []
+        for nm, ent in by_name.items():
+            ent['legs'].sort()
+            ent['room_legs'].sort()
+            ent['n_legs'] = len(ent['legs'])
+            ent['n_rooms'] = len(ent['room_legs'])
+            ent['is_real_elsewhere'] = nm in real_anywhere
+            ent['looks_real'] = self.looks_real(nm)
+            ent['family_refs'] = 0 if ent['is_real_elsewhere'] else self._family_refs_for(nm)
+            out.append(ent)
+        out.sort(key=lambda x: (-x['n_legs'], -x['miles'], x['name']))
+        return out
+
+    def rename_virtual(self, old: str, new: str, include_family: bool = True) -> Dict:
+        """Bulk-rename a virtual person everywhere: virtual_people.csv, rooms.csv (on legs where they were virtual /
+        not a real passenger), and family_tree.json (when include_family=True and `old` is not a real passenger
+        elsewhere). Deduplicates rows and room occupants cleanly if `new` already exists (merging them), and prunes
+        virtual rows on legs where `new` is already a real passenger."""
+        old = str(old or '').strip()
+        new = re.sub(r'\s+', ' ', str(new or '').replace(';', ' ')).strip()
+        new = self.aliases.get(new, new)
+        if not old or not new or new == old:
+            raise ValueError('Give a different, non-empty new name.')
+        self.refresh_if_changed()
+
+        real_by_leg = {l.leg_id: set(self.people(l)) for l in self.legs}
+        real_anywhere = set()
+        for s_ in real_by_leg.values():
+            real_anywhere.update(s_)
+        v_legs = {r['leg_id'] for r in self.virtual if r['name'] == old}
+
+        virtual_rows = 0
+        pruned_real = 0
+        kept_virtual = []
+        for r in self.virtual:
+            if r['name'] == old:
+                if new in real_by_leg.get(r['leg_id'], set()):
+                    pruned_real += 1
+                    continue
+                r = dict(r)
+                r['name'] = new
+                virtual_rows += 1
+            kept_virtual.append(r)
+        self.virtual = kept_virtual
+
+        rooms_rows = 0
+        for ra in self.rooms:
+            if old in ra.people and (ra.leg_id in v_legs or old not in real_by_leg.get(ra.leg_id, set())):
+                seen_p = []
+                for p in ra.people:
+                    p2 = new if p == old else p
+                    if p2 not in seen_p:
+                        seen_p.append(p2)
+                ra.occupants = '; '.join(seen_p)
+                rooms_rows += 1
+
+        family_refs = 0
+        if include_family and old not in real_anywhere:
+            fpath = self.path('family_tree.json')
+            if os.path.exists(fpath):
+                try:
+                    with open(fpath, encoding='utf-8') as f:
+                        fdata = json.load(f)
+                except Exception:
+                    fdata = None
+                if isinstance(fdata, dict):
+                    people = fdata.get('people')
+                    if isinstance(people, dict) and old in people:
+                        old_info = people.pop(old)
+                        if new in people and isinstance(people[new], dict) and isinstance(old_info, dict):
+                            for k, v in old_info.items():
+                                if v and not people[new].get(k):
+                                    people[new][k] = v
+                        else:
+                            people[new] = old_info
+                        family_refs += 1
+                    links = fdata.get('links')
+                    if isinstance(links, list):
+                        new_links = []
+                        seen_links = set()
+                        for lk_ in links:
+                            a, b = lk_.get('a'), lk_.get('b')
+                            if a == old or b == old:
+                                lk_ = dict(lk_)
+                                if a == old:
+                                    lk_['a'] = new
+                                if b == old:
+                                    lk_['b'] = new
+                                family_refs += 1
+                            a2, b2 = lk_.get('a'), lk_.get('b')
+                            if a2 == b2:
+                                continue
+                            kind = lk_.get('kind')
+                            key = (kind, tuple(sorted((a2, b2)))) if kind == 'partner' else (kind, a2, b2)
+                            if key not in seen_links:
+                                seen_links.add(key)
+                                new_links.append(lk_)
+                        fdata['links'] = new_links
+                    views = fdata.get('views')
+                    if isinstance(views, list):
+                        for v in views:
+                            changed_v = False
+                            for field in ('members', 'hidden'):
+                                lst = v.get(field)
+                                if isinstance(lst, list) and old in lst:
+                                    ded = []
+                                    for x in lst:
+                                        x2 = new if x == old else x
+                                        if x2 not in ded:
+                                            ded.append(x2)
+                                    v[field] = ded
+                                    changed_v = True
+                            pos = v.get('pos')
+                            if isinstance(pos, dict) and old in pos:
+                                old_pos = pos.pop(old)
+                                pos.setdefault(new, old_pos)
+                                changed_v = True
+                            if changed_v:
+                                family_refs += 1
+                    dismissed = fdata.get('dismissed')
+                    if isinstance(dismissed, list):
+                        for i, d_ in enumerate(dismissed):
+                            if isinstance(d_, str) and old in d_:
+                                dismissed[i] = d_.replace(old, new)
+                                family_refs += 1
+                    if family_refs > 0:
+                        with open(fpath, 'w', encoding='utf-8') as f:
+                            json.dump(fdata, f, indent=2, ensure_ascii=False)
+
+        if virtual_rows or pruned_real:
+            self.save_virtual(notify=False)
+        if rooms_rows:
+            self.save_rooms(notify=False)
+        if virtual_rows or pruned_real or rooms_rows or family_refs:
+            self._stamp = self._disk_stamp()
+            self._version = getattr(self, '_version', 0) + 1
+            self._notify()
+        return {
+            'old': old, 'new': new,
+            'virtual_rows': virtual_rows, 'rooms_rows': rooms_rows,
+            'family_refs': family_refs, 'pruned_real': pruned_real,
+            'looks_real': self.looks_real(new),
+        }
 
     # -------- usual rooms (owner, 7 Dec 2026): where each person most often slept, among the rooms a leg has
     def room_habits(self, skip_leg: str = '') -> Dict[str, Dict[Tuple[str, str], List[int]]]:

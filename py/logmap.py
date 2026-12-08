@@ -178,9 +178,14 @@ FLAG_NAMES = {   # fallen flags (c. 1950 owners) used in map_data/fallen_flags.c
     'B&C': 'Barre & Chelsea', 'SBK': 'South Brooklyn Railway', 'BUSH': 'Bush Terminal Railroad',
     'POST1950': 'Built after 1950 (no 1950 railroad)',
 }
-# Legends on leg maps leave out terminal and connecting railroads and anything with under 3% of the miles shown or
-# under 5 miles (the Maps tab's railroad table below the map still lists them). log_config.json can change these:
-# 'legend_min_share' (0.03), 'legend_min_miles' (5) and 'terminal_railroads' (extra codes or names to leave out).
+# Legends on leg maps allow any railroad (including terminal railroads) with > 1% of the miles shown AND > 50 miles.
+# When that would leave 2 or fewer roads in the legend, falls back to the classic rule: no terminal/connecting
+# railroads and >= 3% of the miles shown and >= 5 miles. (The Maps tab's railroad table below the map still lists
+# every road.) log_config.json can override: 'legend_big_share' (0.01), 'legend_big_miles' (50),
+# 'legend_big_min_items' (3), 'legend_min_share' (0.03), 'legend_min_miles' (5), and 'terminal_railroads'.
+LEGEND_BIG_SHARE = 0.01
+LEGEND_BIG_MILES = 50.0
+LEGEND_BIG_MIN_ITEMS = 3
 LEGEND_MIN_SHARE = 0.03
 LEGEND_MIN_MILES = 5.0
 TERMINAL_RAILROADS = {
@@ -3490,15 +3495,40 @@ class LogMap:
 
     def _legend_cut(self, rows: List[Dict]) -> List[Dict]:
         """rows: [{'key', 'name', 'colour', 'miles', 'label', ...}] biggest first. Sets each row's 'pct' (of the
-        miles shown) and 'why' ('' when it goes in the legend; else 'terminal', 'under 5 mi' or 'under 3%').
-        If nothing would be left, the biggest railroad that isn't a terminal stays in (or the biggest of all)."""
+        miles shown) and 'why' ('' when it goes in the legend; else the exclusion reason).
+        Primary rule: any railroad (including terminal railroads) with > 1% of the miles shown AND > 50 mi goes in
+        the legend. If that would leave 2 or fewer roads in the legend, falls back to the classic rule (no terminal
+        railroads, >= 3% of the miles shown, >= 5 mi); if nothing would still be left, the biggest railroad that
+        isn't a terminal stays in (or the biggest of all)."""
         cfg = self.log.config
+        big_share = float(cfg.get('legend_big_share', LEGEND_BIG_SHARE))
+        big_mi = float(cfg.get('legend_big_miles', LEGEND_BIG_MILES))
+        big_min_items = int(cfg.get('legend_big_min_items', LEGEND_BIG_MIN_ITEMS))
         min_share = float(cfg.get('legend_min_share', LEGEND_MIN_SHARE))
         min_mi = float(cfg.get('legend_min_miles', LEGEND_MIN_MILES))
         total = sum(r['miles'] for r in rows) or 1.0
         for r in rows:
             r['pct'] = 100.0 * r['miles'] / total
             r['terminal'] = bool(r['key']) and self.is_terminal(r['key'], r.get('name', ''))
+
+        big_keep = [r for r in rows if (r['miles'] / total > big_share and r['miles'] > big_mi)]
+        if len(big_keep) >= big_min_items:
+            self._last_cut_rule = 'big'
+            for r in rows:
+                low_mi = r['miles'] <= big_mi
+                low_sh = r['miles'] / total <= big_share
+                if not low_mi and not low_sh:
+                    r['why'] = ''
+                elif low_mi and low_sh:
+                    r['why'] = f'≤ {100 * big_share:g}% & ≤ {big_mi:g} mi'
+                elif low_mi:
+                    r['why'] = f'≤ {big_mi:g} mi'
+                else:
+                    r['why'] = f'≤ {100 * big_share:g}%'
+            return rows
+
+        self._last_cut_rule = 'classic'
+        for r in rows:
             r['why'] = ('terminal' if r['terminal'] else f'under {min_mi:g} mi' if r['miles'] < min_mi
                         else f'under {100 * min_share:g}%' if r['miles'] / total < min_share else '')
         if rows and not any(not r['why'] for r in rows):
@@ -4040,11 +4070,12 @@ class LogMap:
         o.append('<g fill="#222" stroke="#f4f1ea" stroke-width="3" paint-order="stroke" '
                  'stroke-linejoin="round">' + ''.join(labels) + '</g>')
 
+        rr_rule = getattr(self, '_last_cut_rule', 'classic')
         if owner_legend:                       # one picked-out leg by owner: the same cut, within that leg
             cut = self._legend_cut([{'key': g['marks'], 'name': g['name'], 'colour': g['colour'], 'miles': g['miles'],
                                      'g': g} for g in owner_legend])
             owner_legend = [r['g'] for r in cut if not r['why']]
-        self.last_rr_table = {'mode': mode, 'rows': rr_rows}
+        self.last_rr_table = {'mode': mode, 'rows': rr_rows, 'rule': rr_rule}
         if legend_items is not None and not owner_legend:     # what the legend shows, for post headers
             self.last_legend = list(legend_items)
         elif owner_legend:
