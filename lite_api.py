@@ -1218,8 +1218,9 @@ def _fallback_consist_header_svg(spec: dict, theme: str = 'offwhite', width: int
     lw96 = float(spec.get('l_w') or 0) if (spec.get('l_svg') and not spec.get('omit')) else 0.0
     ov96 = 3.0 if (cw96 > 0 and lw96 > 0) else 0.0
     tot96 = max(1.0, cw96 + lw96 - ov96)
-    max_th = round((0.145 if is_3to1 else 0.118) * W)
-    sc = min(avail_w / tot96, max_th / 96.0) if (cw96 > 0 or lw96 > 0) else 0.5
+    train_max_w = 0.70 * avail_w
+    max_th = min(round((0.065 if is_3to1 else 0.052) * W, 1), 38.0)
+    sc = min(train_max_w / tot96, max_th / 96.0) if (cw96 > 0 or lw96 > 0) else 0.35
     tw, th = tot96 * sc, 96.0 * sc
     top_h = sum(fs * 1.32 for _, fs, _, _ in top_lines)
     cap_fs = round((0.016 if is_3to1 else 0.0145) * W, 1)
@@ -1323,7 +1324,7 @@ def header_svg(opts_json: str) -> str:
 
     if who == 'consist':
         spec = _header_consist_spec(c_leg_id, h.get('consist_loco') or '', fb=fb)
-        if spec and not spec.get('c_uri') and spec.get('c_url'):
+        if spec and not (spec.get('c_uri') or spec.get('c_parts')) and spec.get('c_url'):
             need_url = {'code': spec['code'], 'url': spec['c_url']}
         asp = h.get('consist_aspect', 'banner')
         det = bool(h.get('consist_details', True))
@@ -1343,7 +1344,7 @@ def header_svg(opts_json: str) -> str:
     spec = None
     if h.get('embed_consist'):
         spec = _header_consist_spec(c_leg_id, h.get('consist_loco') or '', fb=fb)
-        if spec and not spec.get('c_uri') and spec.get('c_url'):
+        if spec and not (spec.get('c_uri') or spec.get('c_parts')) and spec.get('c_url'):
             need_url = {'code': spec['code'], 'url': spec['c_url']}
     common = dict(mode=h.get('mode', 'operator'), layout=h.get('layout', 'auto'), show_name=bool(h.get('name', True)),
                   show_stats=bool(h.get('stats', True)), show_legend=bool(h.get('legend', True)),
