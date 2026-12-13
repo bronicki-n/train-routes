@@ -1438,6 +1438,10 @@ function hLocoSelectHtml(legId) {
     out += `<div class="seg" data-hseg="consist_freight"><button data-hv="manifest" aria-pressed="${fCur === 'manifest'}">Manifest</button><button data-hv="intermodal" aria-pressed="${fCur === 'intermodal'}">Intermodal</button><button data-hv="automotive" aria-pressed="${fCur === 'automotive'}">Automotive</button></div>`;
     if (fCur === 'manifest') {
       out += `<button class="btn ghost" id="hcmroll" title="Re-roll random manifest freight cars (1/5 each)">🎲 Re-roll</button>`;
+    } else if (fCur === 'intermodal') {
+      const prioOn = (HDR.consist_intermodal_priority === null || HDR.consist_intermodal_priority === undefined)
+        ? !!info.saved_intermodal_priority : !!HDR.consist_intermodal_priority;
+      out += `<label class="row muted" title="Priority Intermodal: all TOFC piggybacks"><input type="checkbox" id="hcprio" ${prioOn ? 'checked' : ''} style="min-height:auto"> Priority (all TOFC)</label>`;
     }
   }
   if (canDh) {
@@ -1482,8 +1486,8 @@ function renderHeaders() {
   HSET = JSON.parse(api.header_setup());
   HDR = HDR || Object.assign({who: 'one', person: HSET.people[0] || '', group: [], layout: 'auto', theme: 'offwhite',
     mode: 'operator', name: true, stats: true, legend: true, credit: true, px: 1500, only: true, sel: null,
-    embed_consist: false, consist_leg: '', consist_loco: '', consist_loco2: '', consist_double_head: false,
-    consist_freight: '', consist_manifest_seed: 0, consist_aspect: 'banner', consist_details: true, consist_caption: true},
+    embed_consist: false, consist_leg: '', consist_loco: '', consist_loco2: '', consist_double_head: null,
+    consist_freight: '', consist_intermodal_priority: null, consist_manifest_seed: 0, consist_aspect: 'banner', consist_details: true, consist_caption: true},
     JSON.parse(localStorage.getItem('lite.hdr') || '{}'));
   if (!HDR.sel) HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
   const cLeg = hConsistLeg();
@@ -1503,9 +1507,10 @@ function renderHeaders() {
       <div class="row" style="margin-bottom:8px">${chk('consist_details', 'Date, service & route')}${chk('consist_caption', 'Car & loco caption')}${pxSeg}<button class="btn" id="hexport">Export PNG</button></div>
       <p class="muted" id="hnote"></p><p class="warn" id="hwarn" hidden></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
       <p class="muted" style="margin:14px 0 6px">Or tap a leg below:</p><div id="hlegs"></div>`;
-    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); }});
+    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_intermodal_priority = null; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); }});
     if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
     if ($('#hcmroll')) $('#hcmroll').onclick = () => { HDR.consist_manifest_seed = (+HDR.consist_manifest_seed || 0) + 1; hSave(); drawHeader(); };
+    if ($('#hcprio')) $('#hcprio').onchange = () => { HDR.consist_intermodal_priority = $('#hcprio').checked; hSave(); drawHeader(); };
     if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); renderHeaders(); };
     if ($('#hcloco2')) $('#hcloco2').onchange = () => { HDR.consist_loco2 = $('#hcloco2').value; hSave(); drawHeader(); };
   } else {
@@ -1526,9 +1531,10 @@ function renderHeaders() {
     if ($('#hp')) quick($('#hp'), () => TI.people, {onPick: it => hSet('person', it[0])});
     if ($('#hp')) $('#hp').addEventListener('change', () => { if (!$('#hp').value.trim()) hSet('person', ''); });
     if ($('#hg')) quick($('#hg'), () => TI.people, {onPick: it => { if (!HDR.group.includes(it[0])) HDR.group.push(it[0]); hSave(); HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew()))); renderHeaders(); }});
-    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); }});
+    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_intermodal_priority = null; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); }});
     if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
     if ($('#hcmroll')) $('#hcmroll').onclick = () => { HDR.consist_manifest_seed = (+HDR.consist_manifest_seed || 0) + 1; hSave(); drawHeader(); };
+    if ($('#hcprio')) $('#hcprio').onchange = () => { HDR.consist_intermodal_priority = $('#hcprio').checked; hSave(); drawHeader(); };
     if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); renderHeaders(); };
     if ($('#hcloco2')) $('#hcloco2').onchange = () => { HDR.consist_loco2 = $('#hcloco2').value; hSave(); drawHeader(); };
     quick($('#hscope'), () => SCOPES.filter(s => s[0] !== 'all' && !s[0].startsWith('person:')), {onPick: it => { HDR.sel = JSON.parse(api.scope_legs(it[0])); hSave(); drawHeader(); hLegs(); $('#hscope').value = ''; }});
@@ -1595,7 +1601,7 @@ document.addEventListener('click', e => {
   const g = e.target.closest('[data-hgdel]'); if (g) { HDR.group = HDR.group.filter(n => n !== g.dataset.hgdel); hSet('group', HDR.group); return; }
   if (HDR && HDR.who === 'consist') {
     const tr = e.target.closest('#hlegs tbody tr');
-    if (tr) { const rb = tr.querySelector('[data-hcleg]'); if (rb) { HDR.consist_leg = rb.dataset.hcleg; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); } }
+    if (tr) { const rb = tr.querySelector('[data-hcleg]'); if (rb) { HDR.consist_leg = rb.dataset.hcleg; HDR.consist_freight = ''; HDR.consist_intermodal_priority = null; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); } }
   }
 });
 document.addEventListener('change', e => {
