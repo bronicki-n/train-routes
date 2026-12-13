@@ -1287,7 +1287,9 @@ def header_leg_loco(leg_id: str, lead_id: str = '') -> str:
         omit = bool(p.get('omit') or p.get('id') == 'none')
         auto_label = ('Auto (Trackmobile — no loco)' if omit and p.get('auto') else
                       'Auto (No locomotive)' if omit else f'Auto ({p["short"]})')
-        if hasattr(lo, 'is_special_over_500'):
+        if hasattr(lo, 'can_double_head_leg'):
+            can_dh = bool(lo.can_double_head_leg(LOG, leg))
+        elif hasattr(lo, 'is_special_over_500'):
             can_dh = bool(lo.is_special_over_500(LOG, leg))
         if hasattr(lo, 'is_scheduled_freight_leg'):
             is_frt = bool(lo.is_scheduled_freight_leg(LOG, leg))
@@ -1295,7 +1297,7 @@ def header_leg_loco(leg_id: str, lead_id: str = '') -> str:
             auto2_label = lo.header_loco2_options(LOG, leg, lead_id or '').get('', auto2_label)
     else:
         svc = (getattr(leg, 'service', '') or '').lower()
-        can_dh = bool('special' in svc and 'switch' not in svc and lk._num(leg.miles) > 500)
+        can_dh = bool('special' in svc and 'switch' not in svc)
     code = LOG.consist_code(leg)
     c_uri, _, _ = _consist_local_uri(code)
     c_url = LOG.car_image_url(code) if code and hasattr(LOG, 'car_image_url') else ''
