@@ -1127,7 +1127,9 @@ def _consist_local_uri(code: str):
     return None, 0, 0
 
 
-def _header_consist_spec(leg_id: str, loco_override: str = '', fb: dict = None):
+def _header_consist_spec(leg_id: str, loco_override: str = '', fb: dict = None,
+                         loco2_override: str = '', double_head: bool = False,
+                         freight_type: str = 'intermodal'):
     """Build consist spec dict for Post headers (uses locos.header_consist_spec when available, else compatible fallback)."""
     leg = None
     if leg_id:
@@ -1145,8 +1147,14 @@ def _header_consist_spec(leg_id: str, loco_override: str = '', fb: dict = None):
     fb_w = int(fb.get('w') or 0) if fb_ok else 0
     fb_h = int(fb.get('h') or 0) if fb_ok else 0
     if lo and hasattr(lo, 'header_consist_spec'):
-        return lo.header_consist_spec(LOG, leg, loco_override=loco_override or '',
-                                      fallback_uri=fb_uri, fallback_w=fb_w, fallback_h=fb_h)
+        try:
+            return lo.header_consist_spec(LOG, leg, loco_override=loco_override or '',
+                                          fallback_uri=fb_uri, fallback_w=fb_w, fallback_h=fb_h,
+                                          loco2_override=loco2_override or '', double_head=bool(double_head),
+                                          freight_type=freight_type or 'intermodal')
+        except TypeError:
+            return lo.header_consist_spec(LOG, leg, loco_override=loco_override or '',
+                                          fallback_uri=fb_uri, fallback_w=fb_w, fallback_h=fb_h)
     # Fallback when studio/locos.py predates header_consist_spec
     cars = [LOG.car_name(c) for c in LOG.cars_of(leg)]
     ov = (loco_override or '').strip()
@@ -1258,8 +1266,8 @@ def _fallback_consist_header_svg(spec: dict, theme: str = 'offwhite', width: int
     return ''.join(o)
 
 
-def header_leg_loco(leg_id: str) -> str:
-    """Auto locomotive label + consist info for one leg, for the Lite Post headers locomotive override dropdown."""
+def header_leg_loco(leg_id: str, lead_id: str = '') -> str:
+    """Auto locomotive label + consist info + double-head & freight flags for one leg in Lite Post headers."""
     leg = None
     if leg_id:
         try:
@@ -1267,18 +1275,32 @@ def header_leg_loco(leg_id: str) -> str:
         except Exception:
             leg = None
     if leg is None:
-        return dumps({'auto_label': 'Auto (leg locomotive)', 'code': '', 'c_url': '', 'has_local': False})
+        return dumps({'auto_label': 'Auto (leg locomotive)', 'auto2_label': 'Auto (standard road livery)',
+                      'can_double_head': False, 'is_freight': False, 'code': '', 'c_url': '', 'has_local': False})
     lo = _locos()
     auto_label = 'Auto (leg locomotive)'
+    auto2_label = 'Auto (standard road livery)'
+    can_dh = False
+    is_frt = False
     if lo:
         p = lo.pick_loco(LOG, leg)
         omit = bool(p.get('omit') or p.get('id') == 'none')
         auto_label = ('Auto (Trackmobile — no loco)' if omit and p.get('auto') else
                       'Auto (No locomotive)' if omit else f'Auto ({p["short"]})')
+        if hasattr(lo, 'is_special_over_500'):
+            can_dh = bool(lo.is_special_over_500(LOG, leg))
+        if hasattr(lo, 'is_scheduled_freight_leg'):
+            is_frt = bool(lo.is_scheduled_freight_leg(LOG, leg))
+        if hasattr(lo, 'header_loco2_options'):
+            auto2_label = lo.header_loco2_options(LOG, leg, lead_id or '').get('', auto2_label)
+    else:
+        svc = (getattr(leg, 'service', '') or '').lower()
+        can_dh = bool('special' in svc and 'switch' not in svc and lk._num(leg.miles) > 500)
     code = LOG.consist_code(leg)
     c_uri, _, _ = _consist_local_uri(code)
     c_url = LOG.car_image_url(code) if code and hasattr(LOG, 'car_image_url') else ''
-    return dumps({'auto_label': auto_label, 'code': code, 'c_url': c_url, 'has_local': bool(c_uri)})
+    return dumps({'auto_label': auto_label, 'auto2_label': auto2_label, 'can_double_head': can_dh,
+                  'is_freight': is_frt, 'code': code, 'c_url': c_url, 'has_local': bool(c_uri)})
 
 
 def header_legs(crew_json: str = '[]', only: bool = True) -> str:
@@ -1319,11 +1341,15 @@ def header_svg(opts_json: str) -> str:
     if not c_leg_id:
         c_leg_id = sel[0] if sel else (LOG.legs[-1].leg_id if LOG.legs else '')
     fb = h.get('consist_fb') or None
+    c_loco2 = h.get('consist_loco2') or ''
+    c_dh = bool(h.get('consist_double_head'))
+    c_frt = h.get('consist_freight') or 'intermodal'
     need_url = None
     need_mac_update = False
 
     if who == 'consist':
-        spec = _header_consist_spec(c_leg_id, h.get('consist_loco') or '', fb=fb)
+        spec = _header_consist_spec(c_leg_id, h.get('consist_loco') or '', fb=fb,
+                                    loco2_override=c_loco2, double_head=c_dh, freight_type=c_frt)
         if spec and not (spec.get('c_uri') or spec.get('c_parts')) and spec.get('c_url'):
             need_url = {'code': spec['code'], 'url': spec['c_url']}
         asp = h.get('consist_aspect', 'banner')
@@ -1343,7 +1369,8 @@ def header_svg(opts_json: str) -> str:
 
     spec = None
     if h.get('embed_consist'):
-        spec = _header_consist_spec(c_leg_id, h.get('consist_loco') or '', fb=fb)
+        spec = _header_consist_spec(c_leg_id, h.get('consist_loco') or '', fb=fb,
+                                    loco2_override=c_loco2, double_head=c_dh, freight_type=c_frt)
         if spec and not (spec.get('c_uri') or spec.get('c_parts')) and spec.get('c_url'):
             need_url = {'code': spec['code'], 'url': spec['c_url']}
     common = dict(mode=h.get('mode', 'operator'), layout=h.get('layout', 'auto'), show_name=bool(h.get('name', True)),

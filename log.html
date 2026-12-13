@@ -1424,11 +1424,28 @@ function hLegLabel(id) {
   return hit ? hit[1] : (id || '');
 }
 function hLocoSelectHtml(legId) {
-  const info = JSON.parse(api.header_leg_loco(legId || ''));
+  const info = JSON.parse(api.header_leg_loco(legId || '', HDR.consist_loco || ''));
   const cur = HDR.consist_loco || '';
+  const canDh = !!info.can_double_head;
+  const dhOn = canDh && !!HDR.consist_double_head;
+  const isFrt = !!info.is_freight;
   const opts = [['', info.auto_label || 'Auto (leg locomotive)'], ...((HSET && HSET.locos) || []), ['none', 'No locomotive (coaches only)']];
-  return `<select id="hcloco" aria-label="Locomotive override" style="max-width:290px">${opts.map(([k, l]) =>
+  let out = `<select id="hcloco" aria-label="${dhOn ? 'Lead locomotive (#1)' : 'Locomotive override'}" style="max-width:290px">${opts.map(([k, l]) =>
     `<option value="${esc(k)}"${cur === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  if (isFrt) {
+    const fCur = HDR.consist_freight === 'automotive' ? 'automotive' : 'intermodal';
+    out += `<div class="seg" data-hseg="consist_freight"><button data-hv="intermodal" aria-pressed="${fCur === 'intermodal'}">Intermodal</button><button data-hv="automotive" aria-pressed="${fCur === 'automotive'}">Automotive</button></div>`;
+  }
+  if (canDh) {
+    out += `<label class="row muted"><input type="checkbox" id="hcdh" ${dhOn ? 'checked' : ''} style="min-height:auto"> Double-head (2 locos)</label>`;
+  }
+  if (dhOn) {
+    const cur2 = HDR.consist_loco2 || '';
+    const opts2 = [['', info.auto2_label || 'Auto (standard road livery)'], ...((HSET && HSET.locos) || [])];
+    out += `<select id="hcloco2" aria-label="Trailing locomotive (#2)" style="max-width:290px">${opts2.map(([k, l]) =>
+      `<option value="${esc(k)}"${cur2 === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  }
+  return out;
 }
 async function ensureConsistFb(need) {
   if (!need || !need.code || !need.url) return null;
@@ -1452,7 +1469,7 @@ function hOptsForApi() {
   const legId = hConsistLeg();
   const payload = Object.assign({}, HDR, {consist_leg: legId});
   if ((HDR.who === 'consist' || HDR.embed_consist) && legId) {
-    const info = JSON.parse(api.header_leg_loco(legId));
+    const info = JSON.parse(api.header_leg_loco(legId, HDR.consist_loco || ''));
     if (info.code && CONSIST_FB.has(info.code)) payload.consist_fb = CONSIST_FB.get(info.code);
   }
   return payload;
@@ -1461,7 +1478,8 @@ function renderHeaders() {
   HSET = JSON.parse(api.header_setup());
   HDR = HDR || Object.assign({who: 'one', person: HSET.people[0] || '', group: [], layout: 'auto', theme: 'offwhite',
     mode: 'operator', name: true, stats: true, legend: true, credit: true, px: 1500, only: true, sel: null,
-    embed_consist: false, consist_leg: '', consist_loco: '', consist_aspect: 'banner', consist_details: true, consist_caption: true},
+    embed_consist: false, consist_leg: '', consist_loco: '', consist_loco2: '', consist_double_head: false,
+    consist_freight: 'intermodal', consist_aspect: 'banner', consist_details: true, consist_caption: true},
     JSON.parse(localStorage.getItem('lite.hdr') || '{}'));
   if (!HDR.sel) HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
   const cLeg = hConsistLeg();
@@ -1483,6 +1501,8 @@ function renderHeaders() {
       <p class="muted" style="margin:14px 0 6px">Or tap a leg below:</p><div id="hlegs"></div>`;
     if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; hSave(); renderHeaders(); }});
     if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
+    if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); renderHeaders(); };
+    if ($('#hcloco2')) $('#hcloco2').onchange = () => { HDR.consist_loco2 = $('#hcloco2').value; hSave(); drawHeader(); };
   } else {
     $('#v-headers').innerHTML = `<p class="muted">A 3:1 picture for the top of a JCink post: the dates of the legs you tick, a passenger's picture (or up to five), a map of those legs, and optionally a selected leg's full consist with locomotive.</p>
       <div class="row" style="margin-bottom:8px">${whoSeg}
@@ -1503,6 +1523,8 @@ function renderHeaders() {
     if ($('#hg')) quick($('#hg'), () => TI.people, {onPick: it => { if (!HDR.group.includes(it[0])) HDR.group.push(it[0]); hSave(); HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew()))); renderHeaders(); }});
     if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; hSave(); renderHeaders(); }});
     if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
+    if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); renderHeaders(); };
+    if ($('#hcloco2')) $('#hcloco2').onchange = () => { HDR.consist_loco2 = $('#hcloco2').value; hSave(); drawHeader(); };
     quick($('#hscope'), () => SCOPES.filter(s => s[0] !== 'all' && !s[0].startsWith('person:')), {onPick: it => { HDR.sel = JSON.parse(api.scope_legs(it[0])); hSave(); drawHeader(); hLegs(); $('#hscope').value = ''; }});
     $('#honly').onchange = () => { HDR.only = $('#honly').checked; hSave(); hLegs(); };
     $('#hclear').onclick = () => { HDR.sel = []; hSave(); drawHeader(); hLegs(); };
