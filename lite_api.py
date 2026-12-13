@@ -1073,20 +1073,32 @@ def rec_info(post_json: str, delete: bool = False) -> str:
 def header_setup() -> str:
     lo = _locos()
     loco_list = [[k, lo.LOCOS[k]['name']] for k in lo.LOCO_ORDER] if lo else []
+    trips_all = LOG.trips()
+    trip_of = {l.leg_id: (t['id'], t.get('name') or '') for t in trips_all for l in t['legs']}
     legs_pick = []
     for i, l in enumerate(reversed(LOG.legs)):
         code = LOG.consist_code(l)
         o_c = l.o.name.split(',')[0].strip()
         d_c = l.d.name.split(',')[0].strip()
-        lbl = f'{l.leg_id} · {l.date} · {l.service} · {o_c} → {d_c}' + (f' [{code}]' if code else '')
-        keys = f'{l.leg_id} {getattr(l, "old_id", "")} {l.date} {l.service} {l.o.name} {l.d.name} {code}'
+        short_id = l.leg_id.split('_')[0]
+        old_id = getattr(l, 'l_old', '') or ''
+        tid, tname = trip_of.get(l.leg_id, ('', ''))
+        lbl = f'{short_id} · {l.date} · {l.service} · {o_c} → {d_c}' + (f' [{code}]' if code else '')
+        keys = [k for k in (l.leg_id, short_id, old_id, l.date, l.service, o_c, d_c,
+                            l.o.name, l.d.name, code, tid, tname) if k]
         legs_pick.append([l.leg_id, lbl, keys, len(LOG.legs) - i])
+    recent_trips = [
+        {'id': t['id'], 'name': t.get('name') or '',
+         'label': f"{t['id']} · {t['name']}" if t.get('name') else t['id'],
+         'legs': [l.leg_id for l in t['legs']]}
+        for t in reversed(trips_all[-6:])
+    ]
     return dumps({'people': [r['name'] for r in LOG.leaderboard()], 'layouts': logmap.HEADER_LAYOUTS,
                   'themes': logmap.HEADER_THEME_NAMES, 'group_themes': list(logmap.HEADER_GROUP_THEMES),
                   'consist_aspects': getattr(logmap, 'HEADER_CONSIST_ASPECTS',
                                              {'banner': 'Banner (sleek)', '3to1': '3:1 header'}),
                   'modes': {k: v for k, v in logmap.MAP_MODES.items()}, 'portraits': sorted(_portraits()),
-                  'locos': loco_list, 'legs_pick': legs_pick,
+                  'locos': loco_list, 'legs_pick': legs_pick, 'recent_trips': recent_trips,
                   'has_consist_embed': hasattr(MAP, 'consist_header_svg')})
 
 
@@ -1332,12 +1344,16 @@ def header_leg_loco(leg_id: str, lead_id: str = '') -> str:
 
 def header_legs(crew_json: str = '[]', only: bool = True) -> str:
     crew = json.loads(crew_json or '[]')
+    trip_of = {l.leg_id: (t['id'], t.get('name') or '') for t in LOG.trips() for l in t['legs']}
     rows = []
     for l in reversed(LOG.legs):
         ppl = LOG.people(l)
         if only and crew and any(c not in ppl for c in crew):
             continue
-        rows.append({'id': l.leg_id, 'date': l.date, 'service': l.service, 'consist': LOG.consist_code(l),
+        tid, tname = trip_of.get(l.leg_id, ('', ''))
+        rows.append({'id': l.leg_id, 'short': l.leg_id.split('_')[0], 'old': getattr(l, 'l_old', '') or '',
+                     'trip': tid, 'trip_name': tname, 'date': l.date, 'service': l.service,
+                     'consist': LOG.consist_code(l),
                      'route': f'{l.o.name} → {l.d.name}', 'miles': l.miles, 'people': ', '.join(ppl)})
     return dumps(rows)
 
@@ -1352,9 +1368,13 @@ def header_latest(crew_json: str = '[]') -> str:
     return '[]'
 
 
-def scope_legs(scope: str) -> str:
-    """The legs of a month or trip scope, to tick on the header."""
-    return dumps([l.leg_id for l in MAP.legs_for(scope)])
+def scope_legs(scope: str, crew_json: str = '[]', only: bool = False) -> str:
+    """The legs of a month or trip scope, to tick on the header (optionally filtered to crew)."""
+    legs = MAP.legs_for(scope)
+    crew = json.loads(crew_json or '[]')
+    if only and crew:
+        legs = [l for l in legs if all(c in LOG.people(l) for c in crew)]
+    return dumps([l.leg_id for l in legs])
 
 
 def header_svg(opts_json: str) -> str:

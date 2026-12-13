@@ -165,6 +165,19 @@ body.desk .ws input{min-height:30px}
 .checks label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;color:var(--ink)}
 .checks input{min-height:auto;width:22px;height:22px}
 .change{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.hcur{display:inline-flex;align-items:center;gap:6px;background:var(--coach);border:1px solid var(--gold);border-radius:10px;padding:6px 11px;font-size:14px;line-height:1.3;max-width:100%}
+.hcur b{color:var(--gold);white-space:nowrap}
+.hstep{background:var(--raised);border:1px solid var(--line);border-radius:8px;min-width:38px;min-height:38px;padding:0 10px;cursor:pointer;color:var(--ink);font-weight:600}
+.hstep:hover:not(:disabled){border-color:var(--blue);color:#fff}.hstep:disabled{opacity:.38;cursor:default}
+body.desk .hstep{min-width:30px;min-height:30px;padding:0 8px;font-size:13px}
+.hselbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:8px 0;padding:8px 10px;background:var(--deep);border:1px solid var(--cline);border-radius:10px}
+.chip.hchip-con{border-color:var(--gold);background:rgba(218,165,32,.18)}
+.chip .hchip-lbl{background:none;border:0;color:inherit;cursor:pointer;padding:0 2px;min-width:0;min-height:0;font-size:inherit;font-weight:600}
+#hlegs tbody tr{cursor:pointer}#hlegs tbody tr:hover td{background:rgba(91,155,213,.12)}
+#hlegs tbody tr.hrow-on td{background:rgba(58,120,194,.18)}
+#hlegs tbody tr.hrow-con td{background:rgba(218,165,32,.18)}
+.hicon-btn{background:var(--raised);border:1px solid var(--line);border-radius:8px;min-width:32px;min-height:32px;padding:0 7px;cursor:pointer;font-size:14px;line-height:1}
+.hicon-btn[aria-pressed=true]{background:var(--gold);color:#1d1600;border-color:var(--gold)}
 a{color:var(--blue)}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
@@ -494,6 +507,7 @@ function openLeg(id) {
   $('#legbody').innerHTML = `<h2>${esc(id)} · ${esc(d.from)} → ${esc(d.to)}${st}</h2>
     <div class="row" style="margin:6px 0 10px"><button class="btn" data-act="edit" data-id="${esc(id)}">Edit</button>
       <button class="btn ghost" data-act="room" data-id="${esc(id)}">+ Room</button><button class="btn ghost" data-act="thread" data-id="${esc(id)}">+ Thread</button>
+      <button class="btn ghost" data-act="header" data-id="${esc(id)}" title="Open this leg in Post headers (Consist header)">Consist header</button>
       <button class="btn ghost" data-act="studio" data-id="${esc(id)}">Waypoint studio${d.timing_n ? ` (${d.timing_n})` : ''}</button>
       <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
     <div class="kv">${kv('Number before', L.l_old)}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
@@ -846,6 +860,7 @@ document.addEventListener('click', async e => {
   if (b.dataset.act === 'room') openRoomForm(id, b.dataset.car || '', b.dataset.room || '');
   if (b.dataset.act === 'thread') openThreadForm(id, b.dataset.thread || '');
   if (b.dataset.act === 'studio') { $('#legdlg').close(); WS.lid = id; localStorage.setItem('lite.ws', id); delete rendered.studio; show('studio'); }
+  if (b.dataset.act === 'header') { $('#legdlg').close(); hOpenConsistForLeg(id); }
   if (b.dataset.act === 'delete' && confirm(`Delete ${id}? It goes when this change is taken in.`)) {
     $('#legdlg').close(); if (isDesk()) { CURLEG = ''; $('#legbody').innerHTML = ''; } await record(JSON.parse(api.rec_leg_delete(id)));
   }
@@ -1043,7 +1058,9 @@ function ffAfter() { rendered.flags = true; show('flags'); renderFlags(); }
 function tokens(s) { return (s || '').toLowerCase().split(/[\s,·()\/&;:-]+/).filter(Boolean); }
 function rank(it, q) {
   const ql = q.toLowerCase().trim(); if (!ql) return 5;
-  const keys = (it[2] || []).map(k => String(k).toLowerCase()), v = it[0].toLowerCase(), lab = (it[1] || '').toLowerCase();
+  const rawK = it[2];
+  const keys = (Array.isArray(rawK) ? rawK : (rawK ? [rawK] : [])).map(k => String(k).toLowerCase());
+  const v = String(it[0] || '').toLowerCase(), lab = String(it[1] || '').toLowerCase();
   if (keys.includes(ql) || v === ql) return 0;
   if (v.startsWith(ql)) return 1;
   if (keys.some(k => k.startsWith(ql))) return 2;
@@ -1058,29 +1075,38 @@ function matches(list, q, n = 8) {
 }
 function quick(input, list, opts = {}) {
   if (!input || input.dataset.quick) return; input.dataset.quick = '1'; input.setAttribute('autocomplete', 'off');
+  document.querySelectorAll('.ta').forEach(el => { if (!el._owner || !el._owner.isConnected) el.remove(); });
   const box = document.createElement('div'); box.className = 'ta'; box.setAttribute('role', 'listbox'); box.hidden = true;
+  box._owner = input;
   (input.closest('dialog') || document.body).appendChild(box);
   let items = [], sel = 0;
+  const lim = opts.limit || (opts.showOnEmpty ? 12 : 8);
   const token = () => opts.multi ? input.value.split(';').pop().trim() : input.value.trim();
-  const place = () => { const r = input.getBoundingClientRect(); Object.assign(box.style, {left: r.left + 'px', top: (r.bottom + 4) + 'px', width: Math.max(r.width, 280) + 'px'}); };
+  const place = () => {
+    const r = input.getBoundingClientRect();
+    const w = Math.min(window.innerWidth - 16, Math.max(r.width, 320));
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    Object.assign(box.style, {left: left + 'px', top: (r.bottom + 4) + 'px', width: w + 'px'});
+  };
   const draw = () => {
     const q = token();
-    items = q ? matches(list(), q) : [];
-    if (!items.length || (items.length === 1 && items[0][0] === q)) { box.hidden = true; return; }
+    items = q ? matches(list(), q, lim) : (opts.showOnEmpty ? list().slice(0, lim) : []);
+    if (!items.length || (q && items.length === 1 && items[0][0] === q)) { box.hidden = true; return; }
     sel = Math.min(sel, items.length - 1);
     box.innerHTML = items.map((it, i) => `<div role="option" data-i="${i}" aria-selected="${i === sel}">${esc(it[1] || it[0])}${!opts.onPick && it[1] && it[1] !== it[0] && !(it[1] || '').startsWith(it[0]) ? `<small>${esc(it[0])}</small>` : ''}</div>`).join('');
     place(); box.hidden = false;
   };
   const pick = it => {
-    if (opts.onPick) { opts.onPick(it); input.value = it[1] || it[0]; }
+    if (opts.onPick) { opts.onPick(it); input.value = opts.clearOnPick ? '' : (it[1] || it[0]); }
     else if (opts.multi) { const parts = input.value.split(';').map(x => x.trim()); parts[parts.length - 1] = it[0]; input.value = parts.join('; ') + '; '; }
     else input.value = it[0];
     box.hidden = true; input.dispatchEvent(new Event('input', {bubbles: true}));
   };
   input.addEventListener('input', e => { if (e.isTrusted) { sel = 0; draw(); } });
   input.addEventListener('focus', () => { sel = 0; draw(); });
+  input.addEventListener('click', () => { if (box.hidden && opts.showOnEmpty) { sel = 0; draw(); } });
   input.addEventListener('keydown', e => {
-    if (box.hidden) { if (e.key === 'Enter' && opts.onPick) { const it = matches(list(), token())[0]; if (it) { e.preventDefault(); pick(it); } } return; }
+    if (box.hidden) { if (e.key === 'Enter' && opts.onPick) { const it = matches(list(), token(), 1)[0]; if (it) { e.preventDefault(); pick(it); } } return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; draw(); }
     else if (e.key === 'Enter' || e.key === 'Tab') { if (items[sel]) { if (e.key === 'Enter') e.preventDefault(); pick(items[sel]); } }
     else if (e.key === 'Escape') { box.hidden = true; }
@@ -1412,16 +1438,77 @@ document.addEventListener('click', e => {
 });
 
 // ---------------------------------------------------------------- Post headers (the Mac's Post headers tab)
-let HDR = null, HSET = null;
+let HDR = null, HSET = null, HROWS = [], HLAST_IDX = -1;
+const HFILT = {q: '', trip: '', addScope: false};
 const CONSIST_FB = new Map(), CONSIST_FB_FAIL = new Set();
+function hEnsureState() {
+  HSET = HSET || JSON.parse(api.header_setup());
+  HDR = HDR || Object.assign({who: 'one', person: HSET.people[0] || '', group: [], layout: 'auto', theme: 'offwhite',
+    mode: 'operator', name: true, stats: true, legend: true, credit: true, px: 1500, only: true, sel: null,
+    embed_consist: false, consist_leg: '', consist_loco: '', consist_loco2: '', consist_double_head: null,
+    consist_freight: '', consist_intermodal_priority: null, consist_manifest_seed: 0, consist_aspect: 'banner', consist_details: true, consist_caption: true},
+    JSON.parse(localStorage.getItem('lite.hdr') || '{}'));
+  if (!HDR.sel) HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
+}
 function hConsistLeg() {
   if (HDR.consist_leg) return HDR.consist_leg;
   if (HDR.sel && HDR.sel.length) return HDR.sel[0];
   return (HSET && HSET.legs_pick && HSET.legs_pick.length) ? HSET.legs_pick[0][0] : '';
 }
+function hLegInfo(id) {
+  return (HSET && HSET.legs_pick || []).find(x => x[0] === id) || null;
+}
+function hLegShort(id) {
+  return (id || '').split('_')[0];
+}
 function hLegLabel(id) {
-  const hit = (HSET && HSET.legs_pick || []).find(x => x[0] === id);
+  const hit = hLegInfo(id);
   return hit ? hit[1] : (id || '');
+}
+function hResetConsistOverrides() {
+  HDR.consist_freight = '';
+  HDR.consist_intermodal_priority = null;
+  HDR.consist_manifest_seed = 0;
+  HDR.consist_double_head = null;
+  HDR.consist_loco2 = '';
+}
+function hPickConsistLeg(id, opts = {}) {
+  if (!id) return;
+  if (HDR.consist_leg !== id) {
+    HDR.consist_leg = id;
+    hResetConsistOverrides();
+  }
+  hSave();
+  if (opts.full) { renderHeaders(); return; }
+  refreshConsistBar();
+  refreshSelBar();
+  hSyncRowStyles();
+  drawHeader();
+}
+function hOpenConsistForLeg(id) {
+  hEnsureState();
+  HDR.who = 'consist';
+  HDR.theme = 'offwhite';
+  HDR.consist_leg = id;
+  hResetConsistOverrides();
+  hSave();
+  delete rendered.headers;
+  show('headers');
+}
+function hStepPool() {
+  // Returns chronological (older -> newer) array of leg IDs for Prev/Next stepping
+  if (HDR.who !== 'consist' && HDR.sel && HDR.sel.length > 1) return HDR.sel.slice();
+  const vis = hVisibleRows();
+  if (vis.length > 1) return vis.slice().reverse().map(r => r.id);
+  return (HSET && HSET.legs_pick ? HSET.legs_pick.slice().reverse().map(x => x[0]) : []);
+}
+function hStepConsist(delta) {
+  const pool = hStepPool();
+  if (!pool.length) return;
+  const cur = hConsistLeg();
+  const i = pool.indexOf(cur);
+  const next = i < 0 ? (delta > 0 ? pool.length - 1 : 0) : Math.max(0, Math.min(pool.length - 1, i + delta));
+  if (pool[next] && pool[next] !== cur) hPickConsistLeg(pool[next]);
 }
 function hLocoSelectHtml(legId) {
   const info = JSON.parse(api.header_leg_loco(legId || '', HDR.consist_loco || ''));
@@ -1455,6 +1542,68 @@ function hLocoSelectHtml(legId) {
   }
   return out;
 }
+function refreshConsistBar() {
+  const host = $('#hcbar'); if (!host) return;
+  const isConsist = HDR.who === 'consist';
+  if (!isConsist && !HDR.embed_consist) { host.innerHTML = ''; return; }
+  const cLeg = hConsistLeg();
+  const pool = hStepPool(), pos = pool.indexOf(cLeg);
+  const canPrev = pos > 0, canNext = pos >= 0 && pos < pool.length - 1;
+  const latestId = (HSET && HSET.legs_pick && HSET.legs_pick.length) ? HSET.legs_pick[0][0] : '';
+  const lab = hLegLabel(cLeg);
+  const shortId = hLegShort(cLeg);
+  const rest = lab.startsWith(shortId + ' · ') ? lab.slice(shortId.length + 3) : lab;
+  let tickedHtml = '';
+  if (!isConsist && HDR.sel && HDR.sel.length) {
+    const shown = HDR.sel.slice(0, 10);
+    tickedHtml = `<div class="chips" style="margin:6px 0 2px"><span class="muted" style="align-self:center;margin-right:2px">From ticked legs:</span>${shown.map(id => {
+      const sh = hLegShort(id), info = hLegInfo(id);
+      const sv = info ? (info[1].split(' · ')[2] || '') : '';
+      return `<button type="button" data-hcpick="${esc(id)}" aria-pressed="${id === cLeg}" title="${esc(hLegLabel(id))}">${esc(sh)}${sv ? ' · ' + esc(sv) : ''}</button>`;
+    }).join('')}${HDR.sel.length > 10 ? `<span class="muted" style="align-self:center">+${HDR.sel.length - 10} more</span>` : ''}</div>`;
+  }
+  host.innerHTML = `<div class="row" style="margin-bottom:6px">
+      <button type="button" class="hstep" id="hcprev" ${canPrev ? '' : 'disabled'} title="Earlier leg">◀</button>
+      <span class="hcur" title="${esc(lab)}"><b>${esc(shortId || 'None')}</b><span>${esc(rest || 'Pick a leg')}</span></span>
+      <button type="button" class="hstep" id="hcnext" ${canNext ? '' : 'disabled'} title="Later leg">▶</button>
+      ${latestId && cLeg !== latestId ? `<button type="button" class="btn ghost" id="hclatest" title="Jump to latest logged leg">Latest</button>` : ''}
+      <input id="hcleg" value="" placeholder="Jump to leg: L105, I73, 07.05, Denver, T39…" style="flex:1;min-width:210px">
+    </div>
+    ${tickedHtml}
+    <div class="row" style="margin-bottom:4px">${hLocoSelectHtml(cLeg)}</div>`;
+  quick($('#hcleg'), () => HSET.legs_pick || [], {
+    showOnEmpty: true, clearOnPick: true, limit: 14,
+    onPick: it => hPickConsistLeg(it[0])
+  });
+  if ($('#hcprev')) $('#hcprev').onclick = () => hStepConsist(-1);
+  if ($('#hcnext')) $('#hcnext').onclick = () => hStepConsist(1);
+  if ($('#hclatest')) $('#hclatest').onclick = () => hPickConsistLeg(latestId);
+  if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
+  if ($('#hcmroll')) $('#hcmroll').onclick = () => { HDR.consist_manifest_seed = (+HDR.consist_manifest_seed || 0) + 1; hSave(); drawHeader(); };
+  if ($('#hcprio')) $('#hcprio').onchange = () => { HDR.consist_intermodal_priority = $('#hcprio').checked; hSave(); drawHeader(); };
+  if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); refreshConsistBar(); drawHeader(); };
+  if ($('#hcloco2')) $('#hcloco2').onchange = () => { HDR.consist_loco2 = $('#hcloco2').value; hSave(); drawHeader(); };
+}
+function refreshSelBar() {
+  const bar = $('#hselbar'); if (!bar) return;
+  const sel = HDR.sel || [], cLeg = HDR.embed_consist ? hConsistLeg() : '';
+  if (!sel.length) {
+    bar.innerHTML = `<span class="muted">No legs ticked yet — tap a recent trip below, or tap rows in the table.</span>`;
+    return;
+  }
+  const showN = 12, chips = sel.slice(0, showN).map(id => {
+    const isCon = HDR.embed_consist && id === cLeg;
+    const sh = hLegShort(id);
+    const title = HDR.embed_consist ? `${hLegLabel(id)} — tap to use as embedded consist` : hLegLabel(id);
+    return `<span class="chip${isCon ? ' hchip-con' : ''}" title="${esc(title)}">${
+      HDR.embed_consist ? `<button type="button" class="hchip-lbl" data-hcpick="${esc(id)}">${isCon ? '🚂 ' : ''}${esc(sh)}</button>` : `<span>${esc(sh)}</span>`
+    }<button type="button" data-hsdel="${esc(id)}" aria-label="Remove ${esc(sh)}">×</button></span>`;
+  }).join('');
+  bar.innerHTML = `<span class="muted" style="margin-right:4px"><b>${sel.length}</b> leg${sel.length === 1 ? '' : 's'} ticked:</span>${chips}${
+    sel.length > showN ? `<span class="muted">+${sel.length - showN} more</span>` : ''
+  }<button type="button" class="btn ghost" id="hclear" style="margin-left:auto">Clear</button>`;
+  if ($('#hclear')) $('#hclear').onclick = () => { hSetSel([]); };
+}
 async function ensureConsistFb(need) {
   if (!need || !need.code || !need.url) return null;
   if (CONSIST_FB.has(need.code)) return CONSIST_FB.get(need.code);
@@ -1482,6 +1631,29 @@ function hOptsForApi() {
   }
   return payload;
 }
+function hSetSel(ids, opts = {}) {
+  const order = LEGS.map(x => x.id);
+  const set = new Set(ids || []);
+  HDR.sel = order.filter(id => set.has(id));
+  if (HDR.embed_consist && HDR.sel.length && (!HDR.consist_leg || !set.has(HDR.consist_leg))) {
+    HDR.consist_leg = HDR.sel[0];
+    hResetConsistOverrides();
+  }
+  hSave();
+  refreshSelBar();
+  if (HDR.embed_consist) refreshConsistBar();
+  if (opts.rebuildTable) hLegs(); else hSyncRowStyles();
+  drawHeader();
+}
+function hApplyScope(scope) {
+  if (!scope) return;
+  const got = JSON.parse(api.scope_legs(scope, JSON.stringify(crew()), !!HDR.only));
+  if (HFILT.addScope) {
+    hSetSel([...(HDR.sel || []), ...got]);
+  } else {
+    hSetSel(got);
+  }
+}
 function renderHeaders() {
   HSET = JSON.parse(api.header_setup());
   HDR = HDR || Object.assign({who: 'one', person: HSET.people[0] || '', group: [], layout: 'auto', theme: 'offwhite',
@@ -1498,21 +1670,25 @@ function renderHeaders() {
   const chk = (k, l) => `<label class="row muted"><input type="checkbox" data-hchk="${k}" ${HDR[k] ? 'checked' : ''} style="min-height:auto"> ${l}</label>`;
   const whoSeg = seg('who', {one: 'One passenger', group: 'Group (up to 5)', consist: 'Consist header'});
   const pxSeg = seg('px', {1200: '1200', 1500: '1500', 1800: '1800', 2400: '2400', 3000: '3000'});
+  const rTrips = HSET.recent_trips || [];
 
   if (isConsist) {
     $('#v-headers').innerHTML = `<p class="muted">A thread header featuring a selected leg's full coupled consist and locomotive on an off-white (#f6f3ec) background — sleek banner or 3:1 header.</p>
       <div class="row" style="margin-bottom:8px">${whoSeg}</div>
-      <div class="row" style="margin-bottom:8px"><input id="hcleg" value="${esc(hLegLabel(cLeg))}" placeholder="Type a leg, date, service, city, or consist…" style="flex:1;min-width:260px">${hLocoSelectHtml(cLeg)}</div>
+      <div id="hcbar" style="margin-bottom:8px"></div>
       <div class="row" style="margin-bottom:8px">${seg('theme', HSET.themes)}${seg('consist_aspect', HSET.consist_aspects || {banner: 'Banner (sleek)', '3to1': '3:1 header'})}</div>
       <div class="row" style="margin-bottom:8px">${chk('consist_details', 'Date, service & route')}${chk('consist_caption', 'Car & loco caption')}${pxSeg}<button class="btn" id="hexport">Export PNG</button></div>
       <p class="muted" id="hnote"></p><p class="warn" id="hwarn" hidden></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
-      <p class="muted" style="margin:14px 0 6px">Or tap a leg below:</p><div id="hlegs"></div>`;
-    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_intermodal_priority = null; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); }});
-    if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
-    if ($('#hcmroll')) $('#hcmroll').onclick = () => { HDR.consist_manifest_seed = (+HDR.consist_manifest_seed || 0) + 1; hSave(); drawHeader(); };
-    if ($('#hcprio')) $('#hcprio').onchange = () => { HDR.consist_intermodal_priority = $('#hcprio').checked; hSave(); drawHeader(); };
-    if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); renderHeaders(); };
-    if ($('#hcloco2')) $('#hcloco2').onchange = () => { HDR.consist_loco2 = $('#hcloco2').value; hSave(); drawHeader(); };
+      <div class="chips" style="margin:14px 0 6px"><span class="muted" style="align-self:center;margin-right:2px">Filter by trip:</span>
+        <button type="button" data-htrip="" aria-pressed="${!HFILT.trip}">All</button>
+        ${rTrips.map(t => `<button type="button" data-htrip="${esc(t.id)}" aria-pressed="${HFILT.trip === t.id}" title="${esc(t.label)}">${esc(t.id)}${t.name ? ' · ' + esc(t.name) : ''}</button>`).join('')}
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="hfilter" value="${esc(HFILT.q)}" placeholder="Filter table: leg ID, date, service, city, consist, trip…" style="flex:1;min-width:220px">
+        <button type="button" class="btn ghost" id="hfclear" ${HFILT.q || HFILT.trip ? '' : 'hidden'}>Reset filter</button>
+        <span class="muted" id="hfcount"></span>
+      </div>
+      <div id="hlegs"></div>`;
   } else {
     $('#v-headers').innerHTML = `<p class="muted">A 3:1 picture for the top of a JCink post: the dates of the legs you tick, a passenger's picture (or up to five), a map of those legs, and optionally a selected leg's full consist with locomotive.</p>
       <div class="row" style="margin-bottom:8px">${whoSeg}
@@ -1522,36 +1698,101 @@ function renderHeaders() {
       <div class="row" style="margin-bottom:8px">${seg('theme', themes)}${seg('mode', HSET.modes)}</div>
       <div class="row" style="margin-bottom:8px">${chk('name', HDR.who === 'group' ? 'Names' : 'Name')}${chk('stats', 'Route and miles')}${chk('legend', 'Legend')}${chk('credit', 'Map credit')}
         ${pxSeg}<button class="btn" id="hexport">Export PNG</button></div>
-      <div class="row" style="margin-bottom:8px">${chk('embed_consist', 'Embed consist + loco')}
-        ${HDR.embed_consist ? `<input id="hcleg" value="${esc(hLegLabel(cLeg))}" placeholder="Consist leg…" style="flex:1;min-width:230px">${hLocoSelectHtml(cLeg)}` : ''}</div>
+      <div class="row" style="margin-bottom:6px">${chk('embed_consist', 'Embed consist + loco')}</div>
+      <div id="hcbar" style="margin-bottom:8px"></div>
       <p class="muted" id="hnote"></p><p class="warn" id="hwarn" hidden></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
-      <div class="row" style="margin:14px 0 8px"><input id="hscope" placeholder="Tick a whole trip or month: type T39, July…" style="flex:1;min-width:240px">
+      <div id="hselbar" class="hselbar" style="margin-top:12px"></div>
+      <div class="chips" style="margin:8px 0 6px"><span class="muted" style="align-self:center;margin-right:2px">Quick pick:</span>
+        <button type="button" id="hlatesttrip">Latest trip</button>
+        <button type="button" id="hlatestleg">Latest leg</button>
+        ${rTrips.map(t => `<button type="button" data-hscope="trip:${esc(t.id)}" title="${esc(t.label)}">${esc(t.id)}${t.name ? ' · ' + esc(t.name) : ''}</button>`).join('')}
+      </div>
+      <div class="row" style="margin:6px 0 8px">
+        <input id="hscope" placeholder="Pick any trip or month (T39, July…)" style="flex:1;min-width:210px">
+        <label class="row muted" title="Append chosen trip/month to current selection instead of replacing"><input type="checkbox" id="haddscope" ${HFILT.addScope ? 'checked' : ''} style="min-height:auto"> + Add</label>
         <label class="row muted"><input type="checkbox" id="honly" ${HDR.only ? 'checked' : ''} style="min-height:auto"> Only legs ${HDR.who === 'group' ? 'the whole group' : 'they'} rode</label>
-        <button class="btn ghost" id="hclear">Clear</button></div><div id="hlegs"></div>`;
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="hfilter" value="${esc(HFILT.q)}" placeholder="Filter legs: ID, date, service, city, consist, trip…" style="flex:1;min-width:210px">
+        <button type="button" class="btn ghost" id="htickvis" title="Tick all currently visible rows">Tick shown</button>
+        <button type="button" class="btn ghost" id="huntickvis" title="Untick all currently visible rows">Untick shown</button>
+        <button type="button" class="btn ghost" id="hfclear" ${HFILT.q ? '' : 'hidden'}>Clear filter</button>
+        <span class="muted" id="hfcount"></span>
+      </div>
+      <div id="hlegs"></div>`;
     if ($('#hp')) quick($('#hp'), () => TI.people, {onPick: it => hSet('person', it[0])});
     if ($('#hp')) $('#hp').addEventListener('change', () => { if (!$('#hp').value.trim()) hSet('person', ''); });
-    if ($('#hg')) quick($('#hg'), () => TI.people, {onPick: it => { if (!HDR.group.includes(it[0])) HDR.group.push(it[0]); hSave(); HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew()))); renderHeaders(); }});
-    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_intermodal_priority = null; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); }});
-    if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
-    if ($('#hcmroll')) $('#hcmroll').onclick = () => { HDR.consist_manifest_seed = (+HDR.consist_manifest_seed || 0) + 1; hSave(); drawHeader(); };
-    if ($('#hcprio')) $('#hcprio').onchange = () => { HDR.consist_intermodal_priority = $('#hcprio').checked; hSave(); drawHeader(); };
-    if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); renderHeaders(); };
-    if ($('#hcloco2')) $('#hcloco2').onchange = () => { HDR.consist_loco2 = $('#hcloco2').value; hSave(); drawHeader(); };
-    quick($('#hscope'), () => SCOPES.filter(s => s[0] !== 'all' && !s[0].startsWith('person:')), {onPick: it => { HDR.sel = JSON.parse(api.scope_legs(it[0])); hSave(); drawHeader(); hLegs(); $('#hscope').value = ''; }});
-    $('#honly').onchange = () => { HDR.only = $('#honly').checked; hSave(); hLegs(); };
-    $('#hclear').onclick = () => { HDR.sel = []; hSave(); drawHeader(); hLegs(); };
+    if ($('#hg')) quick($('#hg'), () => TI.people, {clearOnPick: true, onPick: it => { if (!HDR.group.includes(it[0])) HDR.group.push(it[0]); hSave(); HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew()))); renderHeaders(); }});
+    quick($('#hscope'), () => SCOPES.filter(s => s[0] !== 'all' && !s[0].startsWith('person:')), {
+      showOnEmpty: true, clearOnPick: true, limit: 14,
+      onPick: it => hApplyScope(it[0])
+    });
+    $('#honly').onchange = () => { HDR.only = $('#honly').checked; hSave(); hFetchRows(); hLegs(); };
+    $('#haddscope').onchange = () => { HFILT.addScope = $('#haddscope').checked; };
+    $('#hlatesttrip').onclick = () => { const ids = JSON.parse(api.header_latest(JSON.stringify(crew()))); hSetSel(HFILT.addScope ? [...(HDR.sel || []), ...ids] : ids); };
+    $('#hlatestleg').onclick = () => {
+      const r = HROWS[0]; if (!r) return;
+      hSetSel(HFILT.addScope ? [...(HDR.sel || []), r.id] : [r.id]);
+    };
+    $('#htickvis').onclick = () => { const ids = hVisibleRows().map(r => r.id); hSetSel([...(HDR.sel || []), ...ids]); };
+    $('#huntickvis').onclick = () => { const drop = new Set(hVisibleRows().map(r => r.id)); hSetSel((HDR.sel || []).filter(id => !drop.has(id))); };
   }
+  if ($('#hfilter')) $('#hfilter').oninput = () => { HFILT.q = $('#hfilter').value; if ($('#hfclear')) $('#hfclear').hidden = !(HFILT.q || HFILT.trip); hLegs(); };
+  if ($('#hfclear')) $('#hfclear').onclick = () => {
+    HFILT.q = ''; HFILT.trip = '';
+    if ($('#hfilter')) $('#hfilter').value = '';
+    if ($('#hfclear')) $('#hfclear').hidden = true;
+    $('#v-headers').querySelectorAll('[data-htrip]').forEach(b => b.setAttribute('aria-pressed', String(!b.dataset.htrip)));
+    hLegs();
+  };
   $('#hexport').onclick = exportHeader;
-  drawHeader(); hLegs();
+  hFetchRows();
+  refreshConsistBar();
+  refreshSelBar();
+  hLegs();
+  drawHeader();
 }
 const crew = () => HDR.who === 'group' ? HDR.group.slice() : (HDR.who === 'consist' ? [] : (HDR.person ? [HDR.person] : []));
 const hSave = () => localStorage.setItem('lite.hdr', JSON.stringify(HDR));
 function hSet(k, v) {
   HDR[k] = v;
+  if (k === 'consist_freight') { hSave(); refreshConsistBar(); drawHeader(); return; }
   if (k === 'who' && v === 'group' && !HSET.group_themes.includes(HDR.theme)) HDR.theme = 'offwhite';
   if (k === 'who' && v === 'consist') { HDR.theme = 'offwhite'; if (!HDR.consist_leg) HDR.consist_leg = hConsistLeg(); }
   if (['person', 'group', 'who'].includes(k) && HDR.who !== 'consist') HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew())));
   hSave(); renderHeaders();
+}
+function hFetchRows() {
+  const isConsist = HDR.who === 'consist';
+  HROWS = JSON.parse(api.header_legs(JSON.stringify(crew()), isConsist ? false : HDR.only));
+  HLAST_IDX = -1;
+}
+function hVisibleRows() {
+  const isConsist = HDR.who === 'consist';
+  const words = tokens(HFILT.q || '');
+  return HROWS.filter(r => {
+    if (isConsist && HFILT.trip && r.trip !== HFILT.trip) return false;
+    if (!words.length) return true;
+    const hay = `${r.id} ${r.short || ''} ${r.old || ''} ${r.trip || ''} ${r.trip_name || ''} ${r.date} ${r.service} ${r.consist || ''} ${r.route} ${r.people || ''}`.toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+}
+function hSyncRowStyles() {
+  const box = $('#hlegs'); if (!box) return;
+  const isConsist = HDR.who === 'consist';
+  const sel = new Set(HDR.sel || []), cLeg = hConsistLeg();
+  box.querySelectorAll('tbody tr[data-rid]').forEach(tr => {
+    const id = tr.dataset.rid;
+    if (isConsist) {
+      tr.classList.toggle('hrow-con', id === cLeg);
+      const rb = tr.querySelector('[data-hcleg]'); if (rb) rb.checked = (id === cLeg);
+    } else {
+      tr.classList.toggle('hrow-on', sel.has(id));
+      tr.classList.toggle('hrow-con', !!HDR.embed_consist && id === cLeg);
+      const cb = tr.querySelector('[data-hleg]'); if (cb) cb.checked = sel.has(id);
+      const pb = tr.querySelector('[data-hcpick]'); if (pb) pb.setAttribute('aria-pressed', String(id === cLeg));
+    }
+  });
 }
 async function drawHeader() {
   $('#hprev').innerHTML = '<p class="muted" style="padding:12px;line-height:1.4">Drawing…</p>';
@@ -1573,7 +1814,7 @@ async function drawHeader() {
     } else {
       const cNote = HDR.embed_consist && i.leg_id ? ` · consist ${i.leg_id} [${i.consist || '—'}]${i.loco ? ' + ' + i.loco : ''}${bufTxt}` : '';
       const uNote = r.need_mac_update ? ' · apply the Mac Code update & sync to enable embedded consist on map headers' : '';
-      $('#hnote').textContent = !HDR.sel.length ? 'Tick some legs below (or type a trip or month) to make a header.' :
+      $('#hnote').textContent = !HDR.sel.length ? 'Tick some legs below (or tap a trip) to make a header.' :
         `${i.legs} leg${i.legs === 1 ? '' : 's'} · ${i.dates || ''} · ${(HSET.layouts[i.layout] || '').toLowerCase()}${cNote}${uNote}` +
         (r.missing.length ? ` · no picture for ${r.missing.join(', ')} on this iPad yet (the Mac sends them)` : '');
     }
@@ -1581,27 +1822,76 @@ async function drawHeader() {
 }
 function hLegs() {
   const isConsist = HDR.who === 'consist';
-  const rows = JSON.parse(api.header_legs(JSON.stringify(crew()), isConsist ? false : HDR.only));
+  const rows = hVisibleRows();
   const sel = new Set(HDR.sel || []), cLeg = hConsistLeg();
+  if ($('#hfcount')) {
+    const filtered = !!(HFILT.q || (isConsist && HFILT.trip));
+    $('#hfcount').textContent = filtered ? `Showing ${rows.length} of ${HROWS.length}` : `${HROWS.length} legs`;
+  }
+  const shown = rows.slice(0, 250);
+  if (!shown.length) {
+    $('#hlegs').innerHTML = `<div class="panel"><p class="muted" style="margin:0">No legs match that filter.</p></div>`;
+    return;
+  }
   if (isConsist) {
-    $('#hlegs').innerHTML = `<div class="panel">${table(['', 'Leg', 'Date', 'Consist', 'Route', 'Miles'], rows.slice(0, 200).map(r => [
-      `<input type="radio" name="hcleg_pick" data-hcleg="${esc(r.id)}" ${r.id === cLeg ? 'checked' : ''} style="min-height:auto;width:20px;height:20px">`,
-      esc(r.id), esc(r.date), esc(r.consist || '—'),
-      `${esc(r.route)}<div class="muted">${esc(r.service)}</div>`, esc(r.miles)]), [5])}</div>`;
+    const body = shown.map((r, idx) => `<tr data-rid="${esc(r.id)}" data-ridx="${idx}" class="${r.id === cLeg ? 'hrow-con' : ''}">
+      <td><input type="radio" name="hcleg_pick" data-hcleg="${esc(r.id)}" ${r.id === cLeg ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"></td>
+      <td><b>${esc(r.short || r.id)}</b>${r.trip ? `<div class="muted">${esc(r.trip)}</div>` : ''}</td>
+      <td>${esc(r.date)}</td>
+      <td>${esc(r.consist || '—')}</td>
+      <td>${esc(r.route)}<div class="muted">${esc(r.service)}</div></td>
+      <td class="n">${esc(r.miles)}</td></tr>`).join('');
+    $('#hlegs').innerHTML = `<div class="panel"><table><thead><tr><th></th><th>Leg</th><th>Date</th><th>Consist</th><th>Route</th><th class="n">Miles</th></tr></thead><tbody>${body}</tbody></table></div>`;
   } else {
-    $('#hlegs').innerHTML = `<div class="panel">${table(['', 'Leg', 'Date', 'Consist', 'Route', 'Miles'], rows.slice(0, 200).map(r => [
-      `<input type="checkbox" data-hleg="${esc(r.id)}" ${sel.has(r.id) ? 'checked' : ''} style="min-height:auto;width:22px;height:22px">`,
-      esc(r.id), esc(r.date), esc(r.consist || '—'),
-      `${esc(r.route)}<div class="muted">${esc(r.service)}</div>`, esc(r.miles)]), [5])}</div>`;
+    const emb = !!HDR.embed_consist;
+    const body = shown.map((r, idx) => {
+      const cls = [sel.has(r.id) ? 'hrow-on' : '', emb && r.id === cLeg ? 'hrow-con' : ''].filter(Boolean).join(' ');
+      return `<tr data-rid="${esc(r.id)}" data-ridx="${idx}"${cls ? ` class="${cls}"` : ''}>
+        <td><input type="checkbox" data-hleg="${esc(r.id)}" ${sel.has(r.id) ? 'checked' : ''} style="min-height:auto;width:22px;height:22px"></td>
+        <td><b>${esc(r.short || r.id)}</b>${r.trip ? `<div class="muted">${esc(r.trip)}</div>` : ''}</td>
+        <td>${esc(r.date)}</td>
+        <td>${esc(r.consist || '—')}</td>
+        <td>${esc(r.route)}<div class="muted">${esc(r.service)}</div></td>
+        <td class="n">${esc(r.miles)}</td>${emb ? `<td class="n"><button type="button" class="hicon-btn" data-hcpick="${esc(r.id)}" aria-pressed="${r.id === cLeg}" title="Use ${esc(r.short || r.id)} as embedded consist">🚂</button></td>` : ''}</tr>`;
+    }).join('');
+    $('#hlegs').innerHTML = `<div class="panel"><table><thead><tr><th></th><th>Leg</th><th>Date</th><th>Consist</th><th>Route</th><th class="n">Miles</th>${emb ? '<th class="n">Consist</th>' : ''}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 }
 document.addEventListener('click', e => {
   if (!e.target.closest('#v-headers')) return;
   const s = e.target.closest('[data-hseg] [data-hv]'); if (s) { const k = s.parentElement.dataset.hseg; hSet(k, k === 'px' ? +s.dataset.hv : s.dataset.hv); return; }
   const g = e.target.closest('[data-hgdel]'); if (g) { HDR.group = HDR.group.filter(n => n !== g.dataset.hgdel); hSet('group', HDR.group); return; }
-  if (HDR && HDR.who === 'consist') {
-    const tr = e.target.closest('#hlegs tbody tr');
-    if (tr) { const rb = tr.querySelector('[data-hcleg]'); if (rb) { HDR.consist_leg = rb.dataset.hcleg; HDR.consist_freight = ''; HDR.consist_intermodal_priority = null; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); } }
+  const sd = e.target.closest('[data-hsdel]'); if (sd) { hSetSel((HDR.sel || []).filter(id => id !== sd.dataset.hsdel)); return; }
+  const cp = e.target.closest('[data-hcpick]'); if (cp) { e.stopPropagation(); hPickConsistLeg(cp.dataset.hcpick); return; }
+  const sc = e.target.closest('[data-hscope]'); if (sc) { hApplyScope(sc.dataset.hscope); return; }
+  const tf = e.target.closest('[data-htrip]');
+  if (tf) {
+    HFILT.trip = tf.dataset.htrip || '';
+    $('#v-headers').querySelectorAll('[data-htrip]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.htrip || '') === HFILT.trip)));
+    if ($('#hfclear')) $('#hfclear').hidden = !(HFILT.q || HFILT.trip);
+    hLegs();
+    refreshConsistBar();
+    return;
+  }
+  const tr = e.target.closest('#hlegs tbody tr[data-rid]');
+  if (tr) {
+    if (e.target.closest('input,button,a')) return;
+    const rid = tr.dataset.rid, idx = +tr.dataset.ridx;
+    if (HDR && HDR.who === 'consist') {
+      hPickConsistLeg(rid);
+    } else {
+      const set = new Set(HDR.sel || []);
+      const wantOn = !set.has(rid);
+      if (e.shiftKey && HLAST_IDX >= 0) {
+        const vis = hVisibleRows().slice(0, 250);
+        const lo = Math.min(HLAST_IDX, idx), hi = Math.max(HLAST_IDX, idx);
+        for (let i = lo; i <= hi; i++) if (vis[i]) { wantOn ? set.add(vis[i].id) : set.delete(vis[i].id); }
+      } else {
+        wantOn ? set.add(rid) : set.delete(rid);
+      }
+      HLAST_IDX = idx;
+      hSetSel([...set]);
+    }
   }
 });
 document.addEventListener('change', e => {
@@ -1610,19 +1900,24 @@ document.addEventListener('change', e => {
   if (c) {
     HDR[c.dataset.hchk] = c.checked;
     hSave();
-    if (c.dataset.hchk === 'embed_consist') renderHeaders(); else drawHeader();
+    if (c.dataset.hchk === 'embed_consist') {
+      if (c.checked && !HDR.consist_leg) { HDR.consist_leg = hConsistLeg(); hResetConsistOverrides(); hSave(); }
+      refreshConsistBar(); refreshSelBar(); hLegs(); drawHeader();
+    } else {
+      drawHeader();
+    }
     return;
   }
   const rl = e.target.closest('[data-hcleg]');
-  if (rl) { HDR.consist_leg = rl.dataset.hcleg; hSave(); renderHeaders(); return; }
+  if (rl) { hPickConsistLeg(rl.dataset.hcleg); return; }
   const l = e.target.closest('[data-hleg]');
   if (l) {
-    const set = new Set(HDR.sel); l.checked ? set.add(l.dataset.hleg) : set.delete(l.dataset.hleg);
-    HDR.sel = LEGS.map(x => x.id).filter(id => set.has(id));
-    if (HDR.embed_consist && HDR.sel.length && (!HDR.consist_leg || !set.has(HDR.consist_leg))) {
-      HDR.consist_leg = HDR.sel[0]; hSave(); renderHeaders(); return;
-    }
-    hSave(); drawHeader();
+    const tr = l.closest('tr[data-ridx]');
+    const idx = tr ? +tr.dataset.ridx : -1;
+    const set = new Set(HDR.sel || []);
+    l.checked ? set.add(l.dataset.hleg) : set.delete(l.dataset.hleg);
+    HLAST_IDX = idx;
+    hSetSel([...set]);
   }
 });
 async function exportHeader() {
