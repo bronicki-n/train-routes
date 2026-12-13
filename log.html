@@ -1427,7 +1427,7 @@ function hLocoSelectHtml(legId) {
   const info = JSON.parse(api.header_leg_loco(legId || '', HDR.consist_loco || ''));
   const cur = HDR.consist_loco || '';
   const canDh = !!info.can_double_head;
-  const dhOn = canDh && !!HDR.consist_double_head;
+  const dhOn = canDh && (HDR.consist_double_head === null || HDR.consist_double_head === undefined ? !!info.saved_double_head : !!HDR.consist_double_head);
   const isFrt = !!info.is_freight;
   const opts = [['', info.auto_label || 'Auto (leg locomotive)'], ...((HSET && HSET.locos) || []), ['none', 'No locomotive (coaches only)']];
   let out = `<select id="hcloco" aria-label="${dhOn ? 'Lead locomotive (#1)' : 'Locomotive override'}" style="max-width:290px">${opts.map(([k, l]) =>
@@ -1444,7 +1444,7 @@ function hLocoSelectHtml(legId) {
     out += `<label class="row muted"><input type="checkbox" id="hcdh" ${dhOn ? 'checked' : ''} style="min-height:auto"> Double-head (2 locos)</label>`;
   }
   if (dhOn) {
-    const cur2 = HDR.consist_loco2 || '';
+    const cur2 = HDR.consist_loco2 || info.saved_loco2 || '';
     const opts2 = [['', info.auto2_label || 'Auto (standard road livery)'], ...((HSET && HSET.locos) || [])];
     out += `<select id="hcloco2" aria-label="Trailing locomotive (#2)" style="max-width:290px">${opts2.map(([k, l]) =>
       `<option value="${esc(k)}"${cur2 === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -1501,9 +1501,9 @@ function renderHeaders() {
       <div class="row" style="margin-bottom:8px"><input id="hcleg" value="${esc(hLegLabel(cLeg))}" placeholder="Type a leg, date, service, city, or consist…" style="flex:1;min-width:260px">${hLocoSelectHtml(cLeg)}</div>
       <div class="row" style="margin-bottom:8px">${seg('theme', HSET.themes)}${seg('consist_aspect', HSET.consist_aspects || {banner: 'Banner (sleek)', '3to1': '3:1 header'})}</div>
       <div class="row" style="margin-bottom:8px">${chk('consist_details', 'Date, service & route')}${chk('consist_caption', 'Car & loco caption')}${pxSeg}<button class="btn" id="hexport">Export PNG</button></div>
-      <p class="muted" id="hnote"></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
+      <p class="muted" id="hnote"></p><p class="warn" id="hwarn" hidden></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
       <p class="muted" style="margin:14px 0 6px">Or tap a leg below:</p><div id="hlegs"></div>`;
-    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; hSave(); renderHeaders(); }});
+    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); }});
     if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
     if ($('#hcmroll')) $('#hcmroll').onclick = () => { HDR.consist_manifest_seed = (+HDR.consist_manifest_seed || 0) + 1; hSave(); drawHeader(); };
     if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); renderHeaders(); };
@@ -1519,14 +1519,14 @@ function renderHeaders() {
         ${pxSeg}<button class="btn" id="hexport">Export PNG</button></div>
       <div class="row" style="margin-bottom:8px">${chk('embed_consist', 'Embed consist + loco')}
         ${HDR.embed_consist ? `<input id="hcleg" value="${esc(hLegLabel(cLeg))}" placeholder="Consist leg…" style="flex:1;min-width:230px">${hLocoSelectHtml(cLeg)}` : ''}</div>
-      <p class="muted" id="hnote"></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
+      <p class="muted" id="hnote"></p><p class="warn" id="hwarn" hidden></p><div id="hprev" style="line-height:0;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>
       <div class="row" style="margin:14px 0 8px"><input id="hscope" placeholder="Tick a whole trip or month: type T39, July…" style="flex:1;min-width:240px">
         <label class="row muted"><input type="checkbox" id="honly" ${HDR.only ? 'checked' : ''} style="min-height:auto"> Only legs ${HDR.who === 'group' ? 'the whole group' : 'they'} rode</label>
         <button class="btn ghost" id="hclear">Clear</button></div><div id="hlegs"></div>`;
     if ($('#hp')) quick($('#hp'), () => TI.people, {onPick: it => hSet('person', it[0])});
     if ($('#hp')) $('#hp').addEventListener('change', () => { if (!$('#hp').value.trim()) hSet('person', ''); });
     if ($('#hg')) quick($('#hg'), () => TI.people, {onPick: it => { if (!HDR.group.includes(it[0])) HDR.group.push(it[0]); hSave(); HDR.sel = JSON.parse(api.header_latest(JSON.stringify(crew()))); renderHeaders(); }});
-    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; hSave(); renderHeaders(); }});
+    if ($('#hcleg')) quick($('#hcleg'), () => HSET.legs_pick || [], {onPick: it => { HDR.consist_leg = it[0]; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); }});
     if ($('#hcloco')) $('#hcloco').onchange = () => { HDR.consist_loco = $('#hcloco').value; hSave(); drawHeader(); };
     if ($('#hcmroll')) $('#hcmroll').onclick = () => { HDR.consist_manifest_seed = (+HDR.consist_manifest_seed || 0) + 1; hSave(); drawHeader(); };
     if ($('#hcdh')) $('#hcdh').onchange = () => { HDR.consist_double_head = $('#hcdh').checked; hSave(); renderHeaders(); };
@@ -1557,12 +1557,15 @@ async function drawHeader() {
     }
     $('#hprev').innerHTML = r.svg.replace(/(<svg [^>]*?) width="\d+" height="\d+"/, '$1 width="100%"');
     const i = r.info || {};
+    const ws = r.warnings || [];
+    if ($('#hwarn')) { $('#hwarn').hidden = !ws.length; $('#hwarn').textContent = ws.length ? ('⚠ ' + ws.join(' · ')) : ''; }
+    const bufTxt = r.loco2_buffered ? ' · 2nd loco buffers Pace' : '';
     if (HDR.who === 'consist') {
       const asp = ((HSET.consist_aspects || {})[i.layout] || i.layout || 'banner').toLowerCase();
       $('#hnote').textContent = !i.leg_id ? 'Pick a leg above (or tap one below) to build its consist header.' :
-        `${i.leg_id} · ${i.dates || ''} · consist ${i.consist || '—'}${i.loco ? ' · ' + i.loco : ''} · ${asp}`;
+        `${i.leg_id} · ${i.dates || ''} · consist ${i.consist || '—'}${i.loco ? ' · ' + i.loco : ''}${bufTxt} · ${asp}`;
     } else {
-      const cNote = HDR.embed_consist && i.leg_id ? ` · consist ${i.leg_id} [${i.consist || '—'}]${i.loco ? ' + ' + i.loco : ''}` : '';
+      const cNote = HDR.embed_consist && i.leg_id ? ` · consist ${i.leg_id} [${i.consist || '—'}]${i.loco ? ' + ' + i.loco : ''}${bufTxt}` : '';
       const uNote = r.need_mac_update ? ' · apply the Mac Code update & sync to enable embedded consist on map headers' : '';
       $('#hnote').textContent = !HDR.sel.length ? 'Tick some legs below (or type a trip or month) to make a header.' :
         `${i.legs} leg${i.legs === 1 ? '' : 's'} · ${i.dates || ''} · ${(HSET.layouts[i.layout] || '').toLowerCase()}${cNote}${uNote}` +
@@ -1592,7 +1595,7 @@ document.addEventListener('click', e => {
   const g = e.target.closest('[data-hgdel]'); if (g) { HDR.group = HDR.group.filter(n => n !== g.dataset.hgdel); hSet('group', HDR.group); return; }
   if (HDR && HDR.who === 'consist') {
     const tr = e.target.closest('#hlegs tbody tr');
-    if (tr) { const rb = tr.querySelector('[data-hcleg]'); if (rb) { HDR.consist_leg = rb.dataset.hcleg; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; hSave(); renderHeaders(); } }
+    if (tr) { const rb = tr.querySelector('[data-hcleg]'); if (rb) { HDR.consist_leg = rb.dataset.hcleg; HDR.consist_freight = ''; HDR.consist_manifest_seed = 0; HDR.consist_double_head = null; HDR.consist_loco2 = ''; hSave(); renderHeaders(); } }
   }
 });
 document.addEventListener('change', e => {

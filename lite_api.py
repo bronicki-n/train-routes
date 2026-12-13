@@ -1128,7 +1128,7 @@ def _consist_local_uri(code: str):
 
 
 def _header_consist_spec(leg_id: str, loco_override: str = '', fb: dict = None,
-                         loco2_override: str = '', double_head: bool = False,
+                         loco2_override: str = '', double_head=None,
                          freight_type: str = '', manifest_seed: int = 0):
     """Build consist spec dict for Post headers (uses locos.header_consist_spec when available, else compatible fallback)."""
     leg = None
@@ -1150,7 +1150,8 @@ def _header_consist_spec(leg_id: str, loco_override: str = '', fb: dict = None,
         try:
             return lo.header_consist_spec(LOG, leg, loco_override=loco_override or '',
                                           fallback_uri=fb_uri, fallback_w=fb_w, fallback_h=fb_h,
-                                          loco2_override=loco2_override or '', double_head=bool(double_head),
+                                          loco2_override=loco2_override or '',
+                                          double_head=None if double_head is None else bool(double_head),
                                           freight_type=freight_type or '', manifest_seed=int(manifest_seed or 0))
         except TypeError:
             try:
@@ -1290,6 +1291,8 @@ def header_leg_loco(leg_id: str, lead_id: str = '') -> str:
     can_dh = False
     is_frt = False
     frt_type = 'manifest'
+    saved_dh = False
+    saved_l2 = ''
     if lo:
         p = lo.pick_loco(LOG, leg)
         omit = bool(p.get('omit') or p.get('id') == 'none')
@@ -1303,6 +1306,10 @@ def header_leg_loco(leg_id: str, lead_id: str = '') -> str:
             is_frt = bool(lo.is_scheduled_freight_leg(LOG, leg))
         if hasattr(lo, 'freight_type_of'):
             frt_type = lo.freight_type_of(LOG, leg)
+        if hasattr(lo, 'leg_consist_opts_of'):
+            s_opts = lo.leg_consist_opts_of(LOG, leg)
+            saved_dh = bool(s_opts.get('double_head'))
+            saved_l2 = str(s_opts.get('loco2') or '')
         if hasattr(lo, 'header_loco2_options'):
             auto2_label = lo.header_loco2_options(LOG, leg, lead_id or '').get('', auto2_label)
     else:
@@ -1312,6 +1319,7 @@ def header_leg_loco(leg_id: str, lead_id: str = '') -> str:
     c_uri, _, _ = _consist_local_uri(code)
     c_url = LOG.car_image_url(code) if code and hasattr(LOG, 'car_image_url') else ''
     return dumps({'auto_label': auto_label, 'auto2_label': auto2_label, 'can_double_head': can_dh,
+                  'saved_double_head': saved_dh, 'saved_loco2': saved_l2,
                   'is_freight': is_frt, 'freight_type': frt_type, 'code': code, 'c_url': c_url,
                   'has_local': bool(c_uri)})
 
@@ -1355,7 +1363,8 @@ def header_svg(opts_json: str) -> str:
         c_leg_id = sel[0] if sel else (LOG.legs[-1].leg_id if LOG.legs else '')
     fb = h.get('consist_fb') or None
     c_loco2 = h.get('consist_loco2') or ''
-    c_dh = bool(h.get('consist_double_head'))
+    c_dh = h.get('consist_double_head')
+    c_dh = None if c_dh is None else bool(c_dh)
     c_frt = h.get('consist_freight') or ''
     c_mseed = int(h.get('consist_manifest_seed') or 0)
     need_url = None
@@ -1380,6 +1389,8 @@ def header_svg(opts_json: str) -> str:
                     'leg_id': spec['leg_id'] if spec else ''}
         return dumps({'svg': svg,
                       'info': {k: info.get(k) for k in ('legs', 'dates', 'layout', 'aspect', 'consist', 'loco', 'leg_id')},
+                      'warnings': (spec.get('warnings') or []) if spec else [],
+                      'loco2_buffered': bool(spec.get('loco2_buffered')) if spec else False,
                       'missing': [], 'need_consist_url': need_url, 'need_mac_update': False})
 
     spec = None
@@ -1405,6 +1416,8 @@ def header_svg(opts_json: str) -> str:
     info = dict(getattr(MAP, 'last_header', {}) or {})
     return dumps({'svg': svg,
                   'info': {k: info.get(k) for k in ('legs', 'dates', 'layout', 'aspect', 'consist', 'loco', 'leg_id')},
+                  'warnings': (spec.get('warnings') or []) if spec else [],
+                  'loco2_buffered': bool(spec.get('loco2_buffered')) if spec else False,
                   'missing': [n for n in ([h.get('person')] if who != 'group' else h.get('group') or [])
                               if n and not _portrait_uri(n)],
                   'need_consist_url': need_url, 'need_mac_update': need_mac_update})
