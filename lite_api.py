@@ -454,8 +454,25 @@ def rec_leg(leg_id: str, form_json: str, orig_json: str = '', prov: str = '') ->
     return dumps({'file': 'train_log', 'kind': 'edit', 'key': _prov(leg_id), 'fields': fields})
 
 
-def rec_leg_delete(leg_id: str) -> str:
-    return dumps({'file': 'train_log', 'kind': 'delete', 'key': _prov(leg_id), 'old': _row('train_log', leg_id) or {}})
+def rec_leg_delete(leg_id: str, prune_rooms: bool = False) -> str:
+    recs = [{'file': 'train_log', 'kind': 'delete', 'key': _prov(leg_id), 'old': _row('train_log', leg_id) or {}}]
+    if prune_rooms:
+        for r in LOG.rooms:
+            if r.leg_id == leg_id and (r.people or r.note):
+                k = f'{leg_id}|{r.car}|{r.room}'
+                recs.append({'file': 'rooms', 'kind': 'delete', 'key': _prov(k), 'old': r.row()})
+        if has('room_skips'):
+            for r in getattr(LOG, 'room_skips', []):
+                if (r.get('leg_id') or '').strip() == leg_id:
+                    recs.append({'file': 'room_skips', 'kind': 'delete', 'key': _prov(leg_id),
+                                 'old': {'leg_id': leg_id, 'reason': (r.get('reason') or '').strip()}})
+        if has('virtual'):
+            for r in LOG.virtual:
+                if (r.get('leg_id') or '').strip() == leg_id and (r.get('name') or '').strip():
+                    k = f'{leg_id}|{r["name"]}'
+                    recs.append({'file': 'virtual', 'kind': 'delete', 'key': _prov(k),
+                                 'old': {c: str(r.get(c, '') or '') for c in lk.VIRTUAL_COLUMNS}})
+    return dumps(recs if len(recs) > 1 else recs[0])
 
 
 def rec_room(leg_id: str, car: str, room: str, people: str, note: str = '') -> str:
@@ -502,20 +519,99 @@ def has(file: str) -> bool:
     return file in legsync.FILES
 
 
+def _prunable_rooms():
+    """Orphaned (deleted-leg) and non-overnight room data, works with both current and older logkit."""
+    if hasattr(LOG, 'prunable_rooms'):
+        return LOG.prunable_rooms()
+    by_id = {l.leg_id: l for l in LOG.legs}
+    rooms_by, skips_by, virt_by = {}, {}, {}
+    for r in LOG.rooms:
+        if r.people or r.note:
+            rooms_by.setdefault(r.leg_id, []).append(r)
+    for r in getattr(LOG, 'room_skips', []):
+        lid = (r.get('leg_id') or '').strip()
+        if lid and lid not in skips_by:
+            skips_by[lid] = (r.get('reason') or '').strip()
+    for r in LOG.virtual:
+        lid, name = (r.get('leg_id') or '').strip(), (r.get('name') or '').strip()
+        if lid and name and lid not in by_id:
+            virt_by.setdefault(lid, [])
+            if name not in virt_by[lid]:
+                virt_by[lid].append(name)
+    out = []
+    for lid in sorted(lid for lid in (set(rooms_by) | set(skips_by) | set(virt_by)) if lid not in by_id):
+        out.append({'leg_id': lid, 'reason': 'deleted', 'leg': None,
+                    'rooms': sorted(rooms_by.get(lid, []), key=lambda x: (x.car, x.room)),
+                    'skipped': lid in skips_by, 'skip_reason': skips_by.get(lid, ''), 'virtual': virt_by.get(lid, [])})
+    for l in LOG.legs:
+        if LOG.is_overnight(l):
+            continue
+        if l.leg_id in rooms_by or l.leg_id in skips_by:
+            out.append({'leg_id': l.leg_id, 'reason': 'non_overnight', 'leg': l,
+                        'rooms': sorted(rooms_by.get(l.leg_id, []), key=lambda x: (x.car, x.room)),
+                        'skipped': l.leg_id in skips_by, 'skip_reason': skips_by.get(l.leg_id, ''), 'virtual': []})
+    return out
+
+
 def room_periods() -> str:
-    return dumps([{'key': k, 'label': lab} for k, lab in LOG.room_periods()])
+    if hasattr(LOG, 'room_legs'):
+        return dumps([{'key': k, 'label': lab} for k, lab in LOG.room_periods()])
+    has_rooms = {r.leg_id for r in LOG.rooms if r.people or r.note}
+    seen = {}
+    for l in LOG.legs:
+        if not LOG.is_overnight(l) and l.leg_id not in has_rooms:
+            continue
+        try:
+            k, lbl = LOG.tracker_period_for_date(lk.parse_date(l.date))
+            seen.setdefault(k, lbl)
+        except Exception:
+            pass
+    return dumps([{'key': k, 'label': lab} for k, lab in seen.items()])
 
 
 def room_legs(period: str = '') -> str:
+    if hasattr(LOG, 'room_legs'):
+        legs = LOG.room_legs(period or None)
+    else:
+        has_rooms = {r.leg_id for r in LOG.rooms if r.people or r.note}
+        legs = []
+        for l in LOG.legs:
+            if not LOG.is_overnight(l) and l.leg_id not in has_rooms:
+                continue
+            if period:
+                try:
+                    if not LOG.date_in_period(lk.parse_date(l.date), period):
+                        continue
+                except Exception:
+                    continue
+            legs.append(l)
     out = []
-    for l in LOG.overnight_legs(period or None):
+    for l in legs:
         chk = LOG.room_check(l)
         out.append({'id': l.leg_id, 'date': l.date, 'service': l.service, 'from': l.o.name, 'to': l.d.name,
                     'cars': ' '.join(LOG.car_name(c) for c in LOG.cars_of(l)), 'aboard': len(LOG.aboard(l)),
                     'unassigned': len(chk['unassigned']), 'new': l.leg_id in TENT,
+                    'overnight': LOG.is_overnight(l),
                     'errors': sum(1 for i in chk['issues'] if i['level'] == 'error'),
                     'warns': sum(1 for i in chk['issues'] if i['level'] == 'warn'),
                     'rooms': len(LOG.rooms_for_leg(l.leg_id))})
+    return dumps(out)
+
+
+def room_orphans() -> str:
+    """Prunable room assignments: deleted legs and non-overnight legs that still have rooms or skip flags."""
+    out = []
+    for it in _prunable_rooms():
+        leg = it.get('leg')
+        out.append({
+            'id': it['leg_id'],
+            'reason': it['reason'],
+            'label': f'{leg.date} · {leg.o.name} → {leg.d.name}' if leg is not None else '',
+            'rooms': [{'car': r.car, 'car_name': LOG.car_name(r.car), 'room': r.room,
+                       'people': list(r.people), 'note': r.note} for r in it['rooms']],
+            'skipped': bool(it.get('skipped')),
+            'virtual': list(it.get('virtual') or []),
+        })
     return dumps(out)
 
 
@@ -540,6 +636,7 @@ def room_plan(leg_id: str) -> str:
     prev = LOG.previous_room_leg(l)
     lab = lambda x: f'{x.leg_id} · {x.date} · {x.o.name} → {x.d.name}'
     return dumps({'id': leg_id, 'label': lab(l), 'service': l.service, 'new': leg_id in TENT,
+                  'overnight': LOG.is_overnight(l),
                   'people': LOG.people(l), 'virtual': LOG.virtual_people(leg_id), 'aboard': LOG.aboard(l),
                   'unassigned': chk['unassigned'], 'issues': chk['issues'],
                   'assigned': {p: [c, rm] for p, (c, rm) in chk['assigned'].items()}, 'cars': cars,
@@ -573,17 +670,21 @@ def _diff(file: str, before: dict, after: dict) -> list:
 
 
 def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
-    """Run one of the Rooms tab's own operations on the engine (set a room, copy from a leg, clear, add or remove an
+    """Run one of the Rooms tab's own operations on the engine (set a room, copy from a leg, clear, prune, add or remove an
     extra person) without saving, and return the change records that do the same. ops: set {car, room, names, note},
-    copy {from}, clear, add_virtual {name}, remove_virtual {name}, suggest {names (or all)}."""
+    copy {from}, clear, prune ({leg_ids} or leg_id=='*' for all), add_virtual {name}, remove_virtual {name}, suggest {names (or all)}."""
     a = json.loads(args_json or '{}')
     rows_r = lambda: {k: v for k, v in _keyed('rooms', [r.row() for r in LOG.rooms]).items()
                       if (v.get('occupants') or v.get('note'))}
     rows_v = lambda: _keyed('virtual', [{c: str(v.get(c, '') or '') for c in lk.VIRTUAL_COLUMNS} for v in LOG.virtual
                                         if v.get('leg_id') and v.get('name')])
-    before_r, before_v = rows_r(), rows_v()
-    keep = (list(LOG.rooms), [dict(v) for v in LOG.virtual])
-    quiet = ('save_rooms', 'save_virtual', 'refresh_if_changed', '_notify', 'save')
+    rows_s = lambda: (_keyed('room_skips', [{'leg_id': (r.get('leg_id') or '').strip(),
+                                             'reason': (r.get('reason') or '').strip()}
+                                            for r in getattr(LOG, 'room_skips', []) if (r.get('leg_id') or '').strip()])
+                      if has('room_skips') else {})
+    before_r, before_v, before_s = rows_r(), rows_v(), rows_s()
+    keep = (list(LOG.rooms), [dict(v) for v in LOG.virtual], [dict(s) for s in getattr(LOG, 'room_skips', [])])
+    quiet = ('save_rooms', 'save_virtual', 'save_room_skips', 'refresh_if_changed', '_notify', 'save')
     for n in quiet:
         setattr(LOG, n, lambda *x, **k: None)
     try:
@@ -601,6 +702,16 @@ def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
             LOG.copy_rooms(a['from'], leg_id)
         elif op == 'clear':
             LOG.clear_rooms(leg_id)
+        elif op == 'prune':
+            want = None if (leg_id == '*' or not leg_id) else set(a.get('leg_ids') or [leg_id])
+            targets = [it for it in _prunable_rooms() if want is None or it['leg_id'] in want]
+            all_ids = {t['leg_id'] for t in targets}
+            del_ids = {t['leg_id'] for t in targets if t['reason'] == 'deleted'}
+            LOG.rooms = [r for r in LOG.rooms if r.leg_id not in all_ids]
+            if hasattr(LOG, 'room_skips'):
+                LOG.room_skips = [r for r in LOG.room_skips if (r.get('leg_id') or '').strip() not in all_ids]
+            if del_ids:
+                LOG.virtual = [r for r in LOG.virtual if (r.get('leg_id') or '').strip() not in del_ids]
         elif op == 'add_virtual':
             LOG.add_virtual(leg_id, a['name'], save=False)
         elif op == 'remove_virtual':
@@ -611,12 +722,16 @@ def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
         else:
             raise ValueError(f'unknown rooms operation {op!r}')
         recs = _diff('rooms', before_r, rows_r())
+        if has('room_skips'):
+            recs += _diff('room_skips', before_s, rows_s())
         if has('virtual'):
             recs += _diff('virtual', before_v, rows_v())
     finally:
         for n in quiet:
             LOG.__dict__.pop(n, None)
-        LOG.rooms, LOG.virtual = keep
+        LOG.rooms, LOG.virtual = keep[0], keep[1]
+        if hasattr(LOG, 'room_skips'):
+            LOG.room_skips = keep[2]
     return dumps(recs)
 
 
@@ -780,7 +895,33 @@ def type_index() -> str:
 # ------------------------------------------------------------------ more of the Mac, read-only (7 Dec 2026)
 def problems() -> str:
     active, accepted = LOG.issues()
-    row = lambda i: {k: i.get(k, '') for k in ('level', 'leg', 'message', 'fix', 'field')}
+    seen = {(i.get('leg', ''), i.get('message', '')) for i in active + accepted}
+    for it in _prunable_rooms():
+        lid = it['leg_id']
+        if it['reason'] == 'deleted':
+            bits = []
+            rms = it['rooms']
+            if rms:
+                by_car = {}
+                for r in rms:
+                    by_car.setdefault(r.car, []).append(r.room)
+                spots = '; '.join(f'{LOG.car_name(c)} {", ".join(rs)}' for c, rs in by_car.items())
+                bits.append(f'{len(rms)} room assignment{"" if len(rms) == 1 else "s"} ({spots})')
+            if it.get('skipped'):
+                bits.append('a no-rooms-needed flag')
+            virt = it.get('virtual') or []
+            if virt:
+                bits.append(f'{len(virt)} virtual {"person" if len(virt) == 1 else "people"}')
+            msg = f'Rooms: {" and ".join(bits)} belong to deleted leg {lid}.'
+        elif it['rooms']:
+            msg = 'Rooms: This leg is not overnight, but it has rooms assigned.'
+        else:
+            msg = 'Rooms: This leg is not overnight, but still has a "no rooms needed" flag.'
+        if (lid, msg) in seen:
+            continue
+        entry = {'level': 'warn', 'leg': lid, 'message': msg, 'fix': '', 'field': '', 'action': 'prune_rooms'}
+        (accepted if LOG.is_accepted(entry) else active).append(entry)
+    row = lambda i: {k: i.get(k, '') for k in ('level', 'leg', 'message', 'fix', 'field', 'action')}
     return dumps({'active': [row(i) for i in active], 'accepted': [row(i) for i in accepted], 'can_accept': has('accepted')})
 
 

@@ -28,7 +28,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import date as Date, datetime, timedelta, timezone
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 try:
     from zoneinfo import ZoneInfo
@@ -36,7 +36,13 @@ except ImportError:  # Python < 3.9
     ZoneInfo = None
 
 COLUMNS = ['leg_id', 'date', 'service', 'origin', 'dest', 'passengers', 'miles',
-           'duration', 'consist', 'footnotes', 'asm_date', 'block', 'via', 'map_via', 'timing', 'hidden']
+           'duration', 'consist', 'footnotes', 'asm_date', 'block', 'via', 'map_via', 'timing', 'hidden', 'l_old']
+# Leg numbers (owner, 7 Dec 2026): L001_20250330 = the 1st revenue leg, on 30 Mar 2025; Barn shuttles B01_YYYYMMDD and
+# short switches (other 'Switching' moves) S01_YYYYMMDD have series of their own. The number is given once, at
+# creation, in date order at the time (renumber.py did the whole log on the Mac once); a later edit of the date doesn't
+# change it. l_old keeps a leg's number from before (L118): typing it still finds the leg (Log.leg).
+LEG_ID_PAT = r'[LBS]\d+(?:_\d{8})?'
+LEG_ID_RE = re.compile(LEG_ID_PAT)
 # via: waypoints passed on the way, separated by ';', each 'Place (HHMM)' with an optional +1/+2,
 #      e.g.  Sandpoint, ID (1600); West Glacier, MT (1900); St. Paul, MN (1300 +1)
 # map_via: hidden steering for the Maps tab only (never in the post): places, 'prefer CN', 'avoid NS',
@@ -45,7 +51,7 @@ COLUMNS = ['leg_id', 'date', 'service', 'origin', 'dest', 'passengers', 'miles',
 #      'Place (HHMM-HHMM)' arrived and left, each time with an optional +1/+2, separated by ';', e.g.
 #      Sandpoint, ID (1558-1605); West Glacier, MT (1855); St. Paul, MN (1250 +1-1305 +1)
 # hidden: '1' = a hidden leg — in Log Studio, the leaderboard and every statistic, but left out of the post's lines
-HIDDEN_COLUMNS = ('map_via', 'timing', 'hidden')   # never shown in the post; editing them keeps accepted warnings
+HIDDEN_COLUMNS = ('map_via', 'timing', 'hidden', 'l_old')   # never shown in the post; editing them keeps accepted warnings
 OVERRIDE_COLUMNS = ['from_leg', 'to_leg', 'counts', 'passengers', 'note']
 LINK_COLUMNS = ['text', 'url', 'where']
 TRIP_NAME_COLUMNS = ['name', 'legs']
@@ -56,6 +62,10 @@ THREAD_COLUMNS = ['thread_id', 'kind', 'leg_id', 'layover', 'date', 'time', 'loc
 THREAD_STATUSES = ('complete', 'ongoing', 'planned')
 ROOM_COLUMNS = ['leg_id', 'car', 'room', 'occupants', 'note']   # rooms.csv: who slept where on an overnight leg
 ROOM_SKIP_COLUMNS = ['leg_id', 'reason']   # room_skips.csv: overnight legs where nobody sleeps (no rooms needed)
+# run_through.csv (owner, 7 Dec 2026): the owner's word on a leg's power, read by locos.py. run_through 'yes'/'no'
+# ('' = the automatic guess); from_leg: the leg the power came from ('' = the likeliest); owner: whose power the leg's
+# own locomotive is ('' = by operator; a road code in locos.POWER_OWNERS); a run-through leg takes its head's.
+POWER_COLUMNS = ['leg_id', 'run_through', 'from_leg', 'owner', 'note']
 _REMOTE_NOTES_RE = re.compile(r'\b(phone(?:\s+call)?|call|video\s+call|facetime|zoom|remote|texting|sms|telecon)\b', re.I)
 _REMOTE_LOC_RE = re.compile(r'\b(phone(?:\s+call)?|video\s+call|facetime|zoom|remote)\b', re.I)
 
@@ -321,6 +331,33 @@ def parse_date(text: str) -> Date:
         except ValueError:
             pass
     raise ValueError(f'Unreadable date {text!r}')
+
+
+def leg_date_tag(date_text: str) -> str:
+    """'07.07.25' -> '20250707' (the date part of a leg number); '' when it isn't a date."""
+    try:
+        return parse_date(date_text).strftime('%Y%m%d')
+    except Exception:
+        return ''
+
+
+def leg_kind_of(fields: Dict[str, str], home_cities, city_of) -> str:
+    """'B' Barn shuttle, 'S' short switch, 'L' revenue leg, from a leg's fields (see Log.leg_kind)."""
+    if 'switching' not in str(fields.get('service', '') or '').lower():
+        return 'L'
+    o, d = Place.parse(str(fields.get('origin', '') or '')).name, Place.parse(str(fields.get('dest', '') or '')).name
+    homes = {h.lower() for h in home_cities}
+    co, cd = city_of(o), city_of(d)
+    return 'B' if co == cd and co.lower().replace('d.c.', 'dc') in homes else 'S'
+
+
+def new_leg_id(kind: str, date_text: str, used) -> str:
+    """The next number in a series (kind 'L', 'B' or 'S') past every id in used, with the leg's date:
+    'L143_20251201'. Old plain ids (L142) count too. Three digits for legs, two for shuttles and switches."""
+    nums = [int(m.group(1)) for x in used for m in [re.fullmatch(kind + r'(\d+)(?:_\d{8})?', x or '')] if m]
+    n = (max(nums) if nums else 0) + 1
+    tag = leg_date_tag(date_text)
+    return f'{kind}{n:0{3 if kind == "L" else 2}d}' + (f'_{tag}' if tag else '')
 
 
 def fmt_date(d: Date) -> str:
@@ -681,6 +718,7 @@ class Leg:
     map_via: str = ''          # hidden map steering (Maps tab only)
     timing: str = ''           # hidden timing points (Waypoint studio only)
     hidden: str = ''           # '1' = left out of the post's lines (still counted everywhere)
+    l_old: str = ''            # the leg's number before the renumbering of 7 Dec 2026 (L118)
 
     # derived (filled by Log._derive)
     dep: Optional[datetime] = field(default=None, repr=False)
@@ -1121,13 +1159,15 @@ class Log:
         self.virtual = [r for r in _read_csv(self.path('virtual_people.csv'), VIRTUAL_COLUMNS)
                         if r['leg_id'] and r['name']]
         self.room_skips = [r for r in _read_csv(self.path('room_skips.csv'), ROOM_SKIP_COLUMNS) if r['leg_id']]
+        self.power_rows = [r for r in _read_csv(self.path('run_through.csv'), POWER_COLUMNS) if r['leg_id']]
         self._derive()
 
     def _disk_stamp(self):
         out = []
         for n in ('train_log.csv', 'layover_overrides.csv', 'links.csv', 'log_config.json', 'stations.csv',
                   'trip_names.csv', 'accepted_warnings.csv', 'short_switches.csv', 'threads.csv',
-                  'cars_gfx_web.csv', 'rooms.csv', 'virtual_people.csv', 'barn_shuttles.csv', 'room_skips.csv'):
+                  'cars_gfx_web.csv', 'rooms.csv', 'virtual_people.csv', 'barn_shuttles.csv', 'room_skips.csv',
+                  'run_through.csv'):
             try:
                 out.append(os.path.getmtime(self.path(n)))
             except OSError:
@@ -1302,11 +1342,29 @@ class Log:
         for l in self.legs:
             if l.leg_id == leg_id:
                 return l
+        if leg_id:
+            for l in self.legs:                 # the number without its date: L001 for L001_20250330
+                if l.leg_id.split('_')[0] == leg_id:
+                    return l
+            for l in self.legs:                 # its number from before the renumbering of 7 Dec 2026 (l_old)
+                if l.l_old == leg_id:
+                    return l
         raise KeyError(f'No leg {leg_id}')
 
-    def next_id(self) -> str:
-        nums = [int(m.group(1)) for l in self.legs for m in [re.match(r'L(\d+)$', l.leg_id)] if m]
-        return f'L{(max(nums) + 1 if nums else 1):03d}'
+    def leg_kind(self, leg) -> str:
+        """'B' a Barn shuttle (a switching move that starts and ends in the same home city), 'S' a short switch (any
+        other switching move), 'L' a revenue leg. leg: a Leg or a dict of its fields."""
+        f = leg if isinstance(leg, dict) else {c: getattr(leg, c, '') for c in COLUMNS}
+        return leg_kind_of(f, self.config.get('home_cities', []), self.city_of)
+
+    def next_id(self, fields=None, kind: str = '') -> str:
+        """The number for a new leg (fields: the new leg's, a dict or a Leg): its series (leg_kind, or kind), the next
+        number in that series past every leg and every number barn_shuttles.csv still names (so a deleted shuttle's
+        number isn't given again), and its date: L143_20251201, B12_20250701, S14_20250702."""
+        f = fields if isinstance(fields, dict) else ({c: getattr(fields, c, '') for c in COLUMNS} if fields else {})
+        kind = kind or (self.leg_kind(f) if f else 'L')
+        return new_leg_id(kind, f.get('date', ''),
+                          [l.leg_id for l in self.legs] + [r.get('leg_id', '') for r in getattr(self, 'barn_rows', [])])
 
     @property
     def roster(self) -> List[str]:
@@ -1368,7 +1426,8 @@ class Log:
     # -------- edits
     def add_leg(self, **fields) -> Leg:
         self.refresh_if_changed()   # never overwrite edits made elsewhere
-        fields.setdefault('leg_id', self.next_id())
+        if not fields.get('leg_id'):
+            fields['leg_id'] = self.next_id(fields)
         leg = Leg(**{c: str(fields.get(c, '') or '') for c in COLUMNS})
         self.legs.append(leg)
         self.save(f'add {leg.leg_id}')
@@ -1384,9 +1443,26 @@ class Log:
         self.save(f'edit {leg_id}')
         return leg
 
-    def delete_leg(self, leg_id: str):
+    def delete_leg(self, leg_id: str, prune_rooms: bool = False):
         self.refresh_if_changed()   # never overwrite edits made elsewhere
         self.legs.remove(self.leg(leg_id))
+        if any(r.get('leg_id') == leg_id and r.get('status') == 'added' for r in self.barn_rows):
+            # a deleted Barn shuttle: forget its row, so the Barn check asks about that gap again
+            self.barn_rows = [r for r in self.barn_rows if not (r.get('leg_id') == leg_id and r.get('status') == 'added')]
+            _write_csv(self.path('barn_shuttles.csv'), BARN_COLUMNS, self.barn_rows)
+        if any(r['leg_id'] == leg_id for r in getattr(self, 'power_rows', [])):     # its power decision goes with it
+            self.power_rows = [r for r in self.power_rows if r['leg_id'] != leg_id]
+            _write_csv(self.path('run_through.csv'), POWER_COLUMNS, self.power_rows)
+        if prune_rooms:
+            if any(r.leg_id == leg_id for r in self.rooms):
+                self.rooms = [r for r in self.rooms if r.leg_id != leg_id]
+                self.save_rooms(notify=False)
+            if any(r.get('leg_id') == leg_id for r in getattr(self, 'room_skips', [])):
+                self.room_skips = [r for r in self.room_skips if r.get('leg_id') != leg_id]
+                self.save_room_skips(notify=False)
+            if any(r.get('leg_id') == leg_id for r in self.virtual):
+                self.virtual = [r for r in self.virtual if r.get('leg_id') != leg_id]
+                self.save_virtual(notify=False)
         self.save(f'delete {leg_id}')
 
     # -------- layovers
@@ -1761,10 +1837,13 @@ class Log:
         companions = sorted(((o, ride_legs[o], round(ride_miles[o])) for o in ride_legs),
                             key=lambda x: (-x[1], -x[2], x[0]))
 
-        # shared rooms (same leg, same car, same room in rooms.csv)
+        # shared rooms (same leg, same car, same room in rooms.csv; skip orphaned deleted legs)
+        valid_ids = {l.leg_id for l in self.legs}
         rm_counts: Dict[str, int] = {}
         rm_spots: Dict[str, Dict[Tuple[str, str], int]] = {}
         for r in self.rooms:
+            if r.leg_id not in valid_ids:
+                continue
             ppl = [self.aliases.get(p, p) for p in r.people]
             if who not in ppl:
                 continue
@@ -1901,7 +1980,10 @@ class Log:
         groups: List[List[str]] = []
         totals: Dict[str, int] = {}
         if mode == 'rooms':
+            valid_ids = {l.leg_id for l in self.legs}
             for r in self.rooms:
+                if r.leg_id not in valid_ids:
+                    continue
                 ppl = list(dict.fromkeys(self.aliases.get(p, p) for p in r.people))
                 if len(ppl) >= 2:
                     groups.append(ppl)
@@ -2158,14 +2240,20 @@ class Log:
     def barn_links(self) -> Dict[str, str]:
         """Each added shuttle and the leg it belongs with: out -> the arriving leg, back -> the leaving leg. Trips
         use it, so a shuttle rides with that leg's trip instead of making a trip of its own."""
-        have = {l.leg_id for l in self.legs}
+        legs = {l.leg_id: l for l in self.legs}
         out = {}
         for r in self.barn_rows:
-            if r['status'] == 'added' and r['leg_id'] in have:
+            if r['status'] == 'added' and r['leg_id'] in legs:
                 nb = r['from_leg'] if r['half'] == 'out' else r['to_leg']
-                if nb in have:
+                if nb in legs and self.is_barn_shuttle(legs[r['leg_id']]):
                     out[r['leg_id']] = nb
         return out
+
+    def is_barn_shuttle(self, leg: Leg) -> bool:
+        """A leg that can be a Barn shuttle: it starts and ends at the same home city. A row of barn_shuttles.csv whose
+        leg was deleted and whose number was given to a new leg later (L142 on 7 Dec 2026: a Pittsburgh to Washington
+        Special took the number of a deleted shuttle) must not tie that leg's trip to another (owner, 7 Dec 2026)."""
+        return self.is_home(leg.o.name) and self.is_home(leg.d.name) and self.city_of(leg.o.name) == self.city_of(leg.d.name)
 
     def set_barn(self, key: str, status: Optional[str], **fields):
         """status 'added' (with leg_id...) or 'no_leg'; None forgets the key."""
@@ -2187,7 +2275,7 @@ class Log:
         made = []
         for it in items:
             f = dict(it['fields'])
-            f['leg_id'] = self.next_id()
+            f['leg_id'] = self.next_id(f, kind='B')
             leg = Leg(**{c: str(f.get(c, '') or '') for c in COLUMNS})
             self.legs.append(leg)
             made.append(leg)
@@ -3512,7 +3600,7 @@ class Log:
         s = (val or '').strip()
         if not s:
             return None
-        m = re.fullmatch(r'([A-Za-z]\d+)\s*(?:->|→)\s*([A-Za-z]\d+)', s)
+        m = re.fullmatch(r'([A-Za-z]\d+(?:_\d{8})?)\s*(?:->|→)\s*([A-Za-z]\d+(?:_\d{8})?)', s)
         return (m.group(1), m.group(2)) if m else None
 
     @staticmethod
@@ -4423,11 +4511,44 @@ class Log:
             out.append(l)
         return out
 
+    def non_overnight_room_legs(self, period_key: Optional[str] = None) -> List[Leg]:
+        """Non-overnight legs that still have rooms assigned in rooms.csv, in log order."""
+        has_rooms = {r.leg_id for r in self.rooms if r.people or r.note}
+        out = []
+        for l in self.legs:
+            if l.leg_id not in has_rooms or self.is_overnight(l):
+                continue
+            if period_key:
+                try:
+                    if not self.date_in_period(parse_date(l.date), period_key):
+                        continue
+                except Exception:
+                    continue
+            out.append(l)
+        return out
+
+    def room_legs(self, period_key: Optional[str] = None) -> List[Leg]:
+        """Legs shown in the Rooms tab: overnight legs plus any non-overnight leg that still has rooms assigned."""
+        has_rooms = {r.leg_id for r in self.rooms if r.people or r.note}
+        out = []
+        for l in self.legs:
+            if not self.is_overnight(l) and l.leg_id not in has_rooms:
+                continue
+            if period_key:
+                try:
+                    if not self.date_in_period(parse_date(l.date), period_key):
+                        continue
+                except Exception:
+                    continue
+            out.append(l)
+        return out
+
     def room_periods(self) -> List[Tuple[str, str]]:
-        """Tracker periods (key, label) that have at least one overnight leg, in order."""
+        """Tracker periods (key, label) that have at least one overnight leg or a non-overnight leg with rooms."""
+        has_rooms = {r.leg_id for r in self.rooms if r.people or r.note}
         seen: Dict[str, str] = {}
         for l in self.legs:
-            if not self.is_overnight(l):
+            if not self.is_overnight(l) and l.leg_id not in has_rooms:
                 continue
             try:
                 k, lbl = self.tracker_period_for_date(parse_date(l.date))
@@ -4487,7 +4608,30 @@ class Log:
                 return (r.get('reason') or '').strip()
         return ''
 
-    def save_room_skips(self):
+    # -------- power (run_through.csv; the rules are locos.py's)
+    def power_row(self, leg_id: str) -> Dict[str, str]:
+        """The owner's word on a leg's power: run_through ('yes', 'no' or '' = automatic), from_leg, owner, note."""
+        r = next((x for x in getattr(self, 'power_rows', []) if x['leg_id'] == leg_id), None)
+        return dict(r) if r else {c: (leg_id if c == 'leg_id' else '') for c in POWER_COLUMNS}
+
+    def set_power(self, leg_id: str, **fields):
+        """Change some of run_through / from_leg / owner / note for a leg (None leaves one as it is); a row with
+        nothing left in it is dropped."""
+        self.refresh_if_changed()
+        row = self.power_row(leg_id)
+        for k, v in fields.items():
+            if k in POWER_COLUMNS and k != 'leg_id' and v is not None:
+                row[k] = str(v).strip()
+        rows = [r for r in getattr(self, 'power_rows', []) if r['leg_id'] != leg_id]
+        if any(row[c] for c in POWER_COLUMNS if c != 'leg_id'):
+            rows.append(row)
+        self.power_rows = rows
+        _write_csv(self.path('run_through.csv'), POWER_COLUMNS, rows)
+        self._stamp = self._disk_stamp()
+        self._version = getattr(self, '_version', 0) + 1
+        self._notify()
+
+    def save_room_skips(self, notify: bool = True):
         seen = set()
         rows = []
         for r in self.room_skips:
@@ -4499,7 +4643,8 @@ class Log:
         _write_csv(self.path('room_skips.csv'), ROOM_SKIP_COLUMNS, rows)
         self._stamp = self._disk_stamp()
         self._version = getattr(self, '_version', 0) + 1
-        self._notify()
+        if notify:
+            self._notify()
 
     def set_room_skip(self, leg_id: str, skip: bool = True, reason: str = '', save: bool = True):
         """Mark or unmark an overnight leg as needing no rooms (stored in room_skips.csv)."""
@@ -4620,8 +4765,9 @@ class Log:
         skip_reason = self.room_skip_reason(leg.leg_id)
         issues: List[Dict[str, str]] = []
         where: Dict[str, List[Tuple[str, str]]] = {}
-        if rooms and not self.is_overnight(leg):
-            issues.append({'level': 'warn', 'car': '', 'room': '',
+        has_room_rows = bool(rooms) or any(r.leg_id == leg.leg_id and (r.people or r.note) for r in self.rooms)
+        if has_room_rows and not self.is_overnight(leg):
+            issues.append({'level': 'warn', 'car': '', 'room': '', 'action': 'prune_rooms',
                            'message': 'This leg is not overnight, but it has rooms assigned.'})
         for (car, room), r in sorted(rooms.items()):
             label = f'{self.car_name(car)} {room}'
@@ -5101,14 +5247,107 @@ class Log:
     def room_orphans(self) -> List[RoomAssignment]:
         """Room rows whose leg no longer exists."""
         ids = {l.leg_id for l in self.legs}
-        return [r for r in self.rooms if r.leg_id not in ids and r.people]
+        return [r for r in self.rooms if r.leg_id not in ids and (r.people or r.note)]
+
+    def prunable_rooms(self) -> List[Dict[str, object]]:
+        """Room assignments (and room skips / deleted-leg virtual rows) that belong to a deleted leg or a leg that is
+        no longer overnight, grouped per leg. Deleted legs come first (sorted by id), then non-overnight legs in log
+        order. Each item: {'leg_id', 'reason': 'deleted'|'non_overnight', 'leg': Leg|None, 'rooms': [RoomAssignment],
+        'skipped': bool, 'skip_reason': str, 'virtual': [names]}."""
+        by_id = {l.leg_id: l for l in self.legs}
+        rooms_by: Dict[str, List[RoomAssignment]] = {}
+        for r in self.rooms:
+            if r.people or r.note:
+                rooms_by.setdefault(r.leg_id, []).append(r)
+        skips_by: Dict[str, str] = {}
+        for r in getattr(self, 'room_skips', []):
+            lid = (r.get('leg_id') or '').strip()
+            if lid and lid not in skips_by:
+                skips_by[lid] = (r.get('reason') or '').strip()
+        virt_by: Dict[str, List[str]] = {}
+        for r in self.virtual:
+            lid = (r.get('leg_id') or '').strip()
+            name = (r.get('name') or '').strip()
+            if lid and name and lid not in by_id:
+                lst = virt_by.setdefault(lid, [])
+                if name not in lst:
+                    lst.append(name)
+
+        deleted_ids = sorted(lid for lid in (set(rooms_by) | set(skips_by) | set(virt_by)) if lid not in by_id)
+        out: List[Dict[str, object]] = []
+        for lid in deleted_ids:
+            rms = sorted(rooms_by.get(lid, []), key=lambda x: (x.car, x.room))
+            out.append({'leg_id': lid, 'reason': 'deleted', 'leg': None, 'rooms': rms,
+                        'skipped': lid in skips_by, 'skip_reason': skips_by.get(lid, ''),
+                        'virtual': virt_by.get(lid, [])})
+        for l in self.legs:
+            if self.is_overnight(l):
+                continue
+            lid = l.leg_id
+            if lid in rooms_by or lid in skips_by:
+                rms = sorted(rooms_by.get(lid, []), key=lambda x: (x.car, x.room))
+                out.append({'leg_id': lid, 'reason': 'non_overnight', 'leg': l, 'rooms': rms,
+                            'skipped': lid in skips_by, 'skip_reason': skips_by.get(lid, ''),
+                            'virtual': []})
+        return out
+
+    def prune_rooms(self, leg_ids: Optional[Iterable[str]] = None, include_deleted: bool = True,
+                    include_non_overnight: bool = True) -> Dict[str, object]:
+        """Remove orphaned room assignments (and stale room_skips, plus virtual_people for deleted legs).
+        When leg_ids is given, only those legs (among currently prunable ones) are pruned. Saves only files that
+        changed and notifies once. Returns {'legs': [...], 'rooms': int, 'skips': int, 'virtual': int}."""
+        self.refresh_if_changed()
+        want = set(leg_ids) if leg_ids is not None else None
+        targets = []
+        for item in self.prunable_rooms():
+            if item['reason'] == 'deleted' and not include_deleted:
+                continue
+            if item['reason'] == 'non_overnight' and not include_non_overnight:
+                continue
+            if want is not None and item['leg_id'] not in want:
+                continue
+            targets.append(item)
+        if not targets:
+            return {'legs': [], 'rooms': 0, 'skips': 0, 'virtual': 0}
+
+        all_ids = {t['leg_id'] for t in targets}
+        del_ids = {t['leg_id'] for t in targets if t['reason'] == 'deleted'}
+
+        old_rooms = len(self.rooms)
+        self.rooms = [r for r in self.rooms if r.leg_id not in all_ids]
+        n_rooms = old_rooms - len(self.rooms)
+
+        old_skips = len(getattr(self, 'room_skips', []))
+        self.room_skips = [r for r in getattr(self, 'room_skips', []) if r.get('leg_id') not in all_ids]
+        n_skips = old_skips - len(self.room_skips)
+
+        old_virt = len(self.virtual)
+        if del_ids:
+            self.virtual = [r for r in self.virtual if r.get('leg_id') not in del_ids]
+        n_virt = old_virt - len(self.virtual)
+
+        changed = False
+        if n_rooms:
+            self.save_rooms(notify=False)
+            changed = True
+        if n_skips:
+            self.save_room_skips(notify=False)
+            changed = True
+        if n_virt:
+            self.save_virtual(notify=False)
+            changed = True
+        if changed:
+            self._notify()
+        return {'legs': [t['leg_id'] for t in targets], 'rooms': n_rooms, 'skips': n_skips, 'virtual': n_virt}
 
 
 # ---------------------------------------------------------------- csv helpers
 def _read_csv(path: str, columns: List[str]) -> List[Dict[str, str]]:
+    # utf-8-sig: a file saved by Excel or Numbers starts with a byte-order mark, which would otherwise stick to the
+    # first column's name and blank that column (12 Dec 2026: cars_gfx_web.csv's consist codes on GitHub)
     if not os.path.exists(path):
         return []
-    with open(path, newline='', encoding='utf-8') as f:
+    with open(path, newline='', encoding='utf-8-sig') as f:
         return [{c: (r.get(c) or '').strip() for c in columns} for r in csv.DictReader(f)]
 
 

@@ -223,6 +223,7 @@ a{color:var(--blue)}
     <div id="mlegend" style="margin-top:12px"></div>
   </section>
   <section id="v-rooms" hidden>
+    <div id="rorphans"></div>
     <div class="chips" id="rperiod" role="group" aria-label="Period"></div><p class="muted" id="rsum"></p>
     <div class="split"><div id="rlegs"></div><div id="rplan"><p class="muted">Pick a leg.</p></div></div>
   </section>
@@ -862,7 +863,9 @@ document.addEventListener('click', async e => {
   if (b.dataset.act === 'studio') { $('#legdlg').close(); WS.lid = id; localStorage.setItem('lite.ws', id); delete rendered.studio; show('studio'); }
   if (b.dataset.act === 'header') { $('#legdlg').close(); hOpenConsistForLeg(id); }
   if (b.dataset.act === 'delete' && confirm(`Delete ${id}? It goes when this change is taken in.`)) {
-    $('#legdlg').close(); if (isDesk()) { CURLEG = ''; $('#legbody').innerHTML = ''; } await record(JSON.parse(api.rec_leg_delete(id)));
+    const nRooms = (LEGDLG && LEGDLG.id === id && Array.isArray(LEGDLG.rooms)) ? LEGDLG.rooms.length : 0;
+    const prune = nRooms ? confirm(`${id} has ${nRooms} room assignment${nRooms === 1 ? '' : 's'}. Also prune its room assignments?`) : false;
+    $('#legdlg').close(); if (isDesk()) { CURLEG = ''; $('#legbody').innerHTML = ''; } await record(JSON.parse(api.rec_leg_delete(id, prune)));
   }
   if (b.dataset.act === 'discard' && confirm('Discard this change? It has not been sent.')) {
     await dbDel('queue', b.dataset.path); await refreshAll();
@@ -883,13 +886,36 @@ function renderChanges() {
 }
 // ---------------------------------------------------------------- Rooms (the Mac's Rooms tab)
 let RLEG = localStorage.getItem('lite.rleg') || '';
+function renderRoomOrphans() {
+  const box = $('#rorphans'); if (!box || !api.room_orphans) return;
+  const items = JSON.parse(api.room_orphans());
+  if (!items.length) { box.innerHTML = ''; return; }
+  const totalR = items.reduce((a, it) => a + it.rooms.length, 0);
+  const totalV = items.reduce((a, it) => a + (it.virtual || []).length, 0);
+  const rows = items.map(it => {
+    const isDel = it.reason === 'deleted';
+    const spots = it.rooms.map(r => `${r.car_name} ${r.room}: ${r.people.join(', ') || '(note)'}`).join(' · ');
+    const meta = [it.rooms.length ? `${it.rooms.length} room${it.rooms.length === 1 ? '' : 's'}` : '',
+      it.skipped ? 'no-rooms flag' : '',
+      it.virtual && it.virtual.length ? `${it.virtual.length} virtual` : ''].filter(Boolean).join(' · ');
+    return `<div class="change"><span class="badge ${isDel ? 'err' : 'pend'}">${isDel ? 'Deleted leg' : 'Not overnight'}</span>
+      <div><b>${esc(it.id)}</b>${it.label ? ` · ${esc(it.label)}` : ''} <span class="muted">(${esc(meta)})</span>
+        ${spots ? `<div class="muted">${esc(spots)}</div>` : ''}</div>
+      <div class="row" style="gap:6px">${!isDel ? `<button class="btn ghost" data-rleg-jump="${esc(it.id)}">Inspect</button><button class="btn ghost" data-leg="${esc(it.id)}">Open leg</button>` : ''}
+        <button class="btn ghost" data-rprune="${esc(it.id)}">Prune</button></div></div>`;
+  }).join('');
+  box.innerHTML = `<div class="panel" style="border-color:var(--amber)"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
+    <h2 style="margin:0">Orphaned &amp; non-overnight room assignments (${items.length} leg${items.length === 1 ? '' : 's'} · ${totalR} room${totalR === 1 ? '' : 's'}${totalV ? ` · ${totalV} virtual` : ''})</h2>
+    <button class="btn" data-rprune="*">Prune all (${items.length})</button></div>${rows}</div>`;
+}
 function renderRooms() {
+  renderRoomOrphans();
   const per = JSON.parse(api.room_periods());
   let want = localStorage.getItem('lite.rperiod');
   if (!per.some(p => p.key === want)) want = (per[per.length - 1] || {}).key || '';
   RPERIOD = want;
   $('#rperiod').innerHTML = per.map(p => `<button data-rp="${esc(p.key)}" aria-pressed="${p.key === want}">${esc(p.label)}</button>`).reverse().join('');
-  if (!per.length) { $('#rlegs').innerHTML = '<p class="muted">No overnight legs yet.</p>'; return; }
+  if (!per.length) { $('#rlegs').innerHTML = '<p class="muted">No overnight legs yet.</p>'; $('#rplan').innerHTML = ''; return; }
   roomLegs();
 }
 let RPERIOD = '';
@@ -897,11 +923,13 @@ $('#rperiod').onclick = e => { const b = e.target.closest('[data-rp]'); if (!b) 
   document.querySelectorAll('#rperiod button').forEach(x => x.setAttribute('aria-pressed', x === b)); roomLegs(); };
 function roomLegs() {
   const legs = JSON.parse(api.room_legs(RPERIOD));
-  const done = legs.filter(l => !l.unassigned && !l.errors).length;
-  $('#rsum').textContent = `${done} of ${legs.length} overnight legs fully roomed`;
-  if (!legs.some(l => l.id === RLEG)) RLEG = (legs.find(l => l.unassigned || l.errors) || legs[0] || {}).id || '';
+  const ov = legs.filter(l => l.overnight !== false), nonOv = legs.length - ov.length;
+  const done = ov.filter(l => !l.unassigned && !l.errors).length;
+  $('#rsum').textContent = `${done} of ${ov.length} overnight legs fully roomed` + (nonOv ? ` · ${nonOv} non-overnight with rooms` : '');
+  if (!legs.some(l => l.id === RLEG)) RLEG = (legs.find(l => l.unassigned || l.errors || l.overnight === false) || legs[0] || {}).id || '';
   $('#rlegs').innerHTML = legs.map(l => {
-    const st = l.errors ? `<span class="err">${l.errors} problem${l.errors > 1 ? 's' : ''}</span>` :
+    const st = l.overnight === false ? `<span class="warn">not overnight · ${l.rooms}r</span>` :
+      l.errors ? `<span class="err">${l.errors} problem${l.errors > 1 ? 's' : ''}</span>` :
       l.unassigned ? `<span class="warn">${l.unassigned} without a room</span>` : '<span class="ok">all roomed</span>';
     return `<button class="pick" data-rleg="${esc(l.id)}" aria-current="${l.id === RLEG}"><b>${esc(l.id)}</b>${l.new ? '<span class="badge new">new</span>' : ''} · ${esc(l.date)} · ${esc(l.from)} → ${esc(l.to)}
       <div class="muted">${esc(l.cars)} · ${l.aboard} aboard · ${st}</div></button>`;
@@ -928,6 +956,9 @@ function roomPlan() {
       <td class="n"><button class="btn ghost" data-setroom="${esc(c.code)}|${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`).join('');
   $('#rplan').innerHTML = `<div class="panel"><h2>${esc(p.label)}${p.new ? '<span class="badge new">new</span>' : ''}</h2>
     <div class="muted">${esc(p.service)}</div>
+    ${p.overnight === false ? `<div class="row" style="margin:10px 0;padding:8px 10px;border:1px solid var(--amber);border-radius:6px;justify-content:space-between;align-items:center">
+      <span class="warn">This leg is not overnight, so its room assignments are orphaned.</span>
+      <div class="row" style="gap:6px"><button class="btn" data-rprune="${esc(p.id)}">Prune rooms</button><button class="btn ghost" data-leg="${esc(p.id)}">Open leg</button></div></div>` : ''}
     <div class="row" style="margin:10px 0">
       ${p.previous ? `<button class="btn" data-rcopy="${esc(p.previous.id)}">Copy from ${esc(p.previous.id)}</button>` : ''}
       ${p.sources.length ? `<select id="rsrc" aria-label="Copy rooms from a leg with the same cars"><option value="">Copy from a leg with the same cars (${p.sources.length})…</option>
@@ -958,6 +989,24 @@ document.addEventListener('click', async e => {
   if (s) openSetRoom(...s.dataset.setroom.split('|'));
   const g = e.target.closest('[data-rsug]');
   if (g) await record(JSON.parse(api.rooms_change(RLEG, 'suggest', JSON.stringify(g.dataset.rsug === '*' ? {} : {names: [g.dataset.rsug]}))));
+  const j = e.target.closest('[data-rleg-jump]');
+  if (j) {
+    const lid = j.dataset.rlegJump;
+    const per = JSON.parse(api.room_periods());
+    for (const pr of per) {
+      if (JSON.parse(api.room_legs(pr.key)).some(l => l.id === lid)) { RPERIOD = pr.key; localStorage.setItem('lite.rperiod', RPERIOD); break; }
+    }
+    RLEG = lid; localStorage.setItem('lite.rleg', RLEG); renderRooms();
+  }
+  const pru = e.target.closest('[data-rprune]');
+  if (pru) {
+    const target = pru.dataset.rprune;
+    const msg = target === '*' ? 'Prune all orphaned and non-overnight room assignments?' : `Prune orphaned room assignments for ${target}?`;
+    if (confirm(msg)) {
+      await record(JSON.parse(api.rooms_change(target, 'prune', '{}')));
+      if (localStorage.getItem('lite.view') === 'problems') { rendered.problems = false; show('problems'); }
+    }
+  }
 });
 function openSetRoom(car, room) {
   const p = RPLAN, c = p.cars.find(x => x.code === car), r = c.rooms.find(x => x.room === room);
@@ -979,7 +1028,7 @@ function openSetRoom(car, room) {
 }
 // refresh the Rooms tab in place after a change there
 const _refreshAll = refreshAll;
-refreshAll = async function () { await _refreshAll(); if (localStorage.getItem('lite.view') === 'rooms' && RLEG) roomPlan(); };
+refreshAll = async function () { await _refreshAll(); if (localStorage.getItem('lite.view') === 'rooms') renderRooms(); };
 
 // ---------------------------------------------------------------- Fallen flags (the Mac's Fallen Flags studio)
 let FFMODE = 'todo', FFCUR = '', FFCODES = null;
@@ -1285,10 +1334,15 @@ renderProblems = function () {
   const p = JSON.parse(api.problems());
   const lvl = i => `<span class="${i.level === 'error' ? 'err' : i.level === 'warn' ? 'warn' : 'muted'}">${esc(i.level)}</span>`;
   const enc = i => esc(JSON.stringify([i.leg, i.message]));
-  const act = i => [legLink(i.leg), lvl(i), esc(i.message), (i.fix && i.field ? `<button class="btn ghost" data-fix="${esc(i.leg)}|${esc(i.field)}|${esc(i.fix)}">Set ${esc(i.field)} to ${esc(i.fix)}</button> ` : '') +
+  const pruneN = p.active.filter(i => i.action === 'prune_rooms').length;
+  const act = i => [legLink(i.leg), lvl(i), esc(i.message),
+    (i.action === 'prune_rooms' ? `<button class="btn ghost" data-rprune="${esc(i.leg)}">Prune rooms</button> ` : '') +
+    (i.fix && i.field ? `<button class="btn ghost" data-fix="${esc(i.leg)}|${esc(i.field)}|${esc(i.fix)}">Set ${esc(i.field)} to ${esc(i.fix)}</button> ` : '') +
     (p.can_accept && i.level !== 'error' ? `<button class="btn ghost" data-accept='${enc(i)}'>Accept</button>` : '')];
   const acc = i => [legLink(i.leg), lvl(i), esc(i.message), p.can_accept ? `<button class="btn ghost" data-unaccept='${enc(i)}'>Take back</button>` : ''];
-  $('#v-problems').innerHTML = `<div class="panel"><h2>Problems</h2>${p.active.length ? table(['Leg', '', 'What', ''], p.active.map(act)) : '<p class="ok">No problems in the log.</p>'}
+  $('#v-problems').innerHTML = `<div class="panel"><div class="row" style="justify-content:space-between;align-items:center">
+    <h2 style="margin:0">Problems</h2>${pruneN ? `<button class="btn" data-rprune="*">Prune all orphaned rooms (${pruneN})</button>` : ''}</div>
+    ${p.active.length ? table(['Leg', '', 'What', ''], p.active.map(act)) : '<p class="ok">No problems in the log.</p>'}
     ${p.can_accept ? '' : '<p class="muted">Accepting warnings here needs the Mac\'s 7 Dec update.</p>'}</div>
     <details class="panel"><summary>Accepted (${p.accepted.length}): quiet until their leg changes</summary>${table(['Leg', '', 'What', ''], p.accepted.map(acc))}</details>`;
 };
