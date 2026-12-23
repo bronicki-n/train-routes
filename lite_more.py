@@ -411,7 +411,7 @@ def nav_find(q_json: str) -> str:
     via = [_town(v) for v in q.get('via') or [] if (v or '').strip()]
     res = A.MAP.explore(q['o'], q['d'], q.get('asked') or [], False, None, via, steer, (q.get('service') or '').strip())
     if res['errors']:
-        return dumps({'error': '; '.join(res['errors']) + '. Lite knows stations, yards, saved places and "lat, lon"; '
+        return dumps({'error': '; '.join(res['errors']) + '. Log Editor knows stations, yards, saved places and "lat, lon"; '
                                                           'it can\'t look a new name up on the internet.'})
     NAV.update(res=res, q={**q, 'steer': steer, 'via': via})
     names = A.MAP.mark_names()
