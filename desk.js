@@ -1,4 +1,4 @@
-/* Log Studio Lite, the Desktop layout's half (22 Dec 2026): the tabs and tools the Mac has and Lite didn't (Fleet, Sandbox,
+/* Log Editor, the Desktop layout's half (22 Dec 2026): the tabs and tools the Mac has and Lite didn't (Fleet, Sandbox,
    Links, Find) and the full Costs, Trips, Layovers, Cars, People, Family, PV forms, Hooks, Tracker and Consist details. The
    Touch layout keeps its own simpler tabs. Loaded after more.js; the work is done by lite_more.py. No log data, no Log
    Studio code. */

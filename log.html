@@ -2,222 +2,212 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Log Studio Lite</title>
-<meta name="theme-color" content="#1e4d32">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Log Editor</title>
+<meta name="theme-color" content="#0b1413">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest-lite.webmanifest">
-<link rel="apple-touch-icon" href="icon-lite-180.png">
+<link rel="apple-touch-icon" href="icon-editor-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Log Lite">
+<meta name="apple-mobile-web-app-title" content="Log Editor">
 <style>
-/* Log Studio Lite: the owner's log on the iPad. Reads it (Stage 3) and edits legs, rooms and threads as change records
-   the Mac takes in (Stage 4). Same Pace Livery as Train Routes and Log Studio.
+/* Log Editor (Log Studio Lite until 23 Dec 2026): the owner's log away from the Mac. Reads it (Stage 3) and edits legs,
+   rooms and threads as change records the Mac takes in (Stage 4). Dressed like Log Helper: a status line, a bar when
+   there is something to commit, the sections at the bottom (or down the side from 600 px), a list with its details beside
+   it or on a page of their own. Touch: touch.js. Desktop: desk.js, the same dress, denser.
    This public page holds no log data and no Log Studio code: both come from the owner's private repository at run
    time, with their token, and are kept on this device for offline use. */
-:root{color-scheme:dark;--bg:#33363b;--plat:#3d4147;--raised:#474c53;--line:#555a62;--coach:#31473b;--deep:#2a3c32;--cline:#46634f;
---ink:#f3f4f5;--ink2:#b4b9bf;--ink3:#8f959c;--blue:#5b9bd5;--bluef:#3a78c2;--gold:#daa520;--pull:#1e4d32;--belt:#66bb6a;--red:#ef5350;--amber:#f0a830}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+:root{color-scheme:dark;--bg:#101b1b;--plat:#182827;--raised:#213533;--line:#2e4744;--coach:#182827;--deep:#0c1615;--cline:#2e4744;--bar:#0b1413;
+--ink:#eef5f2;--ink2:#a9bdb8;--ink3:#8aa09b;--blue:#8fe9ea;--bluef:#0c5a53;--gold:#8fe9ea;--pull:#0c4a45;--belt:#5fcf63;--red:#ff8a80;--amber:#f2b84b;--on:rgba(95,207,99,.17)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-button,input,textarea,select{font:inherit;color:inherit}
-header{background:var(--pull);border-bottom:4px solid var(--belt);box-shadow:0 2px 0 var(--gold);padding:12px max(4vw,16px);display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:#fff;position:sticky;top:0;z-index:5}
-header h1{margin:0;font-size:clamp(22px,3.6vw,30px);line-height:1.05;font-weight:700}
-header h1 b{color:var(--gold)}
-header a{color:rgba(255,255,255,.85);font-size:14px}
-#status{margin-left:auto;font-size:14px;color:rgba(255,255,255,.85)}
-#bar{height:4px;background:rgba(255,255,255,.15);border-radius:2px;width:140px;overflow:hidden}
-#bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
-.ib{background:none;border:1px solid rgba(255,255,255,.3);border-radius:10px;min-width:44px;min-height:44px;color:#fff;cursor:pointer;font-size:20px}
-nav{display:flex;gap:2px;padding:0 max(3vw,10px);background:var(--plat);border-bottom:1px solid var(--line);overflow-x:auto}
-nav button{flex:1 1 0;background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px;min-height:46px;color:var(--ink2);font-weight:600;cursor:pointer;white-space:nowrap}
-nav button[aria-selected=true]{color:var(--gold);border-bottom-color:var(--gold)}
-.supers{background:var(--raised);position:sticky;top:var(--hh,68px);z-index:4}
-.supers button{font-size:15px}
-.subs{position:sticky;top:calc(var(--hh,68px) + var(--sh,46px));z-index:4}
-.subs button{font-size:14px;font-weight:500}
-nav .n{display:inline-block;background:var(--amber);color:#2b1d00;border-radius:9px;font-size:12px;padding:0 6px;margin-left:4px}
-.ta{position:fixed;z-index:1000;background:var(--plat);border:1px solid var(--blue);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);overflow:hidden;max-height:50vh;overflow-y:auto}
-.ta div{padding:10px 12px;min-height:44px;cursor:pointer;border-top:1px solid var(--line)}
-.ta div:first-child{border-top:0}
-.ta div[aria-selected=true]{background:var(--bluef);color:#fff}
-.ta small{color:var(--ink3);margin-left:6px}.ta div[aria-selected=true] small{color:rgba(255,255,255,.8)}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.chips button{background:var(--raised);border:1px solid var(--line);border-radius:16px;min-height:40px;padding:0 14px;color:var(--ink);cursor:pointer}
-.chips button[aria-pressed=true]{background:var(--bluef);border-color:var(--bluef);color:#fff}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+a{color:var(--blue)}
+
+/* the frame */
+header{grid-row:1;display:flex;align-items:stretch;background:var(--bar);box-shadow:inset 0 -1px var(--line);position:relative}
+#gear{flex:1;display:flex;align-items:center;gap:7px;min-height:34px;padding:3px 12px;background:none;border:0;font-size:12.5px;color:var(--ink2);text-align:left}
+#gear>i{width:7px;height:7px;border-radius:50%;background:var(--ink3);flex:none}#gear.ok>i{background:var(--belt)}#gear.busy>i{background:var(--amber)}#gear.off>i{background:var(--red)}
+#status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gear b{margin-left:auto;flex:none;font-weight:500;color:var(--blue);padding-left:10px}
+.lay{background:none;border:0;border-left:1px solid var(--line);padding:0 14px;font-size:12.5px;color:var(--blue);white-space:nowrap}
+#bar{position:absolute;left:0;right:0;bottom:0;height:2px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--belt);transition:width .2s}
+#cbar{grid-row:2;background:var(--pull);padding:8px 12px;display:flex;gap:10px;align-items:center;font-size:14px}#cbar span{flex:1}
+.commit{background:var(--belt);color:#06210a;border:0;border-radius:9px;min-height:42px;padding:0 18px;font-weight:650;white-space:nowrap}.commit:disabled{opacity:.75;cursor:default}
+#subtabs{grid-row:3;display:flex;gap:2px;padding:6px 10px 0;overflow-x:auto;scrollbar-width:none;background:var(--bg)}#subtabs::-webkit-scrollbar{display:none}
+#subtabs button{flex:0 0 auto;background:none;border:0;border-bottom:2px solid transparent;padding:0 11px;min-height:40px;color:var(--ink2);white-space:nowrap;font-size:14.5px}
+#subtabs button[aria-selected=true]{color:var(--ink);border-color:var(--belt)}
+#backbar{grid-row:3;padding:4px 12px 0}#backbar button{background:none;border:0;padding:0 16px 0 0;min-height:40px;color:var(--blue);font-size:15px}
+main{grid-row:4;overflow-y:auto;overscroll-behavior:contain;padding:12px 12px 28px;position:relative}
+#tabs{grid-row:5;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--bar);border-top:2px solid var(--pull);font-size:11px}
+#tabs button{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;font-size:1em;color:var(--ink2);position:relative}
+#tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tabs button[aria-selected=true]{color:var(--belt)}#tabs button[aria-selected=true]::before{content:"";position:absolute;top:-2px;left:20%;right:20%;height:2px;background:var(--belt)}
+.n1{display:inline-block;background:var(--amber);color:#2b1d00;border-radius:8px;font-size:11px;line-height:16px;min-width:16px;padding:0 4px;text-align:center}
+#tabs .n1{position:absolute;top:5px;left:calc(50% + 6px)}#subtabs .n1{margin-left:5px}
+@media(min-width:600px){
+  body{grid-template-columns:78px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr)}body:has(#tabs[hidden]){grid-template-columns:0 minmax(0,1fr)}
+  header,#cbar,#subtabs,#backbar,main{grid-column:2}
+  #tabs{grid-column:1;grid-row:1/5;grid-auto-flow:row;grid-auto-columns:auto;grid-auto-rows:min-content;align-content:start;padding-top:4px;border-top:0;border-right:2px solid var(--pull);overflow-y:auto;scrollbar-width:none;font-size:11.5px}
+  #tabs button{min-height:62px}#tabs button[aria-selected=true]::before{top:14px;bottom:14px;left:auto;right:0;width:2px;height:auto}
+  main{padding:12px 16px 28px}#subtabs{padding:4px 14px 0}
+}
+@media(min-width:600px) and (max-height:560px){#tabs button{min-height:48px}}
+
+/* the start and Connect */
+#boot{display:grid;place-content:center;justify-items:center;gap:10px;min-height:60vh;text-align:center;padding:20px}#boot img{width:84px;height:84px;border-radius:20px}#boot h1{font-size:22px;font-weight:650;margin:0}
+#boot div{width:220px;height:4px;border-radius:2px;background:var(--raised);overflow:hidden}#boot i{display:block;height:100%;width:4%;background:var(--belt);transition:width .3s}
+
+/* text and lists */
+h2{margin:0 0 8px;font-size:17px;line-height:1.25;font-weight:650}
+h3{font-size:14px;margin:20px 0 4px;color:var(--ink2);font-weight:600}
+.ttl{font-size:20px;line-height:1.2;margin:2px 0 3px}
+p{margin:8px 0}
+.muted,.s{color:var(--ink2);font-size:13px;line-height:1.4}.s2{color:var(--ink3);font-size:13px}
+.code,kbd{font:600 14px/1.35 ui-monospace,"Roboto Mono",Menlo,monospace;color:var(--blue);overflow-wrap:anywhere}
+kbd{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.item{display:flex;gap:10px;align-items:center;width:100%;padding:9px 4px;border:0;border-bottom:1px solid var(--line);min-height:54px;background:none;text-align:left;color:var(--ink)}
+.item[aria-current=true]{background:linear-gradient(90deg,var(--on),transparent)}.item .t{flex:1}.item .t>b{font-weight:600;display:block;line-height:1.3}
+.item .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.face{width:46px;height:46px;border-radius:50%;object-fit:cover;object-position:50% 0;flex:none;background:var(--raised);display:grid;place-items:center;color:var(--ink2);font-weight:600}.face.big{width:68px;height:68px}
+.carpic{display:block;width:100%;max-width:620px;image-rendering:pixelated;background:#dfe6e4;border-radius:8px;padding:6px 4px 2px;margin:6px 0}
+.empty{color:var(--ink2);padding:28px 8px;text-align:center}
+.trip{margin:18px 0 2px;font-weight:600;color:var(--ink2);font-size:14px}.trip span{color:var(--ink3);font-weight:400;font-size:13px}
+.pick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 4px;color:var(--ink)}
+.pick[aria-current=true]{background:linear-gradient(90deg,var(--on),transparent)}.pick b{font-weight:600}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:8px 0}.kv>div{overflow-wrap:anywhere}.kv>div:nth-child(odd){color:var(--ink2)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:7px 8px 7px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--ink2);font-weight:500;font-size:13px}
+td.n,th.n{text-align:right;white-space:nowrap;padding:7px 0 7px 10px}td.n+td:not(.n),th.n+th:not(.n){padding-left:14px}
+.panel{margin-bottom:24px}.card{background:var(--plat);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:0;background:var(--plat);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:18px}
+.tile{box-shadow:1px 1px 0 var(--line);padding:9px 11px}.tile .l{font-size:12.5px;color:var(--ink2)}.tile .v{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tiles.four{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:6px}.tiles.four .tile{padding:8px 9px}.tiles.four .v{font-size:min(17px,3.7vw);white-space:nowrap}
+.prob{padding:11px 0;border-bottom:1px solid var(--line)}#th_s button{text-transform:capitalize}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 28px}
 .scroll{overflow:auto;background:var(--deep);border-radius:10px}
 iframe.preview{width:100%;min-height:520px;border:0;border-radius:10px;background:#fff}
-main{padding:18px max(3vw,14px) 40px;max-width:1400px;margin:0 auto}
-section[hidden]{display:none}
-h2{margin:0 0 10px;font-size:18px;border-left:4px solid var(--gold);padding-left:10px}
-.panel{background:var(--plat);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
-.tile{background:var(--deep);border:1px solid var(--cline);border-top:3px solid var(--blue);border-radius:10px;padding:10px 12px}
-.tile .l{font-size:13px;color:var(--ink2)}.tile .v{font-size:clamp(22px,3vw,28px);font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
-table{width:100%;border-collapse:collapse;font-size:14px}
-td,th{padding:7px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
-th{color:var(--ink2);font-weight:600;font-size:13px;border-top:0}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.muted{color:var(--ink3);font-size:13px}
-.card{background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:10px 12px}
-.trip{margin:18px 0 6px;font-weight:700;color:var(--gold);font-size:15px}
-.trip span{color:var(--ink2);font-weight:400}
-.legrow{display:grid;grid-template-columns:62px 1fr auto;gap:4px 12px;background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:10px 12px;margin-bottom:6px;cursor:pointer;width:100%;text-align:left;color:var(--ink)}
-.legrow:hover,.legrow:focus-visible{border-color:var(--blue);outline:none}
-.legrow .id{font-weight:700;color:var(--gold)}
-#lfilt .frow{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:start;margin-bottom:8px}#lfilt .fl{color:var(--ink2);font-size:14px;padding-top:8px}
-.pwpic{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.pwpic svg{height:44px;width:auto;max-width:100%}
-.pwtwo{display:flex;flex-direction:row-reverse;gap:8px;flex-wrap:wrap;justify-content:flex-end}.pwtwo figure{margin:0;text-align:center;font-size:12px;color:var(--ink2)}.pwtwo svg{display:block}
-#lfilt .chips{margin:0}#lfbtn[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
-@media(max-width:640px){#lfilt .frow{grid-template-columns:1fr}#lfilt .fl{padding-top:0}}
-.legrow .rt{font-weight:600}
-.legrow .sv{grid-column:2;color:var(--ink2);font-size:14px}
-.legrow .mi{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);font-size:14px}
-input,select,textarea{background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px;min-height:44px}
-input:focus,select:focus,textarea:focus{outline:2px solid var(--blue);border-color:var(--blue)}
-textarea{width:100%;min-height:320px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.btn{background:var(--bluef);color:#fff;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:600;cursor:pointer}
-.btn.ghost{background:none;color:var(--blue);border:1px solid var(--line)}
-.btn:disabled{opacity:.45;cursor:default;filter:none}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{background:none;border:0;min-height:44px;padding:0 14px;color:var(--ink2);cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--bluef);color:#fff}
-.map{background:var(--deep);border-radius:10px;overflow:hidden}
-.map svg{width:100%;height:auto;display:block}
-.zoomable{touch-action:none;overflow:hidden}.zoomable svg{user-select:none;-webkit-user-select:none}
-dialog{background:var(--plat);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(760px,94vw);max-height:90vh}
-dialog::backdrop{background:rgba(0,0,0,.55)}
-.kv{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:14px}
-.kv div:nth-child(odd){color:var(--ink2)}
-.warn{color:var(--amber)}
-.badge{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;margin-left:6px;vertical-align:1px}
-.badge.new{background:var(--belt);color:#10301d}.badge.pend{background:var(--amber);color:#2b1d00}
-.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
-.form label{display:flex;flex-direction:column;font-size:13px;color:var(--ink2);gap:3px}
-.form label.w2{grid-column:span 2}.form label.w4{grid-column:1/-1}
-.form input,.form select{width:100%}
-.form textarea{min-height:64px}
-.problems{color:var(--amber);font-size:14px;margin-top:8px}
-.split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
-@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:6px;color:var(--ink2)}details>summary::before{content:"›";font-size:20px;line-height:1;width:14px;transition:transform .15s}details[open]>summary::before{transform:rotate(90deg)}summary::-webkit-details-marker{display:none}
+.warn{color:var(--amber)}.ok{color:var(--belt)}.err,.bad{color:var(--red)}.usual,.sugg{color:var(--blue);font-size:13px}
+.badge{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;margin-left:6px;vertical-align:1px}.badge.new{background:var(--belt);color:#06210a}.badge.pend{background:var(--amber);color:#2b1d00}.badge.err{background:var(--red);color:#2b0a06}
 
-/* the Commit button: big, at the top */
-.commit{background:var(--gold);color:#1d1600;border:0;border-radius:12px;min-height:48px;padding:0 22px;font-size:17px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 2px 0 rgba(0,0,0,.35)}
-.commit:not(:disabled):hover{filter:brightness(1.08)}.commit:not(:disabled):active{transform:translateY(1px)}
-.commit.idle{background:none;color:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.25);box-shadow:none;font-weight:600;font-size:15px}
-.commit:disabled{cursor:default}
-/* the layout menu, and Desktop (chosen by hand: body.desk) */
-.lay{background:none;border:1px solid rgba(255,255,255,.3);border-radius:10px;min-height:44px;padding:0 12px;color:#fff;cursor:pointer;font-size:14px;white-space:nowrap}
-.laymenu{position:absolute;right:max(4vw,16px);top:calc(100% + 4px);z-index:30;background:var(--plat);border:1px solid var(--blue);border-radius:12px;padding:6px;width:min(360px,92vw);box-shadow:0 8px 24px rgba(0,0,0,.45)}
-.laymenu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:10px 12px;color:var(--ink);cursor:pointer}
-.laymenu button span{display:block;font-size:13px;color:var(--ink2);margin-top:2px}
-.laymenu button[aria-checked=true]{background:var(--bluef)}.laymenu button[aria-checked=true] span{color:#e8eef8}
-.laymenu button:hover{outline:1px solid var(--blue)}
-kbd{background:var(--raised);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font:13px ui-monospace,Menlo,monospace}
-body.desk{font-size:14px}
-body.desk main{max-width:none;padding:12px 22px 30px}
-body.desk header{padding:8px 22px}body.desk header h1{font-size:22px}
-body.desk .lay,body.desk .ib{min-height:34px;min-width:34px}
-body.desk nav button{min-height:36px;padding:6px 10px;flex:0 1 auto}
-body.desk .supers button{font-size:14px}body.desk .subs button{font-size:13px}
-body.desk .btn,body.desk .seg button{min-height:32px;font-size:14px}.btn{transition:filter .1s}
-body.desk .btn:hover{filter:brightness(1.15)}body.desk .seg button:hover{color:var(--ink)}
-body.desk input,body.desk select{min-height:32px;padding:5px 8px;font-size:14px}
-body.desk .chips button{min-height:30px;padding:0 10px;font-size:13px}
-body.desk td,body.desk th{padding:4px 8px}
-body.desk .panel{padding:12px}
-body.desk .legrow{padding:6px 10px;margin-bottom:4px}
-body.desk .legrow[aria-current=true]{border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
-body.desk .legsplit{display:grid;grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
-body.desk #leglist{max-height:calc(100vh - var(--hh,60px) - var(--sh,40px) - 120px);overflow:auto;padding-right:4px}
-body.desk #legpane{position:sticky;top:calc(var(--hh,60px) + var(--sh,40px) + 50px);max-height:calc(100vh - var(--hh,60px) - var(--sh,40px) - 70px);overflow:auto;background:var(--plat);border:1px solid var(--line);border-radius:12px;padding:14px}
-@media(min-width:1200px){body.desk #v-map:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}
-  body.desk #mapctl{grid-column:1/-1}body.desk #mlegend{margin-top:0!important;max-height:calc(100vh - 200px);overflow:auto}}
-body.desk .ws input{min-height:30px}
-/* a phone, or the Galaxy Z Fold folded (about 410 px): one header line, tabs that scroll sideways, buttons that wrap */
-@media(max-width:640px){
-  header{flex-wrap:nowrap;padding:8px 12px;gap:10px}
-  header h1{font-size:20px;white-space:nowrap}
-  header a{display:none}
-  .lay{padding:0 8px;font-size:13px;min-height:40px}
-  header{flex-wrap:wrap}.commit{order:9;flex:1 1 100%;min-height:50px}
-  #status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
-  nav{scrollbar-width:none}nav::-webkit-scrollbar{display:none}
-  nav button{flex:0 0 auto;padding:8px 12px}
-  .seg{display:flex;flex-wrap:wrap;width:100%}.seg button{flex:1 1 auto;padding:0 10px}
-  .panel table{display:block;overflow-x:auto}
-  main{padding-left:10px;padding-right:10px}
+/* fields and buttons */
+input,select,textarea{background:var(--raised);border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:16px;min-height:44px}
+input::placeholder,textarea::placeholder{color:var(--ink3)}input:focus,select:focus,textarea:focus{outline:2px solid var(--blue);outline-offset:-1px}
+input[type=checkbox],input[type=radio]{accent-color:var(--belt);min-height:0;width:20px;height:20px;padding:0}
+textarea{width:100%;min-height:320px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bar{display:flex;gap:8px;align-items:center;margin-bottom:8px}.bar>input{flex:1}
+.btn{background:var(--belt);color:#06210a;border:1px solid var(--belt);border-radius:9px;min-height:42px;padding:0 15px;font-weight:650}
+.btn.ghost,.lnkb{background:var(--raised);color:var(--ink);border:1px solid var(--line);font-weight:500}.btn:disabled{opacity:.45;cursor:default}
+.seg{display:flex;background:var(--plat);border:1px solid var(--line);border-radius:9px;padding:3px;overflow-x:auto;scrollbar-width:none;max-width:100%}.seg::-webkit-scrollbar{display:none}
+.seg button{flex:1 0 auto;background:none;border:0;border-radius:7px;min-height:36px;padding:0 11px;color:var(--ink2);white-space:nowrap}.seg button[aria-pressed=true]{background:var(--bluef);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 10px}
+.chips button,.chip,.sugchip{background:var(--plat);border:1px solid var(--line);border-radius:8px;min-height:38px;padding:0 11px;color:var(--ink);font-size:14px}.chips button[aria-pressed=true]{background:var(--bluef);border-color:var(--bluef);color:#fff}.chips button[aria-pressed=true] .muted{color:#d6eeea}
+.chip{display:inline-flex;align-items:center;gap:5px;min-height:32px;margin:2px 4px 2px 0;padding:2px 10px}.chip button{background:none;border:0;color:var(--ink2);font-size:17px;min-width:28px;min-height:28px}
+.sugchip{border-color:var(--bluef);color:var(--blue)}
+.wsb{background:none;border:1px solid transparent;color:var(--ink2);border-radius:8px;min-width:34px;min-height:34px;font-size:15px}.wsb:hover{border-color:var(--line);color:var(--ink)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px 10px}.form label{display:flex;flex-direction:column;font-size:13px;color:var(--ink2);gap:3px}
+.form label.w2{grid-column:span 2}.form label.w4{grid-column:1/-1}.form input,.form select{width:100%}.form textarea{min-height:64px}.form label.row{flex-direction:row;align-items:center;min-height:40px}.form input[type=checkbox]{width:20px}
+.problems{color:var(--amber);font-size:14px}
+.checks label{display:flex;align-items:center;gap:10px;min-height:46px;font-size:15px;border-bottom:1px solid var(--line)}
+.change{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.ta{position:fixed;z-index:1000;background:var(--raised);border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 26px rgba(0,0,0,.55);max-height:50vh;overflow-y:auto}
+.ta div{padding:10px 12px;min-height:44px;cursor:pointer}.ta small{color:var(--ink2);margin-left:6px}.ta div[aria-selected=true]{background:var(--bluef)}
+#lfilt .frow{display:grid;grid-template-columns:104px 1fr;gap:4px 8px;align-items:start;margin-bottom:10px}#lfilt .fl{color:var(--ink2);font-size:14px;padding-top:8px}#lfilt .chips{margin:0}#lfbtn[aria-pressed=true]{border-color:var(--belt)}
+@media(max-width:640px){#lfilt .frow{grid-template-columns:1fr}#lfilt .fl{padding-top:0}}
+
+/* maps, pictures */
+.map{background:#f6f3ec;border-radius:10px;overflow:hidden;color:#16302e}.map .muted{color:#4d5f5c}.map svg{width:100%;height:auto;display:block}
+.zoomable{touch-action:none;overflow:hidden}.zoomable svg{user-select:none;-webkit-user-select:none}
+.pwpic{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.pwpic svg{height:48px;width:auto;max-width:100%;background:#dfe6e4;border-radius:8px;padding:5px;display:block}
+.pwtwo{display:flex;flex-direction:row-reverse;gap:8px;flex-wrap:wrap;justify-content:flex-end}.pwtwo figure{margin:0;text-align:center;font-size:12px;color:var(--ink2)}
+
+/* a list and its details: side by side from 600 px, else one at a time (section.open shows the details) */
+.split,.legsplit{display:grid;grid-template-columns:minmax(0,1fr);gap:0 18px;align-items:start}
+@media(min-width:600px){
+  .split,.legsplit{grid-template-columns:minmax(230px,38%) minmax(0,1fr)}
+  .split>:last-child,.legsplit>:last-child{position:sticky;top:0;max-height:calc(var(--mh,80vh) - 14px);overflow-y:auto;overscroll-behavior:contain;border-left:1px solid var(--line);padding:0 2px 12px 16px}
 }
-.pick{display:block;width:100%;text-align:left;background:var(--coach);border:1px solid var(--cline);border-radius:10px;padding:9px 12px;margin-bottom:6px;color:var(--ink);cursor:pointer}
-.pick[aria-current=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
-.pick b{color:var(--gold)}
-.usual{color:#5fc9b5;font-size:13px}.sugchip{cursor:pointer;border-color:#2f8f7f;color:#bfeee5;background:rgba(47,143,127,.18);font:inherit;font-size:14px}.sugchip:hover{background:rgba(47,143,127,.32)}
-.ws{width:100%}.ws td,.ws th{padding:3px 5px;white-space:nowrap}.ws input{min-height:36px;padding:4px 6px;font-variant-numeric:tabular-nums}
-.ws input[data-k=name]{min-width:11em}.ws tr.end td{background:var(--deep)}.ws td.grey{color:var(--ink3);font-style:italic}.ws-act{white-space:nowrap}
-.wsb{background:none;border:1px solid transparent;color:var(--ink2);border-radius:8px;min-width:32px;min-height:32px;cursor:pointer;font-size:15px}.wsb:hover{border-color:var(--line);color:var(--ink)}
-.ws-sum{font-size:14px;line-height:1.6}.ok{color:var(--belt)}.bad{color:var(--red)}.sugg{color:#c39bd3}.mono{font-variant-numeric:tabular-nums}
-@media(min-width:901px){.ws-split{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
-.chip{display:inline-flex;align-items:center;gap:4px;background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:2px 10px;margin:2px;font-size:14px}
-.chip button{background:none;border:0;color:var(--ink2);cursor:pointer;font-size:16px;min-width:28px;min-height:28px}
-.ok{color:var(--belt)}.err{color:var(--red)}
-.checks label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;color:var(--ink)}
-.checks input{min-height:auto;width:22px;height:22px}
-.change{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
-.hcur{display:inline-flex;align-items:center;gap:6px;background:var(--coach);border:1px solid var(--gold);border-radius:10px;padding:6px 11px;font-size:14px;line-height:1.3;max-width:100%}
-.hcur b{color:var(--gold);white-space:nowrap}
-.hstep{background:var(--raised);border:1px solid var(--line);border-radius:8px;min-width:38px;min-height:38px;padding:0 10px;cursor:pointer;color:var(--ink);font-weight:600}
-.hstep:hover:not(:disabled){border-color:var(--blue);color:#fff}.hstep:disabled{opacity:.38;cursor:default}
-body.desk .hstep{min-width:30px;min-height:30px;padding:0 8px;font-size:13px}
-.hselbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:8px 0;padding:8px 10px;background:var(--deep);border:1px solid var(--cline);border-radius:10px}
-.chip.hchip-con{border-color:var(--gold);background:rgba(218,165,32,.18)}
-.chip .hchip-lbl{background:none;border:0;color:inherit;cursor:pointer;padding:0 2px;min-width:0;min-height:0;font-size:inherit;font-weight:600}
-#hlegs tbody tr{cursor:pointer}#hlegs tbody tr:hover td{background:rgba(91,155,213,.12)}
-#hlegs tbody tr.hrow-on td{background:rgba(58,120,194,.18)}
-#hlegs tbody tr.hrow-con td{background:rgba(218,165,32,.18)}
-.hicon-btn{background:var(--raised);border:1px solid var(--line);border-radius:8px;min-width:32px;min-height:32px;padding:0 7px;cursor:pointer;font-size:14px;line-height:1}
-.hicon-btn[aria-pressed=true]{background:var(--gold);color:#1d1600;border-color:var(--gold)}
-a{color:var(--blue)}
+@media(max-width:599px){
+  body:not(.desk) section.two:not(.open) .split>:last-child,body:not(.desk) section.two:not(.open) .legsplit>:last-child{display:none}
+  body:not(.desk) section.two.open>:not(.split):not(.legsplit),body:not(.desk) section.two.open .split>:first-child,body:not(.desk) section.two.open .legsplit>:first-child{display:none}
+}
+.ws-split.split{gap:18px}@media(min-width:600px){.ws-split.split{grid-template-columns:minmax(0,1fr)}.ws-split.split>:last-child{position:static;max-height:none;border:0;padding:0}}
+@media(min-width:1000px){.ws-split.split{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
+
+/* dialogs: a sheet over the whole phone, a box on anything wider; the buttons stay in reach */
+dialog{background:var(--plat);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(720px,94vw);max-height:92dvh;overflow:auto}dialog::backdrop{background:rgba(0,0,0,.6)}
+#formbody>.row:last-child{position:sticky;bottom:-16px;background:var(--plat);margin:12px -16px -16px;padding:10px 16px 12px;border-top:1px solid var(--line)}
+@media(max-width:599px){dialog:not(#setdlg):not(#jumpdlg){width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;background:var(--bg);display:none}dialog[open]:not(#setdlg):not(#jumpdlg){display:block}
+  #formbody{min-height:100%;display:flex;flex-direction:column}#formbody>*{flex:none}#formbody>.row:last-child{margin-top:auto;background:var(--bg)}#formbody>.row:last-child>.btn:first-child{flex:1}}
+
+/* Waypoint studio: a table, or on a phone a block for each point */
+.ws{width:100%}.ws td,.ws th{padding:4px 5px 4px 0;white-space:nowrap}.ws input{min-height:38px;padding:4px 7px;font-variant-numeric:tabular-nums}.ws input[data-k=name]{min-width:11em}.ws td.grey{color:var(--ink3);font-style:italic}.ws-sum{font-size:14px;line-height:1.6}.mono{font-variant-numeric:tabular-nums}
+@media(max-width:599px){
+  .ws,.ws tbody{display:block}.ws thead{display:none}.ws tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line)}.ws td{border:0;padding:0;text-align:left!important;white-space:normal}
+  .ws td:nth-child(1){grid-column:1/-1}.ws input{width:100%!important;min-height:44px}.ws td:nth-child(4){order:4}.ws td:nth-child(5){order:3}.ws td:nth-child(n+6){order:5}
+  .ws td:nth-child(n+2):not(:empty)::before{display:block;color:var(--ink3);font-size:12px;font-style:normal}.ws td:nth-child(2)::before{content:"Arrive"}.ws td:nth-child(3)::before{content:"Leave"}.ws td:nth-child(4)::before{content:"Day"}.ws td:nth-child(5)::before{content:"Dwell"}.ws td:nth-child(6)::before{content:"Run"}.ws td:nth-child(7)::before{content:"Miles"}.ws td:nth-child(8)::before{content:"mph"}
+  .ws td:nth-child(9):not(:empty){grid-column:1/-1}.ws td.ws-act{grid-column:1/-1}.ws td.ws-act .wsb{min-width:44px;min-height:40px;border-color:var(--line);margin-right:6px}.ws td:nth-child(10):empty,.ws td:empty{display:none}
+}
+
+/* Post headers */
+.hcur{display:inline-flex;align-items:center;gap:6px;background:var(--plat);border:1px solid var(--belt);border-radius:10px;padding:6px 11px;font-size:14px;line-height:1.3;max-width:100%}.hcur b{white-space:nowrap}
+.hstep{background:var(--raised);border:1px solid var(--line);border-radius:8px;min-width:40px;min-height:40px;padding:0 10px;color:var(--ink);font-weight:600}.hstep:disabled{opacity:.38;cursor:default}
+.hselbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:8px 0;padding:8px 10px;background:var(--plat);border:1px solid var(--line);border-radius:10px}
+.chip.hchip-con{border-color:var(--belt);background:var(--on)}.chip .hchip-lbl{background:none;border:0;color:inherit;padding:0 2px;min-width:0;min-height:0;font-size:inherit;font-weight:600}
+#hlegs tbody tr{cursor:pointer}#hlegs tbody tr:hover td{background:var(--plat)}#hlegs tbody tr.hrow-on td{background:var(--on)}#hlegs tbody tr.hrow-con td{background:rgba(143,233,234,.14)}
+.hicon-btn{background:var(--raised);border:1px solid var(--line);border-radius:8px;min-width:36px;min-height:36px;padding:0 7px;font-size:14px;line-height:1}.hicon-btn[aria-pressed=true]{background:var(--belt);color:#06210a;border-color:var(--belt)}
+
+/* Touch: anything wide scrolls by itself, never the page */
+body:not(.desk) main table:not(.ws){font-size:14.5px}body:not(.desk) .panel{overflow-x:auto}body:not(.desk) .row .seg{flex:0 1 auto}
+#legpower select{max-width:100%}body:not(.desk) #legpower .row label{flex:1 1 100%}body:not(.desk) #legpower select{display:block;width:100%;margin-top:3px}body:not(.desk) #legpower h2{font-size:14px;color:var(--ink2);font-weight:600}body:not(.desk) #v-studio>p:first-child{display:none}.form label:has(#f_tt),.form label:has(#f_route){grid-column:span 1}@media(max-width:599px){.form label:has(#f_tt){grid-column:span 2}}
+
+/* Desktop, chosen by hand (body.desk): denser, panels in boxes, more side by side */
+body.desk{font-size:14px}body.desk main{padding:12px 20px 30px}body.desk h2{font-size:15px}
+body.desk #subtabs button{min-height:34px;font-size:13.5px}body.desk .btn,body.desk .seg button{min-height:32px;font-size:14px}body.desk .btn:hover{filter:brightness(1.12)}body.desk .seg button:hover{color:var(--ink)}
+body.desk input:not([type=checkbox]):not([type=radio]),body.desk select{min-height:32px;padding:5px 8px;font-size:14px}body.desk input[type=checkbox]{width:17px;height:17px}
+body.desk .chips button{min-height:30px;padding:0 10px;font-size:13px}body.desk .chip{min-height:26px;font-size:13px}body.desk .chip button{min-height:22px;min-width:22px}
+body.desk td,body.desk th{padding:5px 8px 5px 0}body.desk td.n,body.desk th.n{padding:5px 0 5px 8px}body.desk table{font-size:13.5px}
+body.desk .panel{background:var(--plat);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+body.desk .item{min-height:42px;padding:6px 8px}body.desk .item:hover,body.desk .pick:hover{background:var(--plat)}body.desk .pick{padding:7px 8px}
+body.desk .legsplit{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr)}body.desk .legsplit>#leglist{max-height:none}body.desk .hstep{min-width:30px;min-height:30px;padding:0 8px;font-size:13px}
+@media(min-width:1200px){body.desk #v-map:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}body.desk #mapctl{grid-column:1/-1}body.desk #mlegend{margin-top:0!important;max-height:calc(var(--mh,80vh) - 140px);overflow:auto}}
 </style>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
 </head>
 <body>
 <header>
-  <h1>Log Studio <b>Lite</b></h1>
-  <a href="./">Train Routes</a>
-  <span id="status">Starting…</span><div id="bar"><i></i></div>
-  <button class="commit idle" id="commit" hidden disabled>Nothing to commit</button>
+  <button id="gear" aria-label="Status and settings"><i></i><span id="status">Starting…</span><b>Settings</b></button>
   <button class="lay" id="jumpbtn" hidden title="Find a leg, person, thread, place or tab (⌘K or Ctrl+K)">Find ⌘K</button>
-  <button class="lay" id="laybtn" aria-haspopup="menu" title="Layout: Touch or Desktop">Touch ▾</button><div id="laymenu" class="laymenu" role="menu" hidden></div>
-  <button class="ib" id="gear" aria-label="Settings" title="Settings">⚙</button>
+  <div id="bar"><i></i></div>
 </header>
-<nav id="supers" class="supers" role="tablist" aria-label="Sections" hidden></nav>
-<nav id="subs" class="subs" role="tablist" aria-label="Tabs" hidden></nav>
+<div id="cbar" hidden role="status"><span id="cmsg"></span><button class="commit" id="commit" disabled>Commit</button></div>
+<nav id="subtabs" role="tablist" aria-label="Tabs" hidden></nav>
+<div id="backbar" hidden><button id="back">‹ Back</button></div>
+<nav id="tabs" role="tablist" aria-label="Sections" hidden></nav>
 <main>
+  <section id="boot"><img src="icon-editor-180.png" alt=""><h1>Log Editor</h1><div><i></i></div><p class="muted" id="bootmsg">Starting…</p></section>
   <section id="setup" hidden>
-    <div class="panel" style="max-width:640px">
-      <h2>Connect this device</h2>
-      <p>Log Studio Lite reads your log from your private GitHub repository. Paste a fine-grained token for it:
+    <div class="panel" style="max-width:560px">
+      <h2 class="ttl">Connect this device</h2>
+      <p>Log Editor reads your log from your private GitHub repository. Paste a fine-grained token for it:
         repository <b id="repo-name">bronicki-n/pace-train-log</b>, permission <b>Contents: Read and write</b>
-        (so your changes can reach the Mac), an expiry of a year. It stays in this browser only.</p>
-      <label class="muted" for="tok">Token</label>
-      <input id="tok" type="password" autocomplete="off" style="width:100%">
-      <label class="muted" for="device">This device</label>
-      <select id="device" style="width:100%"><option value="ipad">iPad</option><option value="fold">Galaxy Z Fold</option></select>
-      <label class="muted" for="repo">Repository</label>
-      <input id="repo" value="bronicki-n/pace-train-log" style="width:100%">
+        (so your changes can reach the Mac), an expiry of a year. It stays on this device only.</p>
+      <div class="form"><label class="w4" for="tok">Token<input id="tok" type="password" autocomplete="off"></label>
+      <label class="w4" for="device">This device<select id="device"><option value="ipad">iPad</option><option value="fold">Galaxy Z Fold</option></select></label>
+      <label class="w4" for="repo">Repository<input id="repo" value="bronicki-n/pace-train-log"></label></div>
       <div class="row" style="margin-top:12px"><button class="btn" id="save-tok">Connect</button></div>
       <p class="muted" id="setup-msg"></p>
     </div>
   </section>
   <section id="v-home" hidden></section>
   <section id="v-legs" hidden>
-    <div class="row" style="margin-bottom:8px"><input id="q" type="search" placeholder="Search legs: place, train, person, leg number (new or old)" style="flex:1">
-      <button class="btn ghost" id="lfbtn" aria-pressed="false">Filters</button><button class="btn" id="newleg">+ New leg</button></div>
-    <div id="lfilt" class="panel" hidden></div><div id="lfcount" class="muted" style="margin:0 0 6px"></div>
-    <div class="legsplit"><div id="leglist"></div><div id="legpane" hidden></div></div>
+    <div class="bar"><input id="q" type="search" placeholder="Place, train, person, number" aria-label="Search legs"><button class="btn" id="newleg">New leg</button></div>
+    <div class="bar"><button class="btn ghost" id="lfbtn" aria-pressed="false">Filters</button><span id="lfcount" class="muted"></span></div>
+    <div id="lfilt" class="panel" hidden></div>
+    <div class="legsplit"><div id="leglist"></div><div id="legpane"><div id="legbody"></div></div></div>
   </section>
   <section id="v-map" hidden>
     <div id="mapctl"></div>
@@ -260,13 +250,15 @@ a{color:var(--blue)}
 </main>
 <dialog id="formdlg"><div id="formbody"></div></dialog>
 <datalist id="dl-services"></datalist><datalist id="dl-places"></datalist><datalist id="dl-people"></datalist><datalist id="dl-status"></datalist><datalist id="dl-flags"></datalist>
-<dialog id="legdlg"><div id="legbody"></div><div class="row" style="margin-top:12px"><button class="btn ghost" id="legclose">Close</button></div></dialog>
 <dialog id="setdlg">
-  <h2>Settings</h2>
+  <h2 class="ttl">Settings</h2>
   <p class="muted" id="set-info"></p>
+  <h3>Layout</h3><div class="seg" id="setlay" role="group" aria-label="Layout"></div><p class="muted" id="setlaynote"></p>
+  <h3>The log on this device</h3>
   <div class="row"><button class="btn" id="resync">Update from GitHub</button>
     <button class="btn ghost" id="newtok">Change token</button>
     <button class="btn ghost" id="forget">Forget this device</button></div>
+  <p class="muted" style="margin-top:14px"><a href="./">Train Routes</a>, the routing sandbox</p>
   <div class="row" style="margin-top:12px"><button class="btn ghost" id="setclose">Close</button></div>
 </dialog>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
@@ -275,10 +267,13 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const money = x => x == null ? '—' : '$' + Math.round(x).toLocaleString('en-US');
 const num = x => x == null ? '—' : Math.round(x).toLocaleString('en-US');
-function status(t, p) { $('#status').textContent = t; if (p != null) $('#bar i').style.width = Math.round(p * 100) + '%'; }
+function status(t, p) {
+  $('#status').textContent = $('#bootmsg').textContent = t; if (p != null) $('#bar i').style.width = $('#boot i').style.width = Math.round(p * 100) + '%';
+  $('#gear').className = p != null && p < 1 && !$('#boot').hidden ? 'busy' : !api ? '' : META.online === false ? 'off' : 'ok';
+}
 const MAP_FILES = ['rail_network.pkl.gz', 'basemap.pkl.gz', 'track_speeds.pkl.gz', 'places.json', 'commuter_stations.csv',
   'yard_names.csv', 'line_names.csv', 'train_stops.json', 'joint_companies.csv', 'owner_overrides.csv', 'future_tracks.json', 'fallen_flags.csv'];
-let py = null, api = null, more = null, LEGS = [], TRIPS = [], META = {}, PENDING = [], QUEUED = new Set(), TI = null;
+let PYLOAD = null, py = null, api = null, more = null, LEGS = [], TRIPS = [], META = {}, PENDING = [], QUEUED = new Set(), TI = null;
 const SYNCED = ['snapshot/train_log.csv', 'snapshot/threads.csv', 'snapshot/rooms.csv'];
 
 // ---------------------------------------------------------------- this device's copy (IndexedDB)
@@ -354,23 +349,23 @@ async function boot() {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!had) { had = true; return; }
       const busy = document.querySelector('dialog[open]') || (WS.calc && WS.calc.dirty && !$('#v-studio').hidden) || !$('#v-info').hidden || !$('#v-headers').hidden;
-      if (busy) status('A new version of Lite is ready: close Lite and open it again to use it', null);
+      if (busy) status('A new version of Log Editor is ready: close it and open it again to use it', null);
       else location.reload();
     });
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // keep the offline log and queued changes from being cleared
   if (!settings().token) { showSetup(); return; }
   let list;
+  const pyReady = py ? Promise.resolve(py) : (PYLOAD ||= (async () => { const p = await loadPyodide({indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/'}); await p.loadPackage('tzdata'); return p; })());
+  const mapReady = Promise.all(MAP_FILES.map(async f => { const r = await fetch('data/map_data/' + f); if (!r.ok) throw new Error(f + ': ' + r.status); return [f, new Uint8Array(await r.arrayBuffer())]; }));
+  pyReady.catch(() => { PYLOAD = null; }); mapReady.catch(() => {});
   try { list = await update(); }
   catch (err) { showSetup('Could not read the repository: ' + err.message + '.'); return; }
   status('Loading Python…', .45);
-  if (!py) { py = await loadPyodide({indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/'}); await py.loadPackage('tzdata'); }
+  py = await pyReady;
   status('Loading rail data…', .6);
   py.FS.mkdirTree('/log/map_data'); py.FS.mkdirTree('/studio'); py.FS.mkdirTree('/lite'); py.FS.mkdirTree('/base');
-  for (const f of MAP_FILES) {
-    const r = await fetch('data/map_data/' + f); if (!r.ok) throw new Error(f + ': ' + r.status);
-    py.FS.writeFile('/log/map_data/' + f, new Uint8Array(await r.arrayBuffer()));
-  }
+  for (const [f, data] of await mapReady) py.FS.writeFile('/log/map_data/' + f, data);
   status('Loading your log…', .75);
   for (const e of list) {
     const rec = await dbGet('files', e.path); if (!rec) continue;
@@ -407,41 +402,45 @@ import lite_more
   await applyPending();
   const sg = JSON.parse(api.suggestions());
   TI = JSON.parse(api.type_index()); TI.statuses = sg.statuses.map(x => [x, x, [], 0]);
-  const rev = META.rev ? `log revision ${META.rev.rev}, sent ${new Date(META.rev.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}` : '';
-  status((META.online ? 'Up to date' : 'Offline: your saved copy') + (rev ? ' · ' + rev : ''), 1);
+  $('#boot').hidden = true; status(upToDate(), 1);
   setTimeout(() => { $('#bar').style.display = 'none'; }, 800);
-  $('#setup').hidden = true; $('#supers').hidden = false;
+  $('#setup').hidden = true; $('#tabs').hidden = false;
   fillScopes(); fillPeriods();
   show(localStorage.getItem('lite.view') || 'home');
   updateCommit();
   if (localStorage.getItem('lite.commit') === 'wanted') flush();      // a Commit that didn't get through last time
 }
 
+const upToDate = () => (META.rev ? `Log ${META.rev.rev}, ` : '') + (META.online ? 'up to date' : 'offline: your saved copy');
 // ---------------------------------------------------------------- views
 const rendered = {};
-const SUPER = [
+const SUPER = [      // the Mac's sections; short: the name under the icon, and a tab's short name in Touch
   {id: 'home', label: 'Home', subs: [['home', 'Home']]},
-  {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['studio', 'Waypoint studio'], ['switches', 'Short switches'], ['threads', 'Threads'], ['problems', 'Problems']]},
-  {id: 'trips', label: 'Trip logistics', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['costs', 'Costs'], ['pv', 'PV forms']]},
-  {id: 'pc', label: 'People & cars', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars'], ['fleet', 'Fleet', 'desk']]},
-  {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['waypoints', 'Waypoints'], ['boards', 'Stations & routes'], ['flags', 'Fallen flags']]},
-  {id: 'stats', label: 'Stats', subs: [['layovers', 'Layovers & leaderboard'], ['records', 'Records'], ['hooks', 'Hooks & yearbook']]},
-  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts'], ['headers', 'Post headers'], ['tbox', 'Thread box'], ['rooms', 'Rooms'], ['links', 'Links', 'desk'], ['changes', 'Sync']]},
+  {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['studio', 'Waypoint studio', '', 'Studio'], ['switches', 'Short switches', '', 'Switches'], ['threads', 'Threads'], ['problems', 'Problems']]},
+  {id: 'trips', label: 'Trip logistics', short: 'Trips', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['costs', 'Costs'], ['pv', 'PV forms']]},
+  {id: 'pc', label: 'People & cars', short: 'People', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars'], ['fleet', 'Fleet', 'desk']]},
+  {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['waypoints', 'Waypoints'], ['boards', 'Stations & routes', '', 'Stations'], ['flags', 'Fallen flags', '', 'Flags']]},
+  {id: 'stats', label: 'Stats', subs: [['layovers', 'Layovers & leaderboard', '', 'Leaderboard'], ['records', 'Records'], ['hooks', 'Hooks & yearbook', '', 'Hooks']]},
+  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts', '', 'Info'], ['headers', 'Post headers', '', 'Headers'], ['tbox', 'Thread box', '', 'Box'], ['rooms', 'Rooms'], ['links', 'Links', 'desk'], ['changes', 'Sync']]},
   {id: 'sandbox', label: 'Sandbox', desk: true, subs: [['sandbox', 'Sandbox', 'desk']]},
 ];
+const ICONS = {home: '<path d="M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z"/>', log: '<path d="M6 3.500h12v17H6zM9 8h6M9 12h6M9 16h4"/>', trips: '<circle cx="6" cy="18.500" r="2.300"/><circle cx="18" cy="6" r="2.300"/><path d="M8.300 18.500H15a3.300 3.300 0 0 0 0-6.600H9a3.300 3.300 0 0 1 0-6.600h6.700"/>',
+  pc: '<circle cx="12" cy="8" r="3.600"/><path d="M4.800 20c.6-4 3.500-6 7.200-6s6.600 2 7.200 6"/>', places: '<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.400"/>', stats: '<path d="M4 20h16M7 20v-6M12 20V5M17 20v-9"/>',
+  publish: '<path d="M12 15V4M8 7.500L12 4l4 3.500M5 13v7h14v-7"/>', sandbox: '<path d="M4 8l8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/>'};
 const deskOn = () => document.body.classList.contains('desk');
 const supersNow = () => SUPER.filter(g => deskOn() || !g.desk), subsNow = g => g.subs.filter(x => deskOn() || x[2] !== 'desk');      // what this layout shows
 const superOf = v => SUPER.find(g => g.subs.some(x => x[0] === v)) || SUPER[0];
 let CHANGES_N = 0;
 function drawNav(v) {
-  const g = superOf(v), cnt = CHANGES_N ? `<span class="n">${CHANGES_N}</span>` : '';
-  $('#supers').innerHTML = supersNow().map((x, i) => `<button role="tab" data-super="${x.id}" aria-selected="${x === g}" title="Option+${i + 1}">${esc(x.label)}${x.id === 'publish' ? cnt : ''}</button>`).join('');
-  $('#subs').innerHTML = subsNow(g).map(([id, lab]) => `<button role="tab" data-v="${id}" aria-selected="${id === v}">${esc(lab)}${id === 'changes' ? cnt : ''}</button>`).join('');
-  $('#subs').hidden = subsNow(g).length < 2;
+  const g = superOf(v), cnt = CHANGES_N ? `<span class="n1">${CHANGES_N}</span>` : '', subs = subsNow(g);
+  $('#tabs').innerHTML = supersNow().map((x, i) => `<button role="tab" data-super="${x.id}" aria-selected="${x === g}" aria-label="${esc(x.label)}" title="${esc(x.label)} (Option+${i + 1})"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[x.id]}</svg>${esc(x.short || x.label)}${x.id === 'publish' ? cnt : ''}</button>`).join('');
+  $('#subtabs').innerHTML = subs.map(([id, lab, , short]) => `<button role="tab" data-v="${id}" aria-selected="${id === v}">${esc(!deskOn() && short || lab)}${id === 'changes' ? cnt : ''}</button>`).join('');
+  $('#subtabs').hidden = subs.length < 2 || !$('#backbar').hidden;
+  const on = $('#subtabs [aria-selected=true]'); if (on) $('#subtabs').scrollLeft = on.offsetLeft - $('#subtabs').offsetLeft - ($('#subtabs').clientWidth - on.offsetWidth) / 2;
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest('#supers [data-super]'); if (b) { const g = SUPER.find(x => x.id === b.dataset.super); show(localStorage.getItem('lite.last.' + g.id) || g.subs[0][0]); }
-  const t = e.target.closest('#subs [data-v]'); if (t) show(t.dataset.v);
+  const b = e.target.closest('#tabs [data-super]'); if (b) { const g = SUPER.find(x => x.id === b.dataset.super); show(localStorage.getItem('lite.last.' + g.id) || g.subs[0][0]); }
+  const t = e.target.closest('#subtabs [data-v]'); if (t) show(t.dataset.v);
 });
 document.addEventListener('keydown', e => {      // the Mac's keys: Option+1..7 a section, Option+[ and ] the tabs in it
   if (!e.altKey || !api || document.querySelector('dialog[open]')) return;
@@ -454,12 +453,17 @@ document.addEventListener('keydown', e => {      // the Mac's keys: Option+1..7 
 });
 function show(v) {
   if (!supersNow().some(g => subsNow(g).some(x => x[0] === v))) v = SUPER.some(g => g.subs.some(x => x[0] === v)) ? subsNow(superOf(v))[0]?.[0] || 'home' : 'home';
-  drawNav(v);
+  const was = localStorage.getItem('lite.view'), M = $('main'), sec = $('#v-' + v);
+  if (was && !$('#v-' + was).hidden) SCROLL[was] = M.scrollTop;                      // each tab keeps its place
   localStorage.setItem('lite.last.' + superOf(v).id, v);
-  for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + v;
+  for (const s of document.querySelectorAll('main > section')) s.hidden = s !== sec;
   localStorage.setItem('lite.view', v);
+  if (typeof paneBar === 'function') paneBar();
+  drawNav(v);
   if (!rendered[v]) { rendered[v] = true; VIEWS[v](); }
+  M.scrollTop = SCROLL[v] || 0;
 }
+const SCROLL = {};
 // what draws each tab; more.js adds the Navigator, Waypoints and the Desktop tabs, and Desktop's fuller versions
 const VIEWS = {home: () => renderHome(), legs: () => renderLegs(), rooms: () => renderRooms(), map: () => renderMap(), flags: () => renderFlags(), costs: () => renderCosts(), posts: () => renderPost(), changes: () => renderChanges(), threads: () => renderThreads(), problems: () => renderProblems(), trips: () => renderTrips(), pv: () => renderPV(), people: () => renderPeople(), family: () => renderFamily(), cars: () => renderCars(), boards: () => renderBoards(), layovers: () => renderLayovers(), records: () => renderRecords(), hooks: () => renderHooks(), info: () => renderInfo(), tbox: () => renderTbox(), switches: () => renderSwitches(), headers: () => renderHeaders(), studio: () => renderStudio()};
 
@@ -491,8 +495,9 @@ function renderHome() {
 }
 
 function legRow(l) {
-  return `<button class="legrow" data-leg="${esc(l.id)}"><span class="id" title="${esc(l.id)}${l.old ? ' (was ' + esc(l.old) + ')' : ''}">${esc(l.id.split('_')[0])}</span><span class="rt">${esc(l.from)} → ${esc(l.to)}${l.new ? '<span class="badge new">new</span>' : l.pending ? '<span class="badge pend">changed</span>' : ''}</span><span class="mi">${esc(l.miles || '')} mi</span>
-    <span class="sv">${esc(l.date)} · ${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}${l.rt ? ` · <span title="run-through power">↪ ${esc(l.pw)}</span>` : ''}</span><span class="mi">${l.cost != null ? money(l.cost) : ''}</span></button>`;
+  return `<button class="item" data-leg="${esc(l.id)}"><span class="t"><b>${esc(l.from)} → ${esc(l.to)}${l.new ? '<span class="badge new">new</span>' : l.pending ? '<span class="badge pend">changed</span>' : ''}</b>
+    <span class="s" title="${esc(l.id)}${l.old ? ' (was ' + esc(l.old) + ')' : ''}">${esc(l.id.split('_')[0])} · ${esc(l.date)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}${l.rt ? ` · <span title="run-through power">↪ ${esc(l.pw)}</span>` : ''}</span></span>
+    <span class="r">${esc(l.dep)}${isDesk() ? '–' + esc(l.arr) : ''}<br><span class="s">${esc(l.miles || '')} mi${isDesk() && l.cost != null ? ' · ' + money(l.cost) : ''}</span></span></button>`;
 }
 function renderLegs() {
   const q = ($('#q').value || '').trim().toLowerCase();
@@ -504,14 +509,13 @@ function renderLegs() {
     n++;
     if (l.trip !== cur) {
       cur = l.trip; const t = tripOf[cur];
-      html += t ? `<div class="trip">${esc(t.id)}${t.name ? ' · ' + esc(t.name) : ''} <span>${esc(t.first)} – ${esc(t.last)} · ${num(t.miles)} mi</span></div>` : '<div class="trip">Not in a trip</div>';
+      html += t ? `<div class="trip">${esc(t.name || t.id)} <span>${t.name ? esc(t.id) + ', ' : ''}${esc(t.first)} – ${esc(t.last)}, ${num(t.miles)} mi</span></div>` : '<div class="trip">Not in a trip</div>';
     }
     html += legRow(l);
   }
   $('#leglist').innerHTML = html || '<p class="muted">No legs match.</p>';
-  if (typeof flBar === 'function') { flBar(); $('#lfcount').textContent = (flActive() || q) ? `${n} of ${LEGS.length} legs` : ''; }
+  if (typeof flBar === 'function') { flBar(); $('#lfcount').textContent = (flActive() || q) ? `${n} of ${LEGS.length} legs` : `${LEGS.length} legs, newest first`; }
 }
-$('#q').oninput = () => renderLegs();
 
 function openLeg(id) {
   const d = JSON.parse(api.leg(id)), L = d.leg, c = d.cost || {};
@@ -532,7 +536,6 @@ function openLeg(id) {
     <div class="map" style="margin-top:14px" id="legmap"><p class="muted" style="padding:10px">Drawing the map…</p></div>`;
   LEGDLG = d;
   drawPower(id);
-  if (!isDesk() && !$('#legdlg').open) $('#legdlg').showModal();
   setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, ['flag', 'operator'].includes(MAPST.mode) ? MAPST.mode : 'owner', id); }, 30);
 }
 let LEGDLG = null;
@@ -563,7 +566,6 @@ document.addEventListener('change', async e => {
   if (r) { await record(r); openLeg(id); }
 });
 document.addEventListener('click', e => { const t = e.target.closest('[data-leg]'); if (t) { e.preventDefault(); openLeg(t.dataset.leg); } });
-$('#legclose').onclick = () => $('#legdlg').close();
 
 let SCOPES = [];
 function fillScopes() {          // what the map can show: all, a month, a trip, a person
@@ -615,7 +617,7 @@ $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('
 
 // ---------------------------------------------------------------- settings
 function showSetup(msg) {
-  $('#supers').hidden = true; $('#subs').hidden = true;
+  $('#tabs').hidden = $('#subtabs').hidden = $('#backbar').hidden = $('#boot').hidden = true;
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'setup';
   $('#repo').value = settings().repo; $('#repo-name').textContent = settings().repo; $('#device').value = settings().device;
   $('#setup-msg').textContent = msg || '';
@@ -625,7 +627,7 @@ $('#save-tok').onclick = async () => {
   const t = $('#tok').value.trim(); if (!t) return;
   localStorage.setItem('lite.token', t); localStorage.setItem('lite.repo', $('#repo').value.trim() || 'bronicki-n/pace-train-log');
   localStorage.setItem('lite.device', $('#device').value || 'ipad');
-  $('#tok').value = ''; $('#bar').style.display = '';
+  $('#tok').value = ''; $('#bar').style.display = ''; $('#setup').hidden = true; $('#boot').hidden = false;
   for (const k in rendered) delete rendered[k];
   boot().catch(e => showSetup('Could not start: ' + e.message));
 };
@@ -633,6 +635,8 @@ $('#gear').onclick = async () => {
   const checked = await dbGet('meta', 'checked');
   $('#set-info').textContent = `Repository ${settings().repo}. ` + (META.rev ? `Log revision ${META.rev.rev}, ${META.rev.by === 'github' ? 'taken in on GitHub' : 'sent from the Mac'} ${new Date(META.rev.made).toLocaleString()}. ` : '') +
     (checked ? `Last checked ${new Date(checked).toLocaleString()}.` : '') + (META.online === false ? ` Offline: ${META.offlineWhy}.` : '');
+  $('#setlay').innerHTML = Object.entries(LAYOUTS).map(([k, [l]]) => `<button data-lay="${k}" aria-pressed="${k === (isDesk() ? 'desk' : 'touch')}">${l}</button>`).join('');
+  $('#setlaynote').textContent = LAYOUTS[isDesk() ? 'desk' : 'touch'][1];
   $('#setdlg').showModal();
 };
 $('#setclose').onclick = () => $('#setdlg').close();
@@ -663,7 +667,7 @@ async function applyPending() {
   PENDING = JSON.parse(api.overlay(JSON.stringify(recs), META.taken || '{}'));
   LEGS = JSON.parse(api.legs()); TRIPS = JSON.parse(api.trips());
   CHANGES_N = PENDING.length;
-  if (api && !$('#supers').hidden) drawNav(localStorage.getItem('lite.view') || 'home');
+  if (api && !$('#tabs').hidden) drawNav(localStorage.getItem('lite.view') || 'home');
 }
 const pad = n => String(n).padStart(2, '0');
 function nowIso() {
@@ -689,20 +693,18 @@ async function record(r) {
 // all to GitHub as one commit; GitHub's take-in job then runs once for the session. A Commit that can't get through
 // (offline) is kept as wanted and goes by itself when the device is back online or Lite next starts.
 async function updateCommit(state) {
-  const n = (await dbAll('queue')).length, b = $('#commit');
-  b.hidden = !api;
-  b.disabled = !n || state === 'busy';
-  b.classList.toggle('idle', !n && state !== 'done');
-  b.textContent = state === 'busy' ? `Committing ${n}…` : state === 'done' ? 'Committed ✓' : n ? `Commit ${n} change${n !== 1 ? 's' : ''}` : 'Nothing to commit';
-  b.title = n ? 'Send these changes to GitHub as one commit (they stay on this device until then)' : 'Every change on this device is on GitHub';
+  const n = (await dbAll('queue')).length, b = $('#commit'), many = `${n} change${n !== 1 ? 's' : ''}`;
+  $('#cbar').hidden = !api || (!n && state !== 'done');
+  b.hidden = state === 'done'; b.disabled = !n || state === 'busy'; b.textContent = state === 'busy' ? 'Committing…' : 'Commit';
+  $('#cmsg').textContent = state === 'done' ? 'Committed. GitHub takes it in within a minute or so.' : `${many} only on this device`;
 }
 async function refreshAll() {
   await applyPending();
   // redraw in place (owner, 7 Dec 2026): the page, and any list scrolled on its own, stay where they were
-  const y = window.scrollY, panes = [...document.querySelectorAll('main [id]')].filter(e => e.scrollTop > 0).map(e => [e.id, e.scrollTop]);
+  const y = $('main').scrollTop, panes = [...document.querySelectorAll('main [id]')].filter(e => e.scrollTop > 0).map(e => [e.id, e.scrollTop]);
   for (const k in rendered) delete rendered[k];
   show(localStorage.getItem('lite.view') || 'legs');
-  const back = () => { for (const [id, t] of panes) { const e = document.getElementById(id); if (e) e.scrollTop = t; } window.scrollTo(0, y); };
+  const back = () => { for (const [id, t] of panes) { const e = document.getElementById(id); if (e) e.scrollTop = t; } $('main').scrollTop = y; };
   back(); requestAnimationFrame(back);
   updateCommit();
 }
@@ -745,7 +747,7 @@ async function flush() {
   const left = (await dbAll('queue')).length, sent = sentNow;
   sentNow = false;
   if (!left) localStorage.removeItem('lite.commit');
-  status(left ? `Couldn't commit (${META.sendError || 'offline'}): ${left} change${left > 1 ? 's' : ''} kept here, sent by itself once online` : sent ? 'Committed: GitHub takes it in within a minute or so' : (META.online ? 'Up to date' : 'Offline: your saved copy'), null);
+  status(left ? `Couldn't commit (${META.sendError || 'offline'}): ${left} change${left > 1 ? 's' : ''} kept here, sent by itself once online` : sent ? 'Committed: GitHub takes it in within a minute or so' : upToDate(), null);
   if (rendered.changes) renderChanges();
   await updateCommit(sent && !left ? 'done' : '');
   if (sent && !left) setTimeout(() => updateCommit(), 4000);
@@ -762,7 +764,7 @@ async function checkTaken(tries) {
     const had = (META.list || []).find(e => e.path === 'snapshot/rev.json');
     if (had && r.sha !== had.sha) {
       const busy = document.querySelector('dialog[open]') || (!$('#v-studio').hidden && WS.calc && WS.calc.dirty) || !$('#v-info').hidden || !$('#v-headers').hidden;
-      if (busy) { status('GitHub took your changes in: Settings › Update from GitHub to see them', null); return; }
+      if (busy) { status('GitHub took your changes in: Settings, Update from GitHub to see them', null); return; }
       status('GitHub took your changes in: updating…', null); resync(); return;
     }
   } catch (e) { /* offline or GitHub busy: try again */ }
@@ -904,12 +906,12 @@ document.addEventListener('click', async e => {
   if (b.dataset.act === 'edit') openLegForm(id);
   if (b.dataset.act === 'room') openRoomForm(id, b.dataset.car || '', b.dataset.room || '');
   if (b.dataset.act === 'thread') openThreadForm(id, b.dataset.thread || '');
-  if (b.dataset.act === 'studio') { $('#legdlg').close(); WS.lid = id; localStorage.setItem('lite.ws', id); delete rendered.studio; show('studio'); }
-  if (b.dataset.act === 'header') { $('#legdlg').close(); hOpenConsistForLeg(id); }
+  if (b.dataset.act === 'studio') { WS.lid = id; localStorage.setItem('lite.ws', id); delete rendered.studio; show('studio'); }
+  if (b.dataset.act === 'header') { hOpenConsistForLeg(id); }
   if (b.dataset.act === 'delete' && confirm(`Delete ${id}? It goes when this change is taken in.`)) {
     const nRooms = (LEGDLG && LEGDLG.id === id && Array.isArray(LEGDLG.rooms)) ? LEGDLG.rooms.length : 0;
     const prune = nRooms ? confirm(`${id} has ${nRooms} room assignment${nRooms === 1 ? '' : 's'}. Also prune its room assignments?`) : false;
-    $('#legdlg').close(); if (isDesk()) { CURLEG = ''; $('#legbody').innerHTML = ''; } await record(JSON.parse(api.rec_leg_delete(id, prune)));
+    closePane(); CURLEG = ''; $('#legbody').innerHTML = ''; await record(JSON.parse(api.rec_leg_delete(id, prune)));
   }
   if (b.dataset.act === 'discard' && confirm('Discard this change? It has not been sent.')) {
     await dbDel('queue', b.dataset.path); await refreshAll();
@@ -1056,7 +1058,7 @@ function openSetRoom(car, room) {
   const p = RPLAN, c = p.cars.find(x => x.code === car), r = c.rooms.find(x => x.room === room);
   $('#formbody').oninput = null;
   $('#formbody').innerHTML = `<h2>${esc(c.name)} ${esc(room)} · ${esc(p.id)}</h2><p class="muted">${esc(r.kind)}${r.capacity ? ', for ' + r.capacity : ''}</p>
-    <div class="checks">${p.aboard.map(n => { const at = p.assigned[n]; const here = r.people.includes(n);
+    <div class="checks">${p.aboard.length ? '' : '<p class="muted">Nobody is aboard this leg. Add an extra person first, or put someone on the leg.</p>'}${p.aboard.map(n => { const at = p.assigned[n]; const here = r.people.includes(n);
       const where = at && !here ? ` <span class="muted">(now in ${esc((p.cars.find(x => x.code === at[0]) || {name: at[0]}).name)} ${esc(at[1])})</span>` : '';
       const u = (p.usual || {usual: {}}).usual[n], usualHere = u && u.car === car && u.room === room;
       return `<label><input type="checkbox" value="${esc(n)}" ${here ? 'checked' : ''}> ${esc(n)}${where}${usualHere ? ' <span class="usual">· usually here</span>' : ''}</label>`; }).join('')}</div>
@@ -1228,7 +1230,7 @@ const _legsInit = renderLegs;
 // ---------------------------------------------------------------- more of the Mac (7 Dec 2026)
 const table = (head, rows, num = []) => `<table><thead><tr>${head.map((h, i) => `<th class="${num.includes(i) ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
   <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td class="${num.includes(i) ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-const legLink = id => id ? `<a href="#" data-leg="${esc(id)}">${esc(id)}</a>` : '';
+const legLink = id => id ? `<a href="#" data-leg="${esc(id)}">${esc(isDesk() ? id : id.split('_')[0])}</a>` : '';
 const copyBox = (id, text) => `<div class="row" style="margin-bottom:8px"><button class="btn" data-copy="${id}">Copy</button>
   <button class="btn ghost" data-preview="${id}">Preview</button></div><textarea id="${id}" readonly>${esc(text)}</textarea><iframe class="preview" id="${id}-pv" hidden sandbox></iframe>`;
 document.addEventListener('click', async e => {
@@ -1334,7 +1336,7 @@ function renderBoards() {
 function renderLayovers() {
   const d = JSON.parse(api.layovers());
   $('#v-layovers').innerHTML = `<div class="panel"><h2>Leaderboard</h2>${table(['#', 'Person', 'Total', 'Transit', 'Layover', 'Miles', 'Legs', 'Trips'],
-      d.board.map(r => [r.rank, `<a href="#" data-person="${esc(r.name)}">${esc(r.name)}</a>`, esc(r.total), esc(r.transit), esc(r.layover), num(r.miles), r.legs, r.trips]), [5, 6, 7])}</div>
+      d.board.map(r => [r.rank, `<a href="#" data-person="${esc(r.name)}">${esc(r.name)}</a>`, dur(r.total), dur(r.transit), dur(r.layover), num(r.miles), r.legs, r.trips]), [2, 3, 4, 5, 6, 7])}</div>
     <div class="panel"><h2>Layovers</h2><input id="lq" type="search" placeholder="Search: place, leg" style="width:100%;margin-bottom:8px"><div id="llist"></div></div>`;
   const draw = () => { const q = ($('#lq').value || '').toLowerCase();
     $('#llist').innerHTML = table(['Between', 'Where', 'How long', 'Counts'], d.layovers.filter(x => !q || JSON.stringify(x).toLowerCase().includes(q)).reverse()
@@ -1349,8 +1351,7 @@ function renderRecords() {
 
 function renderHooks() {
   const h = JSON.parse(api.hooks()), m = (h.months[0] || {}).key;
-  $('#v-hooks').innerHTML = `<div class="panel"><h2>Story hooks</h2>${table(['', 'Hook', 'Legs'], h.hooks.filter(x => !x.dismissed).map(x => [esc(x.icon || ''),
-      `<b>${esc(x.kind_label)}</b>: ${esc(x.text)}${x.detail ? `<div class="muted">${esc(x.detail)}</div>` : ''}`, (x.legs || []).map(legLink).join(' ')]))}</div>
+  $('#v-hooks').innerHTML = `<div class="panel"><h2>Story hooks</h2>${h.hooks.filter(x => !x.dismissed).map(x => `<div class="prob"><b>${esc(x.kind_label)}</b><div>${esc(x.text)}</div><div class="s">${esc(x.detail || '')} ${(x.legs || []).map(legLink).join(' ')}</div></div>`).join('')}</div>
     <div class="panel"><h2>Yearbook</h2><div class="chips" id="ybm">${h.months.map(x => `<button data-yb="${esc(x.key)}" aria-pressed="${x.key === m}">${esc(x.label)}</button>`).join('')}</div><div id="ybpost"></div></div>`;
   const show = k => { $('#ybpost').innerHTML = copyBox('ybtext', api.yearbook_post(k)); };
   $('#ybm').onclick = e => { const b = e.target.closest('[data-yb]'); if (b) { document.querySelectorAll('#ybm button').forEach(x => x.setAttribute('aria-pressed', x === b)); show(b.dataset.yb); } };
@@ -2349,41 +2350,38 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-fpla
 // ---------------------------------------------------------------- Layout: Touch or Desktop, chosen by hand (7 Dec 2026)
 // Desktop is for the iPad with a keyboard and trackpad, or the Fold on DeX: denser, the leg beside the list instead
 // of over it, the map's legend beside the map, the scroll wheel zooms maps, and keys for most things (? lists them).
-const LAYOUTS = {touch: ['Touch', 'Big targets, a leg opens over the list. For fingers.'],
+const LAYOUTS = {touch: ['Touch', 'Big targets. Details open beside the list, or on their own page on a phone.'],
   desk: ['Desktop', 'Denser, the leg opens beside the list, the wheel zooms maps, keyboard shortcuts (?). For a keyboard and trackpad, or DeX.']};
 let CURLEG = '';
 const isDesk = () => document.body.classList.contains('desk');
-const legShown = () => isDesk() ? !!CURLEG && !!$('#legbody').innerHTML : $('#legdlg').open;
+const legShown = () => !!CURLEG && !!$('#legbody').innerHTML;
 function applyLayout() {
-  const m = LAYOUTS[localStorage.getItem('lite.layout')] ? localStorage.getItem('lite.layout') : 'touch', desk = m === 'desk';
-  document.body.classList.toggle('desk', desk);
-  $('#laybtn').textContent = LAYOUTS[m][0] + ' ▾';
-  const body = $('#legbody');
-  if (desk && body.parentElement.id !== 'legpane') { if ($('#legdlg').open) $('#legdlg').close(); $('#legpane').appendChild(body); }
-  if (!desk && body.parentElement.id === 'legpane') { $('#legdlg').prepend(body); body.innerHTML = ''; CURLEG = ''; }
-  $('#legpane').hidden = !desk; $('#jumpbtn').hidden = !desk;
-  if (desk && !CURLEG) $('#legbody').innerHTML = '<p class="muted">Pick a leg (or press j / k).</p>';
-  if (api) { for (const k in rendered) delete rendered[k]; if (!$('#supers').hidden) show(localStorage.getItem('lite.view') || 'home'); }
+  const desk = localStorage.getItem('lite.layout') === 'desk';
+  document.body.classList.toggle('desk', desk); $('#jumpbtn').hidden = !desk;
+  if (!CURLEG) $('#legbody').innerHTML = `<div class="empty">Pick a leg${desk ? ' (or press j / k)' : ''}.</div>`;
+  if (api) { for (const k in rendered) delete rendered[k]; if (!$('#tabs').hidden) show(localStorage.getItem('lite.view') || 'home'); }
 }
-function setLayout(m) { localStorage.setItem('lite.layout', m); $('#laymenu').hidden = true; applyLayout(); status(`${LAYOUTS[m][0]} layout.`, null); }
-$('#laybtn').onclick = e => {
-  const cur = document.body.classList.contains('desk') ? 'desk' : 'touch';
-  $('#laymenu').innerHTML = Object.entries(LAYOUTS).map(([k, [l, d]]) => `<button role="menuitemradio" aria-checked="${k === cur}" data-lay="${k}"><b>${l}</b><span>${esc(d)}</span></button>`).join('');
-  $('#laymenu').hidden = !$('#laymenu').hidden; e.stopPropagation();
-};
-document.addEventListener('click', e => { const b = e.target.closest('[data-lay]'); if (b) setLayout(b.dataset.lay); else if (!e.target.closest('#laymenu')) $('#laymenu').hidden = true; });
+function setLayout(m) { localStorage.setItem('lite.layout', m); $('#setdlg').close(); applyLayout(); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-lay]'); if (b) setLayout(b.dataset.lay); });
 const _openLeg = openLeg;
-openLeg = function (id) {                     // desktop: the leg shows beside the list, on the Legs tab
-  CURLEG = id;
-  if (isDesk() && (localStorage.getItem('lite.view') || '') !== 'legs') { show('legs'); }
-  _openLeg(id);
-  if (isDesk()) document.querySelectorAll('#leglist [data-leg]').forEach(x => x.setAttribute('aria-current', x.dataset.leg === id));
+openLeg = function (id) {                     // the leg shows on the Legs tab: beside the list, or on a page of its own
+  const same = CURLEG === id; CURLEG = id;
+  if ((localStorage.getItem('lite.view') || '') !== 'legs') jumpTo('legs');
+  if (isDesk()) _openLeg(id); else touchLeg(id);
+  openPane('legs', same);
+  const it = document.querySelector(`#leglist [data-leg="${CSS.escape(id)}"]`); if (it && (isDesk() || !narrow())) it.scrollIntoView({block: 'nearest'});
+  document.querySelectorAll('#leglist [data-leg]').forEach(x => x.setAttribute('aria-current', x.dataset.leg === id));
 };
 const _renderLegs = renderLegs;
 renderLegs = function () {
   _renderLegs();
-  if (isDesk() && CURLEG) { if (LEGS.some(l => l.id === CURLEG)) openLeg(CURLEG); else { CURLEG = ''; $('#legbody').innerHTML = ''; } }
+  if (!CURLEG) return;
+  if (!LEGS.some(l => l.id === CURLEG)) { CURLEG = ''; $('#legbody').innerHTML = ''; closePane(); return; }
+  document.querySelectorAll('#leglist [data-leg]').forEach(x => x.setAttribute('aria-current', x.dataset.leg === CURLEG));
+  if (!LEGQ) (isDesk() ? _openLeg : touchLeg)(CURLEG);
 };
+let LEGQ = false;                             // typing in the search box redraws the list only, not the leg
+$('#q').oninput = () => { LEGQ = true; try { renderLegs(); } finally { LEGQ = false; } };
 const SHORTCUTS = [['?', 'These shortcuts'], ['/', 'Search or type in this tab'], ['n', 'New leg'], ['j / k', 'Next / previous leg'],
   ['e', 'Edit the leg'], ['w', 'Waypoint studio for the leg'], ['r', 'Add a room on the leg'], ['m', 'Maps'], ['Option+1…8', 'A section'],
   ['Option+[ / ]', 'The tab before / after'], ['c', 'Commit'], ['⌘K or Ctrl+K', 'Find anything'], ['⌘S or Ctrl+S', 'Save (a form, the studio)'], ['⌘↵ or Ctrl+↵', 'Save a form'], ['Esc', 'Close or leave a box']];
@@ -2413,8 +2411,6 @@ document.addEventListener('keydown', e => {
   else if (CURLEG && e.key === 'r') openRoomForm(CURLEG, '', '');
   else if (CURLEG && e.key === 'w') { WS.lid = CURLEG; localStorage.setItem('lite.ws', CURLEG); delete rendered.studio; show('studio'); }
 });
-applyLayout();
-
 $('#commit').onclick = () => flush();
 // ---------------------------------------------------------------- Legs: filters (owner, 7 Dec 2026)
 // Narrow the list by series (legs, Barn shuttles, switches), consist (exactly, or with a car), time aboard, from / to
@@ -2490,13 +2486,12 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'feither') { FL.either = e.target.checked; flSave(); renderLegs(); } });
 
-// keep the two tab rows just under the header, whatever its height (it changes with the width, the Fold's two screens)
-new ResizeObserver(() => { const r = document.documentElement.style;
-  r.setProperty('--hh', document.querySelector('header').offsetHeight + 'px'); r.setProperty('--sh', ($('#supers').offsetHeight || 46) + 'px');
-}).observe(document.querySelector('header'));
+// the details beside a list are as tall as the room there is
+new ResizeObserver(() => document.documentElement.style.setProperty('--mh', $('main').clientHeight - 26 + 'px')).observe($('main'));
 document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.error(e); status('Could not start: ' + e.message); }));      // after more.js
 </script>
 <script src="more.js"></script>
 <script src="desk.js"></script>
+<script src="touch.js"></script>
 </body>
 </html>

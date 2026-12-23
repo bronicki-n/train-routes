@@ -1,10 +1,10 @@
-// Train Routes and Log Studio Lite offline (Lite's log and code are kept by the page itself, in IndexedDB; GitHub's
+// Train Routes and Log Editor offline (the Editor's log and code are kept by the page itself, in IndexedDB; GitHub's
 // API is never cached here): the page, its engine and data, and the Python runtime are kept on the device after the first
 // visit. The pages and their code (OWN): from the network when online, so a new version shows at the next opening
 // (from the cache if the network is slow or away). Map data and the Python runtime: from the cache.
-const CACHE = 'train-routes-v27';
+const CACHE = 'train-routes-v28';
 const OWN = ['./', 'index.html', 'sb_api.py', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
-             'log.html', 'lite_api.py', 'lite_more.py', 'more.js', 'desk.js', 'manifest-lite.webmanifest', 'icon-lite-180.png', 'icon-lite-512.png'];
+             'log.html', 'lite_api.py', 'lite_more.py', 'more.js', 'desk.js', 'touch.js', 'manifest-lite.webmanifest', 'icon-editor-180.png', 'icon-editor-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(OWN))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

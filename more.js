@@ -1,4 +1,4 @@
-/* Log Studio Lite, the second part (22 Dec 2026): the Navigator and Waypoints tabs, in both layouts, the Timetable
+/* Log Editor, the second part (22 Dec 2026): the Navigator and Waypoints tabs, in both layouts, the Timetable
    assist in the leg form, and helpers that desk.js (the Desktop layout's fuller tabs) shares. Loaded after log.html's own
    script and built on it; the work is done by lite_more.py. Holds no log data and no Log Studio code. */
 'use strict';
@@ -19,7 +19,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #toast.bad{border-color:var(--red)}
 .swatch{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
 th[data-sort]{cursor:pointer;user-select:none;white-space:nowrap}th[data-sort]:hover{color:var(--ink)}
-tr[data-row]{cursor:pointer}tr[data-row]:hover td{background:rgba(91,155,213,.12)}tr[data-row].on td{background:rgba(218,165,32,.18)}
+tr[data-row]{cursor:pointer}tr[data-row]:hover td{background:var(--plat)}tr[data-row].on td{background:var(--on)}
 .wide{overflow-x:auto}.wide td{min-width:44px}.nav-via{display:flex;gap:6px;margin-top:6px}.nav-via input{flex:1}
 .steer{font-size:13px;margin-top:4px;line-height:1.5}
 .lnk{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;font:inherit;text-align:left}.lnk:hover{text-decoration:underline}
@@ -90,8 +90,8 @@ const NV = {rows: [], on: new Set(), top: '', view: null, status: '', marks: nul
 function renderNav() {
   const n = DS.nav;
   $('#v-nav').innerHTML = `<div class="panel"><div class="form">
-      <label class="w2">From (a code, town, yard, or "lat, lon")<input id="nv_o" value="${esc(n.o)}" autocomplete="off"></label>
-      <label class="w2">To<input id="nv_d" value="${esc(n.d)}" autocomplete="off"></label></div>
+      <label class="w2">From<input id="nv_o" placeholder="Town, code, yard or lat, lon" value="${esc(n.o)}" autocomplete="off"></label>
+      <label class="w2">To<input id="nv_d" placeholder="Town, code, yard or lat, lon" value="${esc(n.d)}" autocomplete="off"></label></div>
       <div id="nv_via"></div>
       <details id="nv_more" ${n.steer || n.service ? 'open' : ''} style="margin-top:8px"><summary class="muted">Steering and train</summary><div class="form" style="margin-top:8px">
         <label class="w4">Hidden map steering (prefer / avoid / line: / start: / end: / a place; one a line)<textarea id="nv_steer" style="min-height:64px">${esc(n.steer)}</textarea></label>
@@ -169,12 +169,20 @@ function navOut() {
     $('#nv_in').onclick = () => zoomAt($('#nv_map'), null, .5); $('#nv_zo').onclick = () => zoomAt($('#nv_map'), null, 2);
     $('#nv_fit').onclick = () => { NV.view = null; navMap(); };
     $('#nv_png').onclick = () => svgPng(NV.svg, `Route ${n.o} to ${n.d}`.replace(/[^\w -]+/g, '') + '.png');
-    $('#nv_leg').onclick = () => { const r = NV.rows.find(x => x.key === NV.top) || {}, steer = n.steer.split(/[;\n]+/).map(x => x.trim()).filter(Boolean);
-      if (r.mark && !steer.some(x => x.toLowerCase() === `prefer ${r.mark}`.toLowerCase())) steer.push(`prefer ${r.mark}`);
-      openLegForm('', {title: 'New leg from the Navigator', form: {o_name: placeOf(n.o), d_name: placeOf(n.d), via: n.via.filter(Boolean).map(placeOf).join('; '), map_via: steer.join('; '), service: n.service, miles: r.miles ? String(Math.round(r.miles)) : ''}}); };
+    $('#nv_leg').onclick = navLeg;
     $('#nv_map').innerHTML = working('Drawing…'); later(navMap);
   }
-  if (NV.tt) ttWire($('#nv_ttp'), NV.tt, t => { n.service = t.service; dsave(); renderNav(); navFind(); toast(`The steered route now follows ${t.label}'s stops.`); },
+  if (NV.tt) navTimes();
+}
+/* the picked route as a new leg's form */
+function navLeg() {
+  const n = DS.nav; const r = NV.rows.find(x => x.key === NV.top) || {}, steer = n.steer.split(/[;\n]+/).map(x => x.trim()).filter(Boolean);
+      if (r.mark && !steer.some(x => x.toLowerCase() === `prefer ${r.mark}`.toLowerCase())) steer.push(`prefer ${r.mark}`);
+      openLegForm('', {title: 'New leg from the Navigator', form: {o_name: placeOf(n.o), d_name: placeOf(n.d), via: n.via.filter(Boolean).map(placeOf).join('; '), map_via: steer.join('; '), service: n.service, miles: r.miles ? String(Math.round(r.miles)) : ''}}); 
+}
+function navTimes() {
+  const n = DS.nav;
+  ttWire($('#nv_ttp'), NV.tt, t => { n.service = t.service; dsave(); renderNav(); navFind(); toast(`The steered route now follows ${t.label}'s stops.`); },
     f => { if (f.steer && !n.steer.toLowerCase().includes(f.steer.toLowerCase())) { n.steer = [n.steer.trim(), f.steer].filter(Boolean).join('\n'); dsave(); renderNav(); } navFind(); });
 }
 function navMap() {
@@ -283,6 +291,6 @@ VIEWS.nav = renderNav; VIEWS.waypoints = renderWaypoints;
 const _personView = personView;
 personView = function (name) {
   localStorage.setItem('lite.person', name);
-  if (localStorage.getItem('lite.view') !== 'people' || !$('#personview')) { if ($('#legdlg').open) $('#legdlg').close(); delete rendered.people; show('people'); return; }
+  if (localStorage.getItem('lite.view') !== 'people' || !$('#personview')) { delete rendered.people; jumpTo('people'); return; }
   if (isDesk()) deskPerson(name); else _personView(name);
 };
