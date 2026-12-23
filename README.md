@@ -15,4 +15,9 @@ Open it at https://bronicki-n.github.io/train-routes/ and add it to the home scr
   and no Log Studio code: the page fetches both from the owner's private repository with their token (kept in the
   browser) and keeps a copy on the device for offline use. `lite_api.py` is its bridge to the engine.
 - `index.html` the page · `sb_api.py` the bridge to the engine · `sw.js` offline cache · `data/` rail data
+- `helper/` **Log Helper**: the screens and the packed rail data of the owner's Android reference app (a sidecar for a
+  phone: Navigator, waypoints, trains, and the log read-only). The app carries a copy and takes newer ones from here by
+  `helper/manifest.json`. It isn't a web page: opened in a browser it shows no log. `rail.js` is `py/logmap.py`'s routing
+  in JavaScript. After changing `helper/`, `data/` or `py/`, run `python3 tools/make_helper.py` (or `... manifest` when only
+  the pages changed) so the version goes up.
 - Updating the data: rebuild `Train Routes data.zip` in Log Studio's folder and copy its files into `data/`.
