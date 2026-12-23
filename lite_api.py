@@ -193,7 +193,16 @@ def power(leg_id: str) -> str:
         svg = '' if omit else lo.loco_svg(info['id'])
     except Exception:
         svg = ''
-    return dumps({'name': info.get('name', ''), 'id': info.get('id', ''), 'omit': omit, 'reason': info.get('reason', ''),
+    lu, pics = {}, []
+    if hasattr(lo, 'lineup'):                 # both locomotives of a two-locomotive train, and why (22 Dec 2026)
+        try:
+            lu = lo.lineup(LOG, l)
+            # one drawing twice would share its <defs> ids: each picture gets its own
+            pics = [re.sub(r'\b(id="|url\(#|href="#)', lambda m, n=n: m.group(1) + f'u{n}_', lo.loco_svg(x['id']))
+                    for n, x in enumerate(lu['locos'])]
+        except Exception:
+            lu, pics = {}, []
+    return dumps({'lineup': lu, 'pics': pics, 'name': info.get('name', ''), 'id': info.get('id', ''), 'omit': omit, 'reason': info.get('reason', ''),
                   'label': '' if omit else lo.power_label(info), 'owner': info.get('owner', ''), 'owner_code': info.get('owner_code', ''),
                   'foreign': bool(info.get('foreign')), 'from': info.get('run_through_from', ''), 'head': head,
                   'run': lo.power_run(LOG, l.leg_id), 'status': link.get('status', ''), 'guess': bool(link.get('guess')),
@@ -271,6 +280,20 @@ def period_post(key: str, only_with_threads: bool = False) -> str:
     return bbcode_outputs.period_post(LOG, key, only_with_threads)
 
 
+def period_post_fit(key: str, only_with_threads: bool = False, length: str = 'auto') -> str:
+    """The tracker post, slimmed when it is over the limit (or to a chosen step), with its size and what it gave up.
+    'options' is {} until the Mac's bbcode_outputs can slim (22 Dec 2026)."""
+    if not hasattr(bbcode_outputs, 'fit_post'):
+        text = bbcode_outputs.period_post(LOG, key, only_with_threads)
+        return dumps({'text': text, 'bytes': len(text.encode('utf-8')), 'limit': bbcode_outputs._limit(LOG), 'note': '',
+                      'options': {}})
+    text, step = bbcode_outputs.fit_post(LOG, [key], only_with_threads, int(length) if str(length).isdigit() else None)
+    size = bbcode_outputs.post_bytes(text)
+    return dumps({'text': text, 'bytes': size, 'limit': bbcode_outputs._limit(LOG),
+                  'note': bbcode_outputs.diet_note(LOG, [key], step, size, only_with_threads),
+                  'options': bbcode_outputs.diet_options()})
+
+
 # ------------------------------------------------------------------ editing (Stage 4)
 def _cars(l) -> list:
     codes = [c for c in re.findall(r'[A-Z]', (l.consist or '').upper())]
@@ -336,7 +359,7 @@ def leg_form(leg_id: str = '') -> str:
         return dumps({'date': '', 'service': '', 'o_name': '', 'o_time': '', 'o_day': 0, 'o_hold': '', 'o_suffix': '',
                       'd_name': '', 'd_time': '', 'd_day': 0, 'd_hold': '', 'd_suffix': '', 'people': '', 'miles': '',
                       'duration': '', 'consist': '', 'footnotes': '', 'asm_date': '', 'block': '', 'via': '',
-                      'map_via': '', 'hidden': False})
+                      'map_via': '', 'hidden': False, 'leg_type': ''})
     l = LOG.leg(leg_id)
     o, d = l.o, l.d
     hold = lambda h: (_hhmm(h) + (f' +{h[2]}' if h and h[2] else '')) if h else ''
@@ -346,7 +369,7 @@ def leg_form(leg_id: str = '') -> str:
                   'd_suffix': d.suffix, 'people': '; '.join(l.people) if l.passengers.strip().upper() != 'EMPTY' else '',
                   'miles': l.miles, 'duration': l.duration, 'consist': l.consist, 'footnotes': l.footnotes,
                   'asm_date': l.asm_date, 'block': l.block, 'via': l.via, 'map_via': l.map_via,
-                  'hidden': bool(l.hidden)})
+                  'hidden': bool(l.hidden), 'leg_type': getattr(l, 'type_set', '')})
 
 
 def _place(name: str, time_s: str, day, hold_s: str, suffix: str):
@@ -374,6 +397,8 @@ def build_leg(form_json: str) -> str:
                footnotes=(f.get('footnotes') or '').strip().strip('[]'), asm_date=(f.get('asm_date') or '').strip(),
                block=(f.get('block') or '').strip(), via=(f.get('via') or '').strip(),
                map_via=(f.get('map_via') or '').strip(), hidden='1' if f.get('hidden') else '')
+    if 'leg_type' in lk.COLUMNS:
+        row['leg_type'] = lk.set_leg_type(f.get('leg_type'))
     leg = lk.Leg(leg_id='X000', **{c: row[c] for c in lk.COLUMNS if c != 'leg_id'})
     auto, problems = {}, []
     try:
@@ -414,8 +439,15 @@ def build_leg(form_json: str) -> str:
         problems.append('both ends')
     if not leg.o.time:
         problems.append('departure time')
+    if 'leg_type' in lk.COLUMNS and row['service']:
+        auto['type'] = lk.LEG_TYPES[lk.auto_leg_type(row['service'])]
     return dumps({'row': row, 'auto': auto, 'problems': problems, 'from': leg.o.name, 'to': leg.d.name,
                   'people': manifest})
+
+
+def leg_types() -> str:
+    """The types the leg form offers ({} until the Mac's log has the leg_type column, 22 Dec 2026)."""
+    return dumps(lk.LEG_TYPES if 'leg_type' in lk.COLUMNS else {})
 
 
 def route_miles(form_json: str) -> str:
