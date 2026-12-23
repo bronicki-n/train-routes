@@ -13,6 +13,7 @@ their likely L-/T-numbers (TENT), but every record refers to them by their provi
 import html
 import json
 import re
+import time
 from datetime import date, datetime
 
 import logkit as lk
@@ -308,7 +309,7 @@ def overlay(records_json: str, taken_json: str) -> str:
     taken = json.loads(taken_json or '{}') or {}
     state = {'taken': taken.get('records', {}), 'ids': taken.get('ids', {})}
     r = legsync.review(BASE, recs, {}, state)
-    flags_same = True
+    flags_same, moved = True, False
     for f, (name, cols) in legsync.FILES.items():
         rows = list(r['work'][f].values())
         data = legsync.file_bytes(f, rows) if hasattr(legsync, 'file_bytes') else legsync._csv_bytes(cols, rows)
@@ -321,15 +322,32 @@ def overlay(records_json: str, taken_json: str) -> str:
         if f == 'flags':
             flags_same = same
         if not same:
+            moved = moved or f in ('train_log', 'places')
             with open(path, 'wb') as fh:
                 fh.write(data)
     TENT = {v: k for k, v in r['ids'].items() if k not in state['ids']}
     if not flags_same:
         FF['secs'] = None
     start(ROOT, keep_flags=flags_same)
+    if moved:
+        _route_new()
     PENDING['items'] = [it.as_dict() for it in r['items']]
     PENDING['targets'] = {it.target for it in r['items'] if it.target and it.status == 'ready'}
     return dumps(PENDING['items'])
+
+
+def _route_new(limit: float = 4.0) -> None:
+    """Route the legs the Mac hasn't routed yet (new ones, or whose places or steering changed), so they show on the
+    maps here too. The rest wait for the next change if there are very many (a place many legs use was moved)."""
+    t0 = time.time()
+    for l in reversed(LOG.legs):
+        try:
+            if MAP.route(l, lookup=False) is None:
+                MAP.route(l, lookup=True)
+        except Exception:
+            continue
+        if time.time() - t0 > limit:
+            break
 
 
 def _prov(text: str) -> str:

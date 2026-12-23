@@ -189,6 +189,7 @@ a{color:var(--blue)}
   <a href="./">Train Routes</a>
   <span id="status">Starting…</span><div id="bar"><i></i></div>
   <button class="commit idle" id="commit" hidden disabled>Nothing to commit</button>
+  <button class="lay" id="jumpbtn" hidden title="Find a leg, person, thread, place or tab (⌘K or Ctrl+K)">Find ⌘K</button>
   <button class="lay" id="laybtn" aria-haspopup="menu" title="Layout: Touch or Desktop">Touch ▾</button><div id="laymenu" class="laymenu" role="menu" hidden></div>
   <button class="ib" id="gear" aria-label="Settings" title="Settings">⚙</button>
 </header>
@@ -242,6 +243,8 @@ a{color:var(--blue)}
   <section id="v-cars" hidden></section><section id="v-boards" hidden></section><section id="v-layovers" hidden></section>
   <section id="v-records" hidden></section><section id="v-hooks" hidden></section><section id="v-info" hidden></section>
   <section id="v-tbox" hidden></section><section id="v-switches" hidden></section><section id="v-headers" hidden></section>
+  <section id="v-nav" hidden></section><section id="v-waypoints" hidden></section><section id="v-fleet" hidden></section>
+  <section id="v-links" hidden></section><section id="v-sandbox" hidden></section>
   <section id="v-changes" hidden></section><section id="v-studio" hidden></section>
   <section id="v-posts" hidden>
     <div class="row" style="margin-bottom:10px">
@@ -250,6 +253,7 @@ a{color:var(--blue)}
       <select id="plen" aria-label="Length" hidden></select>
       <button class="btn" id="copy">Copy</button>
     </div>
+    <div id="pmore" hidden></div>
     <p class="muted" id="pnote" style="margin:0 0 8px"></p>
     <textarea id="post" readonly></textarea>
   </section>
@@ -274,7 +278,7 @@ const num = x => x == null ? '—' : Math.round(x).toLocaleString('en-US');
 function status(t, p) { $('#status').textContent = t; if (p != null) $('#bar i').style.width = Math.round(p * 100) + '%'; }
 const MAP_FILES = ['rail_network.pkl.gz', 'basemap.pkl.gz', 'track_speeds.pkl.gz', 'places.json', 'commuter_stations.csv',
   'yard_names.csv', 'line_names.csv', 'train_stops.json', 'joint_companies.csv', 'owner_overrides.csv', 'future_tracks.json', 'fallen_flags.csv'];
-let py = null, api = null, LEGS = [], TRIPS = [], META = {}, PENDING = [], QUEUED = new Set(), TI = null;
+let py = null, api = null, more = null, LEGS = [], TRIPS = [], META = {}, PENDING = [], QUEUED = new Set(), TI = null;
 const SYNCED = ['snapshot/train_log.csv', 'snapshot/threads.csv', 'snapshot/rooms.csv'];
 
 // ---------------------------------------------------------------- this device's copy (IndexedDB)
@@ -379,6 +383,7 @@ async function boot() {
     py.FS.writeFile(dst, rec.data);
   }
   py.FS.writeFile('/lite/lite_api.py', await (await fetch('lite_api.py', {cache: 'no-cache'})).text());
+  py.FS.writeFile('/lite/lite_more.py', await (await fetch('lite_more.py', {cache: 'no-cache'})).text());
   status('Starting Log Studio…', .9);
   py.runPython(`
 import sys, os, gzip
@@ -390,12 +395,14 @@ for f in os.listdir('/log/map_data'):
             open(p, 'wb').write(gzip.compress(b))
 for p in ('/lite', '/studio'):
     if p not in sys.path: sys.path.insert(0, p)
-for m in [m for m in sys.modules if m in ('lite_api', 'logkit', 'logmap', 'locos', 'costing', 'homedash', 'bbcode_outputs', 'livery', 'tracker_tabs')]:
+for m in [m for m, x in sys.modules.items() if str(getattr(x, '__file__', '') or '').startswith(('/lite/', '/studio/'))]:
     del sys.modules[m]
 import lite_api
 lite_api.start('/log')
+import lite_more
 `);
-  api = py.pyimport('lite_api');
+  api = py.pyimport('lite_api'); more = py.pyimport('lite_more');
+  more.sb_load((await dbGet('meta', 'sandbox')) || '{}');
   META.list = list;
   await applyPending();
   const sg = JSON.parse(api.suggestions());
@@ -415,19 +422,22 @@ const rendered = {};
 const SUPER = [
   {id: 'home', label: 'Home', subs: [['home', 'Home']]},
   {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['studio', 'Waypoint studio'], ['switches', 'Short switches'], ['threads', 'Threads'], ['problems', 'Problems']]},
-  {id: 'trips', label: 'Trip logistics', subs: [['trips', 'Trips'], ['costs', 'Costs'], ['pv', 'PV forms']]},
-  {id: 'pc', label: 'People & cars', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars']]},
-  {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['boards', 'Stations & routes'], ['flags', 'Fallen flags']]},
+  {id: 'trips', label: 'Trip logistics', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['costs', 'Costs'], ['pv', 'PV forms']]},
+  {id: 'pc', label: 'People & cars', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars'], ['fleet', 'Fleet', 'desk']]},
+  {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['waypoints', 'Waypoints'], ['boards', 'Stations & routes'], ['flags', 'Fallen flags']]},
   {id: 'stats', label: 'Stats', subs: [['layovers', 'Layovers & leaderboard'], ['records', 'Records'], ['hooks', 'Hooks & yearbook']]},
-  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts'], ['headers', 'Post headers'], ['tbox', 'Thread box'], ['rooms', 'Rooms'], ['changes', 'Sync']]},
+  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts'], ['headers', 'Post headers'], ['tbox', 'Thread box'], ['rooms', 'Rooms'], ['links', 'Links', 'desk'], ['changes', 'Sync']]},
+  {id: 'sandbox', label: 'Sandbox', desk: true, subs: [['sandbox', 'Sandbox', 'desk']]},
 ];
+const deskOn = () => document.body.classList.contains('desk');
+const supersNow = () => SUPER.filter(g => deskOn() || !g.desk), subsNow = g => g.subs.filter(x => deskOn() || x[2] !== 'desk');      // what this layout shows
 const superOf = v => SUPER.find(g => g.subs.some(x => x[0] === v)) || SUPER[0];
 let CHANGES_N = 0;
 function drawNav(v) {
   const g = superOf(v), cnt = CHANGES_N ? `<span class="n">${CHANGES_N}</span>` : '';
-  $('#supers').innerHTML = SUPER.map((x, i) => `<button role="tab" data-super="${x.id}" aria-selected="${x === g}" title="Option+${i + 1}">${esc(x.label)}${x.id === 'publish' ? cnt : ''}</button>`).join('');
-  $('#subs').innerHTML = g.subs.map(([id, lab]) => `<button role="tab" data-v="${id}" aria-selected="${id === v}">${esc(lab)}${id === 'changes' ? cnt : ''}</button>`).join('');
-  $('#subs').hidden = g.subs.length < 2;
+  $('#supers').innerHTML = supersNow().map((x, i) => `<button role="tab" data-super="${x.id}" aria-selected="${x === g}" title="Option+${i + 1}">${esc(x.label)}${x.id === 'publish' ? cnt : ''}</button>`).join('');
+  $('#subs').innerHTML = subsNow(g).map(([id, lab]) => `<button role="tab" data-v="${id}" aria-selected="${id === v}">${esc(lab)}${id === 'changes' ? cnt : ''}</button>`).join('');
+  $('#subs').hidden = subsNow(g).length < 2;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('#supers [data-super]'); if (b) { const g = SUPER.find(x => x.id === b.dataset.super); show(localStorage.getItem('lite.last.' + g.id) || g.subs[0][0]); }
@@ -436,23 +446,22 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {      // the Mac's keys: Option+1..7 a section, Option+[ and ] the tabs in it
   if (!e.altKey || !api || document.querySelector('dialog[open]')) return;
   const d = /^Digit([1-9])$/.exec(e.code);
-  if (d && SUPER[+d[1] - 1]) { e.preventDefault(); const g = SUPER[+d[1] - 1]; show(localStorage.getItem('lite.last.' + g.id) || g.subs[0][0]); }
+  if (d && supersNow()[+d[1] - 1]) { e.preventDefault(); const g = supersNow()[+d[1] - 1]; show(localStorage.getItem('lite.last.' + g.id) || g.subs[0][0]); }
   if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
-    e.preventDefault(); const v = localStorage.getItem('lite.view') || 'home', g = superOf(v), i = g.subs.findIndex(x => x[0] === v);
-    show(g.subs[(i + (e.code === 'BracketRight' ? 1 : g.subs.length - 1)) % g.subs.length][0]);
+    e.preventDefault(); const v = localStorage.getItem('lite.view') || 'home', g = subsNow(superOf(v)), i = g.findIndex(x => x[0] === v);
+    show(g[(i + (e.code === 'BracketRight' ? 1 : g.length - 1)) % g.length][0]);
   }
 });
 function show(v) {
-  if (!SUPER.some(g => g.subs.some(x => x[0] === v))) v = 'home';
+  if (!supersNow().some(g => subsNow(g).some(x => x[0] === v))) v = SUPER.some(g => g.subs.some(x => x[0] === v)) ? subsNow(superOf(v))[0]?.[0] || 'home' : 'home';
   drawNav(v);
   localStorage.setItem('lite.last.' + superOf(v).id, v);
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + v;
   localStorage.setItem('lite.view', v);
-  if (!rendered[v]) { rendered[v] = true; ({home: renderHome, legs: renderLegs, rooms: renderRooms, map: renderMap, flags: renderFlags, costs: renderCosts,
-    posts: renderPost, changes: renderChanges, threads: renderThreads, problems: renderProblems, trips: renderTrips, pv: renderPV, people: renderPeople,
-    family: renderFamily, cars: renderCars, boards: renderBoards, layovers: renderLayovers, records: renderRecords, hooks: renderHooks, info: renderInfo,
-    tbox: renderTbox, switches: renderSwitches, headers: renderHeaders, studio: renderStudio})[v](); }
+  if (!rendered[v]) { rendered[v] = true; VIEWS[v](); }
 }
+// what draws each tab; more.js adds the Navigator, Waypoints and the Desktop tabs, and Desktop's fuller versions
+const VIEWS = {home: () => renderHome(), legs: () => renderLegs(), rooms: () => renderRooms(), map: () => renderMap(), flags: () => renderFlags(), costs: () => renderCosts(), posts: () => renderPost(), changes: () => renderChanges(), threads: () => renderThreads(), problems: () => renderProblems(), trips: () => renderTrips(), pv: () => renderPV(), people: () => renderPeople(), family: () => renderFamily(), cars: () => renderCars(), boards: () => renderBoards(), layovers: () => renderLayovers(), records: () => renderRecords(), hooks: () => renderHooks(), info: () => renderInfo(), tbox: () => renderTbox(), switches: () => renderSwitches(), headers: () => renderHeaders(), studio: () => renderStudio()};
 
 function renderHome() {
   const d = JSON.parse(api.home()), k = d.kpis;
@@ -778,6 +787,7 @@ function legFormHtml(f, title) {
     ${field('Aboard (type names; pick, and keep typing)', 'f_people', f.people, 'autocomplete="off"', 'w4')}
     <label>Miles<input id="f_miles" value="${esc(f.miles)}" inputmode="decimal"></label>
     <label>&nbsp;<button class="btn ghost" id="f_route" type="button">Route the miles</button></label>
+    <label>&nbsp;<button class="btn ghost" id="f_tt" type="button">Trains and running times</button></label><div id="f_ttbox" class="w4" style="grid-column:1/-1"></div>
     ${field('Duration', 'f_duration', f.duration)}${field('Consist (e.g. FC)', 'f_consist', f.consist)}
     ${field('Footnotes', 'f_footnotes', f.footnotes)}
     <details class="w4" style="grid-column:1/-1"><summary class="muted">More: via, steering, train times, assembly date, hidden</summary><div class="form" style="margin-top:8px">
@@ -798,11 +808,11 @@ function readForm() {
   f.o_day = +f.o_day; f.d_day = +f.d_day; f.hidden = !!f.hidden;
   return f;
 }
-function openLegForm(id) {
+function openLegForm(id, opts = {}) {      // opts: form (fields to start from), title, save (instead of the log: Sandbox)
   LEG_TYPES = Object.entries(JSON.parse(api.leg_types()));
-  const orig = api.leg_form(id || ''), f = JSON.parse(orig);
+  const orig = opts.form || opts.save ? '' : api.leg_form(id || ''), f = {...JSON.parse(orig || api.leg_form('')), ...(opts.form || {})};
   let durTyped = !!id;
-  $('#formbody').innerHTML = legFormHtml(f, id ? `Edit ${id}` : 'New leg');
+  $('#formbody').innerHTML = legFormHtml(f, opts.title || (id ? `Edit ${id}` : 'New leg'));
   const check = () => {
     const b = JSON.parse(api.build_leg(JSON.stringify(readForm())));
     if (!durTyped && b.auto.duration) $('#f_duration').value = b.auto.duration;
@@ -826,11 +836,13 @@ function openLegForm(id) {
       $('#f_route').textContent = 'Route the miles';
       if (r.miles) { $('#f_miles').value = r.miles; check(); } else $('#f_problems').textContent = 'Could not route: ' + (r.why || 'check the ends and steering'); }, 20);
   };
+  $('#f_tt').onclick = () => formTimetable(check);
   $('#f_cancel').onclick = () => $('#formdlg').close();
   $('#f_save').onclick = async () => {
     const b = check();
     if (!$('#f_miles').value && b.auto.miles) { $('#f_miles').value = b.auto.miles; }
     const b2 = check(); if (b2.problems.length) return;
+    if (opts.save) { $('#formdlg').close(); opts.save(JSON.stringify(readForm())); return; }
     const prov = `${settings().device}-${Math.floor(Date.now() / 1000)}`;
     const r = JSON.parse(api.rec_leg(id || '', JSON.stringify(readForm()), id ? orig : '', prov));
     $('#formdlg').close();
@@ -2348,7 +2360,7 @@ function applyLayout() {
   const body = $('#legbody');
   if (desk && body.parentElement.id !== 'legpane') { if ($('#legdlg').open) $('#legdlg').close(); $('#legpane').appendChild(body); }
   if (!desk && body.parentElement.id === 'legpane') { $('#legdlg').prepend(body); body.innerHTML = ''; CURLEG = ''; }
-  $('#legpane').hidden = !desk;
+  $('#legpane').hidden = !desk; $('#jumpbtn').hidden = !desk;
   if (desk && !CURLEG) $('#legbody').innerHTML = '<p class="muted">Pick a leg (or press j / k).</p>';
   if (api) { for (const k in rendered) delete rendered[k]; if (!$('#supers').hidden) show(localStorage.getItem('lite.view') || 'home'); }
 }
@@ -2372,8 +2384,8 @@ renderLegs = function () {
   if (isDesk() && CURLEG) { if (LEGS.some(l => l.id === CURLEG)) openLeg(CURLEG); else { CURLEG = ''; $('#legbody').innerHTML = ''; } }
 };
 const SHORTCUTS = [['?', 'These shortcuts'], ['/', 'Search or type in this tab'], ['n', 'New leg'], ['j / k', 'Next / previous leg'],
-  ['e', 'Edit the leg'], ['w', 'Waypoint studio for the leg'], ['r', 'Add a room on the leg'], ['m', 'Maps'], ['Option+1…7', 'A section'],
-  ['Option+[ / ]', 'The tab before / after'], ['c', 'Commit'], ['⌘S or Ctrl+S', 'Save (a form, the studio)'], ['⌘↵ or Ctrl+↵', 'Save a form'], ['Esc', 'Close or leave a box']];
+  ['e', 'Edit the leg'], ['w', 'Waypoint studio for the leg'], ['r', 'Add a room on the leg'], ['m', 'Maps'], ['Option+1…8', 'A section'],
+  ['Option+[ / ]', 'The tab before / after'], ['c', 'Commit'], ['⌘K or Ctrl+K', 'Find anything'], ['⌘S or Ctrl+S', 'Save (a form, the studio)'], ['⌘↵ or Ctrl+↵', 'Save a form'], ['Esc', 'Close or leave a box']];
 document.addEventListener('keydown', e => {
   if (!isDesk() || !api) return;
   const mod = e.metaKey || e.ctrlKey, dlg = document.querySelector('dialog[open]');
@@ -2481,7 +2493,9 @@ document.addEventListener('change', e => { if (e.target.id === 'feither') { FL.e
 new ResizeObserver(() => { const r = document.documentElement.style;
   r.setProperty('--hh', document.querySelector('header').offsetHeight + 'px'); r.setProperty('--sh', ($('#supers').offsetHeight || 46) + 'px');
 }).observe(document.querySelector('header'));
-boot().catch(e => { console.error(e); status('Could not start: ' + e.message); });
+document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.error(e); status('Could not start: ' + e.message); }));      // after more.js
 </script>
+<script src="more.js"></script>
+<script src="desk.js"></script>
 </body>
 </html>

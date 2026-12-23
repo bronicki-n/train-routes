@@ -2,9 +2,9 @@
 // API is never cached here): the page, its engine and data, and the Python runtime are kept on the device after the first
 // visit. The pages and their code (OWN): from the network when online, so a new version shows at the next opening
 // (from the cache if the network is slow or away). Map data and the Python runtime: from the cache.
-const CACHE = 'train-routes-v25';
+const CACHE = 'train-routes-v26';
 const OWN = ['./', 'index.html', 'sb_api.py', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
-             'log.html', 'lite_api.py', 'manifest-lite.webmanifest', 'icon-lite-180.png', 'icon-lite-512.png'];
+             'log.html', 'lite_api.py', 'lite_more.py', 'more.js', 'desk.js', 'manifest-lite.webmanifest', 'icon-lite-180.png', 'icon-lite-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(OWN))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -15,7 +15,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   const own = url.origin === self.location.origin;
   if (!own && !url.href.startsWith('https://cdn.jsdelivr.net/pyodide/') && !url.href.startsWith('https://fonts.')) return;
-  const code = own && (req.mode === 'navigate' || /\.(html|py|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/'));
+  const code = own && (req.mode === 'navigate' || /\.(html|py|js|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/'));
   if (code) {                       // network first, 4 s, then the cache
     e.respondWith(caches.open(CACHE).then(async c => {
       const net = fetch(req, {cache: 'no-cache'}).then(r => { if (r && r.ok) c.put(req, r.clone()); return r; }).catch(() => null);
