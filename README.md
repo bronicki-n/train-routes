@@ -15,6 +15,10 @@ Open it at https://bronicki-n.github.io/train-routes/ and add it to the home scr
   `more.js` what both share. This public site holds no log data and no Log Studio code: the page fetches both from the
   owner's private repository with their token (kept in the browser) and keeps a copy on the device for offline use.
   `lite_api.py` and `lite_more.py` are its bridge to the engine. Saved settings keep their old `lite.` names.
+  It opens from the copy on the device and looks at GitHub meanwhile (`takeIn`); Python comes back from a memory snapshot
+  taken after the engine's code was loaded (`startPython`, `freeze`; Pyodide's `_makeSnapshot`, experimental: one is kept
+  per version of the code, and a start from it that doesn't finish throws it away).
+- **Publishing**: raise `CACHE` in `sw.js` with every change to the site, map data included, or devices keep the old files.
 - `index.html` the page · `sb_api.py` the bridge to the engine · `sw.js` offline cache · `data/` rail data
 - `helper/` **Log Helper**: the screens and the packed rail data of the owner's Android reference app (a sidecar for a
   phone: Navigator, waypoints, trains, and the log read-only). The app carries a copy and takes newer ones from here by
