@@ -1672,8 +1672,10 @@ def _legend_rows(scope, mode: str) -> dict:
         out['flags'] = [{'code': x['code'], 'name': x['name'], 'miles': x['miles'], 'colour': cmap[x['code']]} for x in fm['rows']]
         out['unknown'] = fm['total'] - fm['identified']
         out['unknown_colour'] = logmap.FLAG_UNKNOWN
-    if mode == 'sun':                                    # day / night (23 Dec 2026): the cutoffs of the months shown
-        out['help'] = MAP.sun_help(MAP.legs_for(scope) if scope else LOG.legs)
+    if mode in ('sun', 'parts'):                         # day / night, simple or detailed (23 Dec 2026): the cutoffs of the months shown
+        legs = MAP.legs_for(scope) if scope else LOG.legs
+        out['help'] = MAP.sun_help(legs) if mode == 'sun' else MAP.sun_help(legs, mode)
+        out['key'] = [list(x) for x in getattr(MAP, 'last_legend', None) or []]       # the map's own key, readable on a phone
     return out
 
 

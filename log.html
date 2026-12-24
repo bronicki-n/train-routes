@@ -2063,6 +2063,8 @@ function mapControls() {
       : `<div class="row" style="margin-bottom:8px"><span class="muted">Colour by</span>${seg('mmode', MSET.modes, MAPST.mode)}</div>`}
     <div class="row" style="margin-bottom:6px"><button class="btn ghost" id="mzin" aria-label="Zoom in">+</button><button class="btn ghost" id="mzout" aria-label="Zoom out">−</button>
       <button class="btn ghost" id="mfit">Fit</button><span class="muted" id="mzoom"></span></div>`;
+  const mm = $('#mmode'), on = mm && mm.querySelector('[aria-pressed=true]');         // the picked colouring stays in view
+  if (on) mm.scrollLeft = on.offsetLeft - mm.offsetLeft - (mm.clientWidth - on.offsetWidth) / 2;
   if (!net) { fillScopes(); quick($('#scope'), () => SCOPES, {onPick: it => setScope(it[0])}); $('#scope-all').onclick = () => setScope('all'); }
   if ($('#maround')) quick($('#maround'), () => TI.places, {onPick: it => { MAPST.around = {place: it[0], miles: +$('#mmiles').value || 25}; MAPST.view = null; mSave(); mapControls(); renderMap(); }});
   if ($('#mmark')) quick($('#mmark'), () => MSET.marks.map(m => [m[0], m[1], [m[0]], 0]), {onPick: it => { MAPST.net.mark = it[0]; MAPST.view = null; mSave(); renderMap(); }});
@@ -2080,7 +2082,7 @@ function renderMap() {
       <p class="muted">Miles are lines of the North American Rail Network in view (yards not counted). Rights come from NARN's trackage rights data, which can be incomplete.</p></div>`;
     if (r.legend) {
       const L = r.legend;
-      if (L.help) lg += `<div class="panel"><h2>Day and night</h2><p class="muted">${esc(L.help)}</p></div>`;
+      if (L.help) lg += `<div class="panel"><h2>Day and night</h2><div>${(L.key || []).map(([c, t]) => `<span class="chip"><span style="display:inline-block;width:22px;height:4px;border-radius:2px;outline:1px solid rgba(255,255,255,.35);background:${esc(c)}"></span> ${esc(t)}</span>`).join('')}</div><p class="muted">${esc(L.help)}</p></div>`;
       if (L.flags && L.flags.length) lg += `<div class="panel"><h2>Fallen flags on this map</h2><div>${L.flags.map(f => `<span class="chip"><span style="display:inline-block;width:22px;height:4px;border-radius:2px;background:${esc(f.colour)}"></span> ${esc(f.name)}${f.name.includes(f.code) ? '' : ` (${esc(f.code)})`} · ${num(f.miles)} mi</span>`).join('')}
         ${L.unknown >= 1 ? `<span class="chip"><span style="display:inline-block;width:22px;height:4px;border-radius:2px;background:${esc(L.unknown_colour)}"></span> not identified · ${num(L.unknown)} mi</span>` : ''}</div>
         <p class="muted">Map miles, counting every pass. Solid: sure · dashed: likely · grey: a guess or not known.</p></div>`;
@@ -2183,7 +2185,7 @@ function zoomAt(box, pt, f) {
   }, {passive: false});
 })();
 // trip, person and leg maps follow the colouring chosen here (a leg's own map: by owner unless a richer one is chosen)
-const mini = () => (['flag', 'owner', 'operator', 'month', 'sun'].includes(MAPST.mode) ? MAPST.mode : 'operator');
+const mini = () => (['flag', 'owner', 'operator', 'month', 'sun', 'parts'].includes(MAPST.mode) ? MAPST.mode : 'operator');
 
 // ---------------------------------------------------------------- Waypoint studio, as the Mac's (7 Dec 2026)
 // One leg split into timed stretches: arrive / leave at each point, dwell, runtime, miles and speed between them, with

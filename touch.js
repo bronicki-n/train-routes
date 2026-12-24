@@ -126,7 +126,7 @@ function touchLeg(id) {
     <h3>Map</h3>${mapBox('legmap')}
     <div class="row" style="margin-top:12px">${i > 0 ? `<button class="btn ghost" data-leg="${esc(LEGS[i - 1].id)}">‹ ${esc(LEGS[i - 1].id.split('_')[0])}</button>` : ''}${i + 1 < LEGS.length ? `<button class="btn ghost" data-leg="${esc(LEGS[i + 1].id)}">${esc(LEGS[i + 1].id.split('_')[0])} ›</button>` : ''}<span style="flex:1"></span>${act('header', 'Consist header')}${act('delete', 'Delete', 'style="color:var(--red)"')}</div>`;
   LEGDLG = d; drawPower(id); pictures($('#legbody'));
-  drawMap('#legmap', () => api.map_svg('leg:' + id, ['flag', 'operator', 'sun'].includes(MAPST.mode) ? MAPST.mode : 'owner', id));
+  drawMap('#legmap', () => api.map_svg('leg:' + id, ['flag', 'operator', 'sun', 'parts'].includes(MAPST.mode) ? MAPST.mode : 'owner', id));
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-gotrip]'), h = e.target.closest('[data-thr]'), r = e.target.closest('[data-roomsof]');
