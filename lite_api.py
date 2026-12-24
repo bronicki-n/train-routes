@@ -674,7 +674,7 @@ def room_plan(leg_id: str) -> str:
     cars = []
     for code in LOG.cars_of(l):
         rooms = []
-        for r in LOG.car_rooms(code):
+        for r in (LOG.car_rooms(code, l) if hasattr(LOG, 'car_layout') else LOG.car_rooms(code)):   # as the car was then
             a = assigned.get((code, r['room']))
             rooms.append({'room': r['room'], 'kind': r['kind'], 'capacity': r['capacity'],
                           'people': a.people if a else [], 'note': a.note if a else ''})
@@ -682,7 +682,8 @@ def room_plan(leg_id: str) -> str:
         for (c, rm), a in sorted(assigned.items()):
             if c == code and rm not in known:
                 rooms.append({'room': rm, 'kind': '(not on the plan)', 'capacity': 0, 'people': a.people, 'note': a.note})
-        cars.append({'code': code, 'name': LOG.car_name(code), 'rooms': rooms})
+        cars.append({'code': code, 'name': LOG.car_name(code), 'rooms': rooms,
+                     'layout': LOG.layout_text(code, l) if hasattr(LOG, 'car_layout') else ''})
     prev = LOG.previous_room_leg(l)
     lab = lambda x: f'{x.leg_id} · {x.date} · {x.o.name} → {x.d.name}'
     return dumps({'id': leg_id, 'label': lab(l), 'service': l.service, 'new': leg_id in TENT,

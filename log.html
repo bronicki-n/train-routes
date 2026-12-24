@@ -996,7 +996,7 @@ function roomPlan() {
   const sugg = Object.entries(U.suggest), nUsual = Object.keys(U.usual).length;
   const inUsual = Object.entries(U.usual).filter(([n, u]) => (p.assigned[n] || []).join(' ') === u.car + ' ' + u.room).length;
   const issues = p.issues.map(i => `<div class="${i.level === 'error' ? 'err' : 'warn'}">${esc(i.message)}</div>`).join('');
-  const cars = p.cars.map(c => `<div class="panel"><h2>${esc(c.name)} <span class="muted">${esc(c.code)}</span></h2><table><tbody>
+  const cars = p.cars.map(c => `<div class="panel"><h2>${esc(c.name)} <span class="muted">${esc(c.code)}</span></h2>${c.layout ? `<p class="muted">${esc(c.layout[0].toUpperCase() + c.layout.slice(1))}</p>` : ''}<table><tbody>
     ${c.rooms.map(r => `<tr><td><b>${esc(r.room)}</b><div class="muted">${esc(r.kind)}${r.capacity ? ' · ' + r.capacity : ''}</div>${regulars(c.code, r.room)}</td>
       <td>${r.people.map(n => `<span class="chip">${esc(n)}</span>`).join('') || '<span class="muted">empty</span>'}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td>
       <td class="n"><button class="btn ghost" data-setroom="${esc(c.code)}|${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`).join('');
