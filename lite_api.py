@@ -805,6 +805,7 @@ def people_info(ids_json: str = '[]', names_json: str = '[]', add: bool = True, 
     who = LOG.person_names(json.loads(names_json))
     plan = LOG.aboard_plan(json.loads(ids_json), who, bool(add), bool(virtual)) if who else []
     return dumps({'can': True, 'everyone': sorted(real | virt, key=LOG.name_key), 'only_virtual': sorted(virt - real), 'names': who,
+                  'virtual': {l.leg_id: v for l in LOG.legs for v in [LOG.virtual_people(l.leg_id)] if v},
                   'change': {r['leg_id']: r['names'] for r in plan},
                   'rooms': sum(sum(p in who for p in x.people) for r in plan for x in r['rooms']),
                   'clash': [[n, x, r['leg_id']] for r in plan for n, x in r['clash']], 'empty': [r['leg_id'] for r in plan if r['empty']]})
