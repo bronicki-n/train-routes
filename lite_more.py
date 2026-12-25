@@ -1118,9 +1118,16 @@ def fuel_trip(trip_id: str, axles: bool = True, width: int = 900) -> str:
     if t is None:
         return dumps(None)
     return dumps({**energy.trip_row(t), 'route': t['route'], 'from': energy.when(t['start']), 'to': energy.when(t['end']),
-                  'why': energy.why(t), 'svg': energy.chart_svg(LOG, t, int(width)), 'fuelling': energy.fuel_rows(t),
+                  'why': energy.why(t), 'draw': energy.draw_svg(LOG, t, int(width)) if hasattr(energy, 'draw_svg') else '',
+                  'svg': '' if hasattr(energy, 'draw_svg') else energy.chart_svg(LOG, t, int(width)), 'names': {c: LOG.car_name(c) for c in t['cars']}, 'fuelling': energy.fuel_rows(t),
                   'legs': energy.leg_rows(LOG, t) if hasattr(energy, 'leg_rows') else [], 'stops': energy.stop_rows(LOG, t), 'diesel_usd': t['diesel_usd'], 'battery_usd': t['battery_usd'],
                   'cost': energy.cost_text(t) if hasattr(energy, 'cost_text') else '', 'axle': round(t['axle']), 'house': round(t['house']), 'first': t['legs'][0]})
+
+
+def fuel_reserve(trip_id: str, axles: bool = True, width: int = 900, car: str = '') -> str:
+    """The reserve graph of a trip, for all its cars or one."""
+    t = next((x for x in energy.trips(A.LOG, A.MAP, bool(axles)) if x['id'] == trip_id), None)
+    return dumps(energy.reserve_svg(A.LOG, t, int(width), car) if t else '')
 
 
 def fuel_rake(cars: str) -> str:
