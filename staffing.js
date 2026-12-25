@@ -53,12 +53,15 @@ function staffTrip(d, jump) {
     <div class="row" style="gap:6px;margin-top:8px">${t.next.filter(n => !(SF.more[t.id] || []).includes(n)).map(n => `<button class="btn ghost" data-sfm="${esc(n)}">+ ${esc(n)}</button>`).join('')}${canPack() && live.length ? `<button class="btn ghost" data-packs="${esc(live[0])}" data-whole="1">Packages…</button>` : ''}</div>
     ${porterRow(t.porters)}
     ${t.labor ? `<h3 style="margin:16px 0 4px">Porters and cooks: ${usd2(t.labor)}</h3>${t.runs.map(r => `<p class="muted">${esc(r)}</p>`).join('')}` : ''}
+    ${(t.gaps || []).length ? `<h3 style="margin:16px 0 4px">Ride through or get off</h3><p class="muted">${esc(d.gaps)}</p>${t.gaps.map((g, i) => `<div class="ct-l"><div>${esc(g.text)}<small>${esc(g.gap)} · ${esc(g.cost)}${g.by_hand ? ' · set by hand' : ''}</small></div>
+      <div class="seg" role="group" aria-label="Ride through or get off" style="flex:0 0 auto"><button type="button" data-rt="${i}|through" aria-pressed="${g.through}">Ride through</button><button type="button" data-rt="${i}|break" aria-pressed="${!g.through}">Get off</button></div></div>`).join('')}` : ''}
     <h3 style="margin:16px 0 4px">Leg by leg</h3>${t.legs.map(x => `<div class="ct-l"><div><b>${legLink(x.id)}</b> ${esc(x.date)} · ${esc(x.route)} · ${esc(x.time)} · ${esc(x.function)}<small>${esc([x.guards && `Bodyguards: ${x.guards}${x.need ? ` (rule: ${x.need})` : ''}`, x.day && `day crew ${x.day}`, x.staff].filter(Boolean).join(' · '))}</small></div>
       ${pickSel(`data-cts="${esc(x.id)}" aria-label="Staff"`, Object.entries(d.staff).map(([k, w]) => [k, k ? w : 'Staff: automatic']), x.staff_hand)}<b>${x.labor ? usd2(x.labor) : ''}</b></div>`).join('')}</div>`;
   if ($('.sf-b', box)) $('.sf-b', box).scrollLeft = left;
   if ($('#sf_add')) $('#sf_add').onclick = () => edit('staff_missing', {add: t.add});
   box.querySelectorAll('[data-sfc]').forEach(x => { x.onclick = async () => { const [i, l] = x.dataset.sfc.split('|'), p = people[+i]; x.disabled = true; if (!await edit('staff_on', {legs: [l], names: [p.name], on: !on(p.cells[l])})) x.disabled = false; }; });
   box.querySelectorAll('[data-sfw]').forEach(x => { x.onclick = () => { const [i, y] = x.dataset.sfw.split('|'), p = people[+i]; x.disabled = true; edit('staff_on', {legs: y ? live : live.filter(l => on(p.cells[l]) && !p.fixed.includes(l)), names: [p.name], on: !!y}); }; });
+  box.querySelectorAll('[data-rt]').forEach(x => { x.onclick = () => { const [i, v] = x.dataset.rt.split('|'), g = t.gaps[+i]; if ((v === 'through') !== g.through) edit('ride_through', {key: g.key, value: (v === 'through') === g.auto ? '' : v}, 'Saved.'); }; });
   box.querySelectorAll('[data-sfm]').forEach(x => { x.onclick = () => { (SF.more[t.id] = SF.more[t.id] || []).push(x.dataset.sfm); staffTrip(d, false); }; });
   box.querySelectorAll('[data-cts]').forEach(x => { x.onchange = () => edit('catering_leg', {legs: [x.dataset.cts], staff: x.value}, 'Saved.'); });
   if (jump) box.scrollIntoView({behavior: 'smooth', block: 'start'});
