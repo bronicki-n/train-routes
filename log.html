@@ -233,7 +233,7 @@ body.desk .legsplit{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr)}bod
   <section id="v-cars" hidden></section><section id="v-boards" hidden></section><section id="v-layovers" hidden></section>
   <section id="v-records" hidden></section><section id="v-hooks" hidden></section><section id="v-info" hidden></section>
   <section id="v-tbox" hidden></section><section id="v-switches" hidden></section><section id="v-headers" hidden></section>
-  <section id="v-nav" hidden></section><section id="v-fuel" hidden></section><section id="v-recovery" hidden></section><section id="v-waypoints" hidden></section><section id="v-fleet" hidden></section>
+  <section id="v-nav" hidden></section><section id="v-fuel" hidden></section><section id="v-recovery" hidden></section><section id="v-catering" hidden></section><section id="v-waypoints" hidden></section><section id="v-fleet" hidden></section>
   <section id="v-links" hidden></section><section id="v-sandbox" hidden></section>
   <section id="v-changes" hidden></section><section id="v-studio" hidden></section>
   <section id="v-posts" hidden>
@@ -495,7 +495,7 @@ const rendered = {};
 const SUPER = [      // the Mac's sections; short: the name under the icon, and a tab's short name in Touch
   {id: 'home', label: 'Home', subs: [['home', 'Home']]},
   {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['studio', 'Waypoint studio', '', 'Studio'], ['switches', 'Short switches', '', 'Switches'], ['threads', 'Threads'], ['problems', 'Problems']]},
-  {id: 'trips', label: 'Trip logistics', short: 'Trips', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['costs', 'Costs'], ['recovery', 'Recovery'], ['fuel', 'Fuel'], ['pv', 'PV forms']]},
+  {id: 'trips', label: 'Trip logistics', short: 'Trips', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['costs', 'Costs'], ['recovery', 'Recovery'], ['catering', 'Catering'], ['fuel', 'Fuel'], ['pv', 'PV forms']]},
   {id: 'pc', label: 'People & cars', short: 'People', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars'], ['fleet', 'Fleet', 'desk']]},
   {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['waypoints', 'Waypoints'], ['boards', 'Stations & routes', '', 'Stations'], ['flags', 'Fallen flags', '', 'Flags']]},
   {id: 'stats', label: 'Stats', subs: [['layovers', 'Layovers & leaderboard', '', 'Leaderboard'], ['records', 'Records'], ['hooks', 'Hooks & yearbook', '', 'Hooks']]},
@@ -2856,6 +2856,7 @@ document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.
 <script src="desk.js"></script>
 <script src="touch.js"></script>
 <script src="recovery.js"></script>
+<script src="catering.js"></script>
 <script src="finder.js"></script>
 </body>
 </html>

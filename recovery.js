@@ -78,7 +78,7 @@ function drawRecovery() {
 function recoveryTrip(jump) {
   const box = $('#rv_trip'), d = RV.trip && J('recovery_trip', RV.trip); if (!d) { box.innerHTML = ''; return; }
   const usd = v => '$' + v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}), t = d.sum;
-  const words = [['fares', 'fares'], ['rooms', 'rooms'], ['cars', 'Senate, by the car-mile'], ['campaign', 'campaign']].filter(([k]) => t[k]).map(([k, w]) => `${w} ${usd(t[k])}`).join(' · ');
+  const words = [['fares', 'fares'], ['rooms', 'rooms'], ['meals', 'meals'], ['cars', 'Senate, by the car-mile'], ['campaign', 'campaign']].filter(([k]) => t[k]).map(([k, w]) => `${w} ${usd(t[k])}`).join(' · ');
   box.innerHTML = `<div class="panel"><h2>${esc(d.label)}</h2><p>Cost ${usd(t.cost)} · comes back <b>${usd(t.recovered)}</b>${words ? `<br><span class="muted">${esc(words)}</span>` : ''}</p>
     ${d.runs.map(r => `<p class="muted">Campaign, ${esc(r.text)}: ${r.hours.toFixed(1)} hours, paid as ${r.paid_h}: ${usd(r.usd)}.</p>`).join('')}
     ${d.legs && d.legs.length && d.legs[0].gain != null ? `<h3 style="margin:14px 0 4px">Legs</h3><div class="rv-l" style="margin-left:0">${d.legs.map(x => `<button type="button" data-leg="${esc(x.id)}" class="${x.gain > 0 ? 'up' : ''}" title="${esc(x.route)}: cost ${usd(x.cost)}, comes back ${usd(x.total)}">${esc(x.no)} ${x.gain > 0 ? '+' : '−'}${usd(Math.abs(x.gain))}</button>`).join('')}</div>` : ''}
@@ -102,12 +102,12 @@ const roomLegsWas = roomLegs;
 roomLegs = function () {
   roomLegsWas();
   let box = $('#rguards'); if (!box) { $('#rorphans').insertAdjacentHTML('afterend', '<div id="rguards"></div>'); box = $('#rguards'); }
-  const ts = J('guards_short') || [], n = ts.reduce((a, t) => a + t.legs.length, 0);
-  box.innerHTML = n ? `<details class="panel"${RV.open.guards ? ' open' : ''}><summary>${n} leg${n === 1 ? '' : 's'} with too few bodyguards</summary><p class="muted">A leg's button adds the ones it lacks, as extra people. Recovery already counts them.</p>
-    ${ts.map((t, i) => `<div class="rv-w"><b>${esc(t.label)}</b><div class="rv-l" style="margin-left:0"><button type="button" data-rvg="${i}" aria-pressed="true">Whole trip</button>${t.legs.map((x, j) => `<button type="button" data-rvg="${i}|${j}" title="${esc(x.date)} · ${esc(x.route)}: ${esc(x.missing.join(', '))}">${esc(x.no)}</button>`).join('')}</div></div>`).join('')}</details>` : '';
-  const d = box.querySelector('details'); if (!d) return;
-  d.ontoggle = () => { RV.open.guards = d.open; };
-  box.onclick = e => { const b = e.target.closest('[data-rvg]'); if (!b) return; const [i, j] = b.dataset.rvg.split('|'), t = ts[+i]; edit('guards', {legs: j == null ? t.legs.map(x => x.id) : [t.legs[+j].id]}); };
+  const sets = [['guards', J('guards_short') || [], 'with too few bodyguards'], ['porters', J('porters_short') || [], 'catered overnight without porters']];
+  box.innerHTML = sets.map(([key, ts, words]) => { const n = ts.reduce((a, t) => a + t.legs.length, 0);
+    return n ? `<details class="panel" data-rvk="${key}"${RV.open[key] ? ' open' : ''}><summary>${n} leg${n === 1 ? '' : 's'} ${words}</summary><p class="muted">A leg's button adds the ones it lacks, as extra people. The costs already count them.</p>
+    ${ts.map((t, i) => `<div class="rv-w"><b>${esc(t.label)}</b><div class="rv-l" style="margin-left:0"><button type="button" data-rvg="${key}|${i}" aria-pressed="true">Whole trip</button>${t.legs.map((x, j) => `<button type="button" data-rvg="${key}|${i}|${j}" title="${esc(x.date)} · ${esc(x.route)}: ${esc(x.missing.join(', '))}">${esc(x.no)}</button>`).join('')}</div></div>`).join('')}</details>` : ''; }).join('');
+  box.querySelectorAll('details').forEach(d => { d.ontoggle = () => { RV.open[d.dataset.rvk] = d.open; }; });
+  box.onclick = e => { const b = e.target.closest('[data-rvg]'); if (!b) return; const [key, i, j] = b.dataset.rvg.split('|'), t = sets.find(x => x[0] === key)[1][+i]; edit(key, {legs: j == null ? t.legs.map(x => x.id) : [t.legs[+j].id]}); };
 };
 
 // ---------------------------------------------------------------- Trips: a run that only carries the trip before it on

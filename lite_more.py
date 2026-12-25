@@ -25,6 +25,10 @@ try:
     import recovery                     # the Mac's Recovery tab (25 Dec 2026)
 except ImportError:
     recovery = None
+try:
+    import catering                     # the Mac's Catering tab (25 Dec 2026)
+except ImportError:
+    catering = None
 import legsync
 import lite_api as A
 import logkit as lk
@@ -397,6 +401,19 @@ def _op_guards(LOG, legs):
     return f'{n} bodyguard{"" if n == 1 else "s"} added.'
 
 
+def _op_porters(LOG, legs):
+    n = catering.add_porters(LOG, legs, A.MAP)
+    return f'{n} porter{"" if n == 1 else "s"} added.'
+
+
+def _op_catering(LOG, new):
+    catering.save_settings(LOG, {k: float(v) for k, v in new.items()})
+
+
+def _op_catering_leg(LOG, legs, mode=None, staff=None):
+    catering.set_leg(LOG, legs, mode, staff)
+
+
 def _op_trip_join(LOG, leg, join):
     LOG.set_trip_join(leg, bool(join))
 
@@ -405,7 +422,7 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'fare_area': _op_fare_area, 'guards': _op_guards, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -760,6 +777,39 @@ def recovery_trip(trip_id: str) -> str:
 def guards_short() -> str:
     """The legs with too few bodyguards, by trip; [] while the Mac's code doesn't count them."""
     return dumps(recovery.short_legs(A.LOG) if hasattr(recovery, 'short_legs') else [])
+
+
+def porters_short() -> str:
+    """The catered nights whose porters are only assumed, by trip."""
+    return dumps(catering.short_legs(A.LOG, A.MAP) if catering else [])
+
+
+def catering_all() -> str:
+    if catering is None:
+        return 'null'
+    R = _rec()
+    return dumps({'tiles': catering.tiles(A.LOG, R), 'rules': catering.RULES_TEXT, 'labels': catering.LABELS, 'first': catering.DEFAULTS, 'modes': catering.MODES, 'staff': catering.STAFF,
+                  'settings': {k: R['catering']['settings'][k] for k in catering.DEFAULTS}, 'rows': catering.trip_rows(A.LOG, R)})
+
+
+def catering_trip(trip_id: str) -> str:
+    return dumps(catering.trip_detail(A.LOG, _rec(), trip_id))
+
+
+def catering_csv() -> str:
+    return dumps(catering.report_csv(A.LOG, _rec()))
+
+
+def top_line(by: str = 'trips') -> str:
+    """The Costs tab's top line; null while the Mac's code has none."""
+    if not hasattr(recovery, 'top_tiles'):
+        return 'null'
+    R, cs = _rec(), A.costs()
+    return dumps({'tiles': recovery.top_tiles(recovery.totals(A.LOG, R, cs)), 'cols': recovery.TOP, 'rows': recovery.report(A.LOG, R, by, cs)})
+
+
+def top_csv(by: str) -> str:
+    return dumps(recovery.top_csv(A.LOG, _rec(), by))
 
 
 def trip_joins(trip_id: str) -> str:
