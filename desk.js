@@ -99,7 +99,7 @@ function deskTrip(id) {
   $('#tr_big').onclick = () => { MAPST.layer = 'legs'; MAPST.scope = t.scope; MAPST.view = null; mSave(); $('#mapctl').innerHTML = ''; delete rendered.map; show('map'); };
   later(() => {
     const m = J('trip_more', id); if (!$('#tr_more') || localStorage.getItem('lite.trip') !== id) return;
-    $('#tr_more').innerHTML = `<div class="kv" style="margin:8px 0">${[['Time moving', `${m.time}${m.mph ? `, ${m.mph.toFixed(1)} mph` : ''}`], ['Places', m.places.join(' → ')], ['Consist', m.consists.map(([l, c, w], i) => i ? `${c} from ${w} (${l.split('_')[0]})` : c).join(', then ')], ['Rare mileage', m.rare.total > .05 ? `${m.rare.total.toFixed(1)} mi off Amtrak's routes, on ${m.rare.legs} leg${m.rare.legs === 1 ? '' : 's'}` : 'none'],
+    $('#tr_more').innerHTML = `<div class="kv" style="margin:8px 0">${[['Time moving', `${m.time}${m.mph ? `, ${m.mph.toFixed(1)} mph` : ''}`], ['Places', m.places.join(' → ')], ['Consist', m.consists.map(([l, c, w], i) => i ? `${c} from ${w} (${legNo(l)})` : c).join(', then ')], ['Rare mileage', m.rare.total > .05 ? `${m.rare.total.toFixed(1)} mi off Amtrak's routes, on ${m.rare.legs} leg${m.rare.legs === 1 ? '' : 's'}` : 'none'],
         ['Fallen flags', m.flags.map(([n, mi]) => `${n} ${num(mi)}`).join(' · ')]].map(([k, v]) => v ? `<div>${k}</div><div>${esc(v)}</div>` : '').join('')}</div>
       ${m.layovers.length ? `<details><summary>${m.layovers.length} layover${m.layovers.length === 1 ? '' : 's'} on the way</summary>${table(['Between', '', 'Counts'], m.layovers.map(x => [legLink(x.from) + ' → ' + legLink(x.to), esc(x.text), x.counts ? 'yes' : 'no']))}</details>` : ''}`;
     svg = api.map_svg(t.scope, mini(), ''); $('#tripmap').innerHTML = svg;
@@ -462,7 +462,7 @@ function legCal() {
   const q = val('#q').trim().toLowerCase(), hits = q && typeof fdHits === 'function' && fdHits(val('#q')), legs = LEGS.filter(l => flMatch(l) && (hits ? hits.has(l.id) : !q || [l.id, l.old, l.from, l.to, l.service, l.people, l.date, l.trip, l.trip_name].join(' ').toLowerCase().includes(q)));
   const ms = [...new Set(LEGS.map(l => legDate(l).slice(0, 7)))].sort(); if (!ms.includes(LV.month)) LV.month = ms[ms.length - 1];
   const [y, m] = LV.month.split('-').map(Number), first = new Date(y, m - 1, 1), n = new Date(y, m, 0).getDate(), i = ms.indexOf(LV.month), cells = Array(first.getDay()).fill('<div class="day out"></div>');
-  for (let d = 1; d <= n; d++) { const iso = `${LV.month}-${pad(d)}`; cells.push(`<div class="day"><div class="dn">${d}</div>${legs.filter(l => legDate(l) === iso).map(l => `<button class="leg" data-leg="${esc(l.id)}" title="${esc(`${l.service} · ${l.from} → ${l.to} · ${l.dep}–${l.arr} · ${l.miles} mi`)}"><b>${esc(l.id.split('_')[0])}</b> ${esc(l.dep)}<br>${esc(l.from_city.split(',')[0])} → ${esc(l.to_city.split(',')[0])}</button>`).join('')}</div>`); }
+  for (let d = 1; d <= n; d++) { const iso = `${LV.month}-${pad(d)}`; cells.push(`<div class="day"><div class="dn">${d}</div>${legs.filter(l => legDate(l) === iso).map(l => `<button class="leg" data-leg="${esc(l.id)}" title="${esc(`${l.service} · ${l.from} → ${l.to} · ${l.dep}–${l.arr} · ${l.miles} mi`)}"><b>${esc(legNo(l.id))}</b> ${esc(l.dep)}<br>${esc(l.from_city.split(',')[0])} → ${esc(l.to_city.split(',')[0])}</button>`).join('')}</div>`); }
   $('#leglist').innerHTML = `<div class="row" style="margin-bottom:8px"><button class="btn ghost" id="lc_p" ${i ? '' : 'disabled'} aria-label="The month before">←</button><b style="min-width:150px;text-align:center">${first.toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}</b><button class="btn ghost" id="lc_n" ${i < ms.length - 1 ? '' : 'disabled'} aria-label="The next month">→</button></div>
     <div class="cal">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div class="dow">${x}</div>`).join('')}${cells.join('')}</div>`;
   $('#lc_p').onclick = () => { LV.month = ms[i - 1]; legCal(); }; $('#lc_n').onclick = () => { LV.month = ms[i + 1]; legCal(); };
@@ -474,7 +474,7 @@ openLeg = function (id) {
   $('#legbody .row').insertAdjacentHTML('beforeend', [['next', 'Continue from here'], ['consist', 'Consist details'], ['nav', 'Navigator'], ['copy', 'Duplicate'], ['sand', 'To the Sandbox']].map(([k, l]) => `<button class="btn ghost" data-lx="${k}" data-lid="${esc(id)}">${l}</button>`).join(''));
 };
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-lx]'); if (!b) return; const id = b.dataset.lid, f = JSON.parse(api.leg_form(id)), k = b.dataset.lx, s = id.split('_')[0];
+  const b = e.target.closest('[data-lx]'); if (!b) return; const id = b.dataset.lid, f = JSON.parse(api.leg_form(id)), k = b.dataset.lx, s = legNo(id);
   if (k === 'next') { const [m, d, y] = f.date.split('.').map(Number), t = new Date(2000 + y, m - 1, d + (+f.d_day || 0)); openLegForm('', {title: `New leg, on from ${s}`, form: {date: `${pad(t.getMonth() + 1)}.${pad(t.getDate())}.${pad(t.getFullYear() % 100)}`, o_name: f.d_name, people: f.people, consist: f.consist}}); $('#f_service').focus(); }
   if (k === 'copy') openLegForm('', {title: `New leg, a copy of ${s}`, form: {...f, date: '', asm_date: ''}});
   if (k === 'nav') { Object.assign(DS.nav, {o: f.o_name, d: f.d_name, via: f.via.split(';').map(x => x.replace(/\(.*?\)/g, '').trim()).filter(Boolean), steer: f.map_via.split(';').map(x => x.trim()).filter(Boolean).join('\n'), service: f.service}); dsave(); delete rendered.nav; show('nav'); navFind(); }
@@ -485,7 +485,7 @@ document.addEventListener('click', async e => {
 // ---------------------------------------------------------------- Consist details: locomotives and freight cars of a leg
 function consistDlg(id) {
   const d = J('consist', id), off = d.fixed ? '' : 'disabled', act = `class="btn ghost" ${off}`;
-  dialog(`<h2>Consist details · ${esc(id.split('_')[0])}</h2><p class="muted">${esc(d.title)} · Pace cars: ${esc(d.code || 'none')} · ${d.assets} in the train</p>${d.svg}
+  dialog(`<h2>Consist details · ${esc(legNo(id))}</h2><p class="muted">${esc(d.title)} · Pace cars: ${esc(d.code || 'none')} · ${d.assets} in the train</p>${d.svg}
     ${d.fixed ? '' : '<p class="warn">This leg is new. Commit it first: these settings are kept by its final number.</p>'}${d.info ? `<p class="muted">${esc(d.info)}</p>` : ''}${d.warnings.map(w => `<p class="warn">${esc(w)}</p>`).join('')}
     <div class="row" style="margin-top:10px"><label class="muted">Lead locomotive ${pickSel(`data-cd="loco" ${off}`, [['', 'Automatic, by operator'], ['none', 'No locomotive (Trackmobile)'], ...d.locos], d.pin)}</label>${d.can_roll ? `<button ${act} data-cdb="reroll">Roll again</button>` : ''}</div>
     ${d.dh ? `<div class="row" style="margin-top:10px"><label class="row"><input type="checkbox" data-cd="double_head" ${d.double_head ? 'checked' : ''} ${off} ${tick}> Two locomotives</label>${d.double_head ? pickSel(`data-cd="loco2" aria-label="Second locomotive" ${off}`, d.loco2s, d.loco2) : ''}</div>` : ''}
@@ -523,7 +523,7 @@ function renderSandbox() {
   const promote = async ids => {
     if (!confirm(`Add ${ids.length} leg${ids.length === 1 ? '' : 's'} to the real log? ${ids.length === 1 ? 'It goes' : 'They go'} in with your next Commit.`)) return;
     const was = new Set(LEGS.map(l => l.id)); more.sb_do(d.name, 'mark', JSON.stringify(Object.fromEntries(ids.map(i => [i, 'log'])))); await sbKeep();
-    await record(JSON.parse(more.sb_records(d.name, JSON.stringify(ids), provId()))); const got = LEGS.filter(l => !was.has(l.id)).map(l => l.id.split('_')[0]);
+    await record(JSON.parse(more.sb_records(d.name, JSON.stringify(ids), provId()))); const got = LEGS.filter(l => !was.has(l.id)).map(l => legNo(l.id));
     toast((got.length ? `Added as ${got.join(', ')}. ` : '') + (got.length < ids.length ? 'One that looks like a leg already in the log waits for you to decide on the Mac (Publish > Sync).' : ''), got.length < ids.length);
   };
   $('#v-sandbox').onclick = async e => {

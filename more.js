@@ -42,6 +42,7 @@ async function edit(op, args, say = '') {
   return true;
 }
 async function giveFile(name, data, type = 'text/csv') {
+  if (typeof data === 'string') data = say(data);
   const file = new File([data], name, {type});
   if (navigator.canShare && navigator.canShare({files: [file]}) && (!isDesk() || window.LogLiteNative)) { try { await navigator.share({files: [file]}); return; } catch (err) { if (err.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);

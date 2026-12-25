@@ -119,6 +119,11 @@ def _locos():
     return locos if hasattr(locos, 'power_links') else None
 
 
+def _no(leg) -> str:
+    """The number a leg is shown by (Log.no, 25 Dec 2026)."""
+    return LOG.no(leg) if hasattr(LOG, 'no') else getattr(leg, 'leg_id', leg).split('_')[0]
+
+
 def legs() -> str:
     trips = _trip_index()
     cost = {c['leg_id']: c for c in costs()}
@@ -148,7 +153,8 @@ def legs() -> str:
                      'cars': ''.join(LOG.cars_of(l)), 'minutes': l.minutes, 'op': op,
                      'from_city': LOG.city_of(l.o.name), 'to_city': LOG.city_of(l.d.name),
                      'kind': LOG.leg_kind(l) if hasattr(LOG, 'leg_kind') else ('S' if 'switching' in l.service.lower() else 'L'),
-                     'old': getattr(l, 'l_old', ''), **pw})
+                     'old': getattr(l, 'l_old', ''),
+                     'no': LOG.no(l) if hasattr(LOG, 'no') else '', 'was': LOG.was(l) if hasattr(LOG, 'was') else '', **pw})
     return dumps(rows)
 
 
@@ -352,7 +358,7 @@ def _route_new(limit: float = 4.0) -> None:
 
 def _prov(text: str) -> str:
     """Likely numbers of not-yet-taken legs/threads -> their provisional ids (records must use those)."""
-    return re.sub(r'\b(?:[LBS]\d+(?:_\d{8})?|T\d+)\b', lambda m: TENT.get(m.group(0), m.group(0)), text or '')
+    return re.sub(r'\b(?:[KLBS]\d+(?:_\d{8})?|T\d+)\b', lambda m: TENT.get(m.group(0), m.group(0)), text or '')
 
 
 def suggestions() -> str:
@@ -739,7 +745,7 @@ def room_plan(leg_id: str) -> str:
     beds = LOG.berth_habits(leg_id) if hasattr(LOG, 'berth_habits') else {}      # lengthwise, widthwise, upper, lower
     by_name = lambda names: sorted(names, key=LOG.name_key) if hasattr(LOG, 'name_key') else names
     prev = LOG.previous_room_leg(l)
-    lab = lambda x: f'{x.leg_id} · {x.date} · {x.o.name} → {x.d.name}'
+    lab = lambda x: f'{_no(x)} · {x.date} · {x.o.name} → {x.d.name}'
     return dumps({'id': leg_id, 'label': lab(l), 'service': l.service, 'new': leg_id in TENT,
                   'overnight': LOG.is_overnight(l),
                   'people': LOG.people(l), 'virtual': by_name(LOG.virtual_people(leg_id)),
@@ -759,7 +765,7 @@ def off_near(leg_id: str, rooms_json: str) -> str:
     """The overnight legs in a row around this one that have a car of these rooms ([[car, room]]): up to 15 each way."""
     legs = LOG.adjoining_room_legs(leg_id, {c for c, _r in json.loads(rooms_json)} or None)
     i = next(n for n, l in enumerate(legs) if l.leg_id == leg_id)
-    return dumps([{'id': l.leg_id, 'label': f'{l.leg_id.split("_")[0]} · {l.date} · {l.o.name} → {l.d.name}'}
+    return dumps([{'id': l.leg_id, 'label': f'{_no(l)} · {l.date} · {l.o.name} → {l.d.name}'}
                   for l in legs[max(0, i - 15):i + 16]])
 
 
@@ -1469,11 +1475,11 @@ def header_setup() -> str:
         code = LOG.consist_code(l)
         o_c = l.o.name.split(',')[0].strip()
         d_c = l.d.name.split(',')[0].strip()
-        short_id = l.leg_id.split('_')[0]
-        old_id = getattr(l, 'l_old', '') or ''
+        short_id = _no(l)
+        old_id = '' if hasattr(LOG, 'no') else getattr(l, 'l_old', '') or ''
         tid, tname = trip_of.get(l.leg_id, ('', ''))
         lbl = f'{short_id} · {l.date} · {l.service} · {o_c} → {d_c}' + (f' [{code}]' if code else '')
-        keys = [k for k in (l.leg_id, short_id, old_id, l.date, l.service, o_c, d_c,
+        keys = [k for k in ('' if hasattr(LOG, 'no') else l.leg_id, short_id, old_id, l.date, l.service, o_c, d_c,
                             l.o.name, l.d.name, code, tid, tname) if k]
         legs_pick.append([l.leg_id, lbl, keys, len(LOG.legs) - i])
     recent_trips = [
@@ -1740,7 +1746,7 @@ def header_legs(crew_json: str = '[]', only: bool = True) -> str:
         if only and crew and any(c not in ppl for c in crew):
             continue
         tid, tname = trip_of.get(l.leg_id, ('', ''))
-        rows.append({'id': l.leg_id, 'short': l.leg_id.split('_')[0], 'old': getattr(l, 'l_old', '') or '',
+        rows.append({'id': l.leg_id, 'short': _no(l), 'old': '' if hasattr(LOG, 'no') else getattr(l, 'l_old', '') or '',
                      'trip': tid, 'trip_name': tname, 'date': l.date, 'service': l.service,
                      'consist': LOG.consist_code(l),
                      'route': f'{l.o.name} → {l.d.name}', 'miles': l.miles, 'people': ', '.join(ppl)})
@@ -1924,8 +1930,8 @@ def ws_legs() -> str:
     out = []
     for l in reversed(LOG.legs):
         n = len(l.timing_points)
-        out.append([l.leg_id, f'{l.leg_id} · {l.date} · {l.service} · {l.o.name} → {l.d.name}'
-                    + (f' · {n} timing point{"s" if n != 1 else ""}' if n else ''), [l.leg_id], 2 if n else 1])
+        out.append([l.leg_id, f'{_no(l)} · {l.date} · {l.service} · {l.o.name} → {l.d.name}'
+                    + (f' · {n} timing point{"s" if n != 1 else ""}' if n else ''), [_no(l)], 2 if n else 1])
     return dumps(out)
 
 
@@ -2123,7 +2129,7 @@ def ws_map(leg_id: str, view_json: str = '') -> str:
     leg = LOG.leg(leg_id)
     view = json.loads(view_json) if view_json else None
     svg = MAP.svg(f'leg:{leg_id}', highlight=leg_id, width=460, view=view, by_owner=True,
-                  title=f'{leg_id} · {leg.o.name.split(",")[0]} → {leg.d.name.split(",")[0]}')
+                  title=f'{_no(leg_id)} · {leg.o.name.split(",")[0]} → {leg.d.name.split(",")[0]}')
     own = None
     try:
         o = MAP.ownership(leg)

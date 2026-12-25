@@ -44,11 +44,24 @@ class LogData {
   aboard(l) { return [...new Set([...l.people, ...(this.virtual.get(l.leg_id) || [])])]; }
   functionOf(id) { this.funcs ??= Object.fromEntries(this.csv(this.f.functions).map(r => [r.leg_id, r.function])); return this.funcs[id] || ''; }
   carRooms(code, dflt) { const own = Object.entries(this.config.car_rooms || {}).find(([k]) => k === code || k.toLowerCase() === (this.cars[code] || '').toLowerCase()); return ((own && own[1]) || dflt[code] || []).flatMap(([kind, rooms, cap]) => expandRooms(rooms).map(room => ({room, kind, cap}))); }
-  /* The next free number in each series */
+  /* The number each leg is shown by (Log.no on the Mac): L001... in the log's order; Barn shuttles and short switches have series of their
+     own. leg_id is only a key: never shown (owner, 25 Dec 2026) */
+  get nos() {
+    return this.lazy('nos', () => {
+      const homes = (this.config.home_cities || ['Philadelphia, PA', 'Washington, DC']).map(x => x.toLowerCase()), n = {L: 0, B: 0, S: 0}, city = t => t.split(',').slice(-2).map(x => x.trim()).join(', ').toLowerCase().replace('d.c.', 'dc');
+      return new Map(this.legs.map(l => {
+        const type = (l.leg_type || '').trim().toLowerCase(), moves = ['sked', 'special', 'switch'].includes(type) ? type === 'switch' : /switching/i.test(l.service || ''), a = city(l.o.name);
+        const k = !moves ? 'L' : a === city(l.d.name) && homes.includes(a) ? 'B' : 'S';
+        return [l.leg_id, k + String(++n[k]).padStart(k === 'L' ? 3 : 2, '0')];
+      }));
+    });
+  }
+  no(id) { return this.nos.get(id) || (/^[LBS]\d+_\d{8}$|^K\d{6}$/.test(id || '') ? 'a deleted leg' : id || ''); }
+  /* The next number in each series, for a leg added at the end */
   get next() {
     return this.lazy('next', () => {
-      const ids = [...this.legs.map(l => l.leg_id), ...this.csv(this.f.barn).map(r => r.leg_id)], top = (list, re) => Math.max(0, ...list.map(x => +(re.exec(x || '') || [0, 0])[1])) + 1, n = (k, w) => k + String(top(ids, new RegExp(`^${k}(\\d+)(?:_\\d{8})?$`))).padStart(w, '0');
-      return [['Leg', n('L', 3)], ['Switch', n('S', 2)], ['Barn shuttle', n('B', 2)], ['Thread', 'T' + String(top(this.threads.map(t => t.thread_id), /^T(\d+)$/)).padStart(3, '0')]];
+      const all = [...this.nos.values()], n = (k, w) => k + String(all.filter(x => x[0] === k).length + 1).padStart(w, '0'), top = Math.max(0, ...this.threads.map(t => +((/^T(\d+)$/.exec(t.thread_id) || [0, 0])[1]))) + 1;
+      return [['Leg', n('L', 3)], ['Switch', n('S', 2)], ['Barn shuttle', n('B', 2)], ['Thread', 'T' + String(top).padStart(3, '0')]];
     });
   }
   get board() {

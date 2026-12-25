@@ -265,6 +265,21 @@ body.desk .legsplit{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr)}bod
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// Legs go by a key that never changes and is never shown (owner, 25 Dec 2026); what is shown is the number the log gives each now
+// (Log.no). legNo turns a key into it; say does so inside a text; the observer catches any key that reaches the page some other way.
+let NOS = new Map();
+const legNo = id => NOS.get(id) || String(id || '').split('_')[0];
+const wasNo = (id, old) => { const l = LEGS.find(x => x.id === id); return l && l.no ? l.was : old; };
+const say = t => NOS.size ? String(t ?? '').replace(/(^|[^\w-])([KLBS]\d+(?:_\d{8})?)(?!\w)/g, (m, a, k) => a + (NOS.get(k) || (/^K\d{6}$|_/.test(k) ? 'a deleted leg' : k))) : t;
+{ const ask = window.confirm.bind(window); window.confirm = t => ask(say(t)); }
+const HASKEY = /K\d{6}|[LBS]\d+_\d{8}/;
+{
+  const fix = n => { if (n.nodeType === 3) { if (HASKEY.test(n.data) && !(n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/i.test(n.parentNode.nodeName))) { const t = say(n.data); if (t !== n.data) n.data = t; } return; }
+    if (n.nodeType !== 1) return; for (const a of ['title', 'aria-label']) { const v = n.getAttribute(a); if (v && HASKEY.test(v)) { const t = say(v); if (t !== v) n.setAttribute(a, t); } }
+    n.childNodes.forEach(fix); };
+  new MutationObserver(ms => { if (NOS.size) for (const m of ms) if (m.type === 'childList') m.addedNodes.forEach(fix); else if (m.type === 'characterData') fix(m.target); else { const v = m.target.getAttribute(m.attributeName) || ''; if (HASKEY.test(v)) { const t = say(v); if (t !== v) m.target.setAttribute(m.attributeName, t); } } })
+    .observe(document.documentElement, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'aria-label']});
+}
 const money = x => x == null ? '—' : '$' + Math.round(x).toLocaleString('en-US');
 const num = x => x == null ? '—' : Math.round(x).toLocaleString('en-US');
 function status(t, p) {
@@ -559,7 +574,7 @@ function renderHome() {
 
 function legRow(l) {
   return `<button class="item" data-leg="${esc(l.id)}"><span class="t"><b>${esc(l.from)} → ${esc(l.to)}${l.new ? '<span class="badge new">new</span>' : l.pending ? '<span class="badge pend">changed</span>' : ''}</b>
-    <span class="s" title="${esc(l.id)}${l.old ? ' (was ' + esc(l.old) + ')' : ''}">${esc(l.id.split('_')[0])} · ${esc(l.date)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}${l.rt ? ` · <span title="run-through power">↪ ${esc(l.pw)}</span>` : ''}</span></span>
+    <span class="s" title="${l.no ? (l.was ? 'was ' + esc(l.was) : '') : esc(l.id)}">${esc(legNo(l.id))} · ${esc(l.date)} · ${esc(l.service)}${l.hidden ? ' · hidden' : ''}${l.rt ? ` · <span title="run-through power">↪ ${esc(l.pw)}</span>` : ''}</span></span>
     <span class="r">${esc(l.dep)}${isDesk() ? '–' + esc(l.arr) : ''}<br><span class="s">${esc(l.miles || '')} mi${isDesk() && l.cost != null ? ' · ' + money(l.cost) : ''}</span></span></button>`;
 }
 function renderLegs() {
@@ -594,7 +609,7 @@ function openLeg(id) {
       ${canBulk() ? `<button class="btn ghost" data-bulk="${esc(id)}" title="Give several legs in a row the same consist">Cars on several legs…</button>` : ''}
       ${canPeople() ? `<button class="btn ghost" data-people="${esc(id)}">People on several legs…</button>` : ''}
       <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
-    <div class="kv">${kv('Number before', L.l_old)}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
+    <div class="kv">${kv('Number before', wasNo(id, L.l_old))}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
       ${kv('Cost', c.cost != null ? money(c.cost) + (c.reason ? ' · ' + c.reason : '') : '')}${kv('Billed as', c.basis || '')}</div>
     <div id="legpower"></div>
@@ -615,7 +630,7 @@ function drawPower(id) {
   if (!p) { box.innerHTML = ''; return; }
   const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
   const auto = p.candidate ? `Auto: ${p.guess ? 'yes' : 'no'} (${p.why})` : 'Auto: no (the cars come from no logged leg)';
-  const run = p.run.length > 1 ? `same locomotive on ${p.run.length} legs: ${p.run[0].split('_')[0]} … ${p.run[p.run.length - 1].split('_')[0]}` : '';
+  const run = p.run.length > 1 ? `same locomotive on ${p.run.length} legs: ${legNo(p.run[0])} … ${legNo(p.run[p.run.length - 1])}` : '';
   const lu = p.lineup || {}, two = (lu.locos || []).length === 2, why = lu.note || p.reason;
   const names = two ? lu.locos.map(x => `<b>${esc(x.role)}: ${esc(x.name)}</b>${x.role === '2nd' && lu.behind ? ' <span class="muted">(next to the Pace cars)</span>' : ''}`).join('<br>')
     : `<b>${esc(p.omit ? 'No road locomotive' : p.name)}</b>`;
@@ -623,7 +638,7 @@ function drawPower(id) {
   box.innerHTML = `<h2 style="margin-top:14px">Power</h2>
     <div class="pwpic">${two ? `<div class="pwtwo">${p.pics.map((s, i) => `<figure>${s}<figcaption>${esc(lu.locos[i].role)}</figcaption></figure>`).join('')}</div>` : p.svg || ''}<div>${names}<div class="muted">${type}${esc(why)}${p.label && !/power/.test(why) ? ' · ' + esc(p.label) : ''}${run ? '<br>' + esc(run) : ''}</div></div></div>
     ${p.can_edit ? `<div class="row" style="margin-top:8px"><label class="muted">Run-through <select id="pwrt" data-id="${esc(id)}">${opt('', auto, p.status)}${opt('yes', `Yes, the power from ${(p.candidate || 'the leg before').split('_')[0]} stays on`, p.status)}${opt('no', 'No, its own power', p.status)}</select></label>
-      <label class="muted">Whose power${p.head !== id ? ` (the run's, from ${esc(p.head.split('_')[0])})` : ''} <select id="pwown" data-id="${esc(id)}">${opt('', 'By operator', p.set_owner)}${Object.entries(p.owners).map(([k, v]) => opt(k, v + ' power', p.set_owner)).join('')}</select></label></div>`
+      <label class="muted">Whose power${p.head !== id ? ` (the run's, from ${esc(legNo(p.head))})` : ''} <select id="pwown" data-id="${esc(id)}">${opt('', 'By operator', p.set_owner)}${Object.entries(p.owners).map(([k, v]) => opt(k, v + ' power', p.set_owner)).join('')}</select></label></div>`
       : '<p class="muted">Run-through power can be changed here once the Mac has the update of 7 Dec 2026 and has sent the log.</p>'}`;
 }
 document.addEventListener('change', async e => {
@@ -732,7 +747,7 @@ async function applyPending() {
   for (const x of q) if (!done[x.path]) recs.push([x.path, x.rec]);
   recs.sort((a, b) => (a[1].made || '').localeCompare(b[1].made || '') || a[0].localeCompare(b[0]));
   PENDING = JSON.parse(api.overlay(JSON.stringify(recs), META.taken || '{}'));
-  LEGS = JSON.parse(api.legs()); TRIPS = JSON.parse(api.trips());
+  LEGS = JSON.parse(api.legs()); NOS = new Map(LEGS.filter(l => l.no).map(l => [l.id, l.no])); TRIPS = JSON.parse(api.trips());
   CHANGES_N = PENDING.length;
   if (api && !$('#tabs').hidden) drawNav(localStorage.getItem('lite.view') || 'home');
 }
@@ -1110,7 +1125,7 @@ function openClean() {
   const line = (kind, k, head, sub) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 0"><input type="checkbox" data-cl="${kind}" value="${esc(k)}" checked><span style="min-width:0"><b>${head}</b><span class="muted" style="display:block;overflow-wrap:anywhere">${sub}</span></span></label>`;
   $('#formbody').oninput = null;
   $('#formbody').innerHTML = `<h2>Clean up rooms</h2>
-    ${cars.size ? `<h3 style="margin:10px 0 2px">Rooms that aren't on the leg</h3><div>${[...cars].map(([c, g]) => line('rooms', c, `${esc(g.name)}: ${manyR(g.n, 'room')} on ${manyR(g.legs.size, 'leg')}`, esc([...g.why].map(w => why[w]).join(' or ') + ' · ' + [...g.legs].map(x => x.split('_')[0]).join(', ')))).join('')}</div>
+    ${cars.size ? `<h3 style="margin:10px 0 2px">Rooms that aren't on the leg</h3><div>${[...cars].map(([c, g]) => line('rooms', c, `${esc(g.name)}: ${manyR(g.n, 'room')} on ${manyR(g.legs.size, 'leg')}`, esc([...g.why].map(w => why[w]).join(' or ') + ' · ' + [...g.legs].map(x => legNo(x)).join(', ')))).join('')}</div>
       ${[...cars.values()].some(g => g.virtual) ? '<label class="muted" style="display:flex;gap:10px;padding:4px 0"><input type="checkbox" id="cl_virt" style="flex:none;width:20px;height:20px"><span>Also take the virtual people in them off those legs (unticked: they stay aboard, without a room)</span></label>' : ''}
       <button class="btn" data-clgo="rooms" style="margin-top:6px"></button>` : ''}
     ${people.size ? `<h3 style="margin:16px 0 2px">People who aren't on the leg</h3><div>${[...people].map(([p, g]) => line('people', p, `${esc(p)}: in a room on ${manyR(g.legs.size, 'leg')}`, esc(g.at.join(', ')))).join('')}</div>
@@ -1264,7 +1279,7 @@ function openShut(car, room) {
     const ids = S.near.map(l => l.id); for (const k of 'ab') if (!ids.includes(S[k])) S[k] = p.id;
     const legs = ids.slice(ids.indexOf(S.a), ids.indexOf(S.b) + 1), plan = JSON.parse(api.off_plan(p.id, JSON.stringify(legs), JSON.stringify(list())));
     const sel = (id, v, label) => `<label class="w2">${label}<select id="${id}">${S.near.map(l => `<option value="${esc(l.id)}"${l.id === v ? ' selected' : ''}>${esc(l.label)}${l.id === p.id ? ' (this leg)' : ''}</option>`).join('')}</select></label>`;
-    const out = Object.entries(plan.out).map(([x, who]) => `${x.split('_')[0]}: ${who.join(', ')}`).join(' · ');
+    const out = Object.entries(plan.out).map(([x, who]) => `${legNo(x)}: ${who.join(', ')}`).join(' · ');
     $('#sh_body').innerHTML = p.cars.map(c => `<div style="margin:8px 0"><b>${esc(c.name)}</b><div class="row" style="gap:6px;margin-top:4px">${c.rooms.map(r => { const k = key(c.code, r.room), on = S.rooms.has(k);
         return `<button type="button" class="btn${on ? '' : ' ghost'}" style="min-width:44px;padding:6px 10px" data-shroom="${esc(k)}" aria-pressed="${on}" title="${esc(r.kind)}${r.off != null ? ' · ' + esc(offText(r.off)) : ''}">${esc(r.room)}${r.off != null ? ' ⊘' : ''}</button>`; }).join('')}</div></div>`).join('')
       + `<div class="form" style="margin-top:10px">${sel('sh_a', S.a, 'From')}${sel('sh_b', S.b, 'Through')}</div>
@@ -1304,7 +1319,7 @@ function openBulk(lid) {
   const pick = l => { S.sel = new Set(l); draw(); };
   const between = () => { const all = ids(), at = all.map((x, i) => S.sel.has(x) ? i : -1).filter(i => i >= 0); return at.length > 1 ? all.slice(at[0], at[at.length - 1] + 1).filter(x => !S.sel.has(x)) : []; };
   const rows = () => { $('#bk_list').innerHTML = LEGS.map(l => `<label data-bk="${esc(l.id)}" style="display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line)"><input type="checkbox" value="${esc(l.id)}">
-      <span style="flex:1;min-width:0"><b>${esc(l.id.split('_')[0])}</b> <span class="muted">${esc(l.date)}</span> ${esc(l.from)} → ${esc(l.to)}</span><span class="bkc" style="white-space:nowrap"></span></label>`).join(''); };
+      <span style="flex:1;min-width:0"><b>${esc(legNo(l.id))}</b> <span class="muted">${esc(l.date)}</span> ${esc(l.from)} → ${esc(l.to)}</span><span class="bkc" style="white-space:nowrap"></span></label>`).join(''); };
   const draw = () => {
     const d = JSON.parse(api.bulk_info(JSON.stringify([...S.sel]), $('#bk_cars').value)), ch = new Set(d.change), typed = $('#bk_cars').value.toUpperCase();
     document.querySelectorAll('#bk_list [data-bk]').forEach(r => { const id = r.dataset.bk, l = LEGS.find(x => x.id === id), on = S.sel.has(id);
@@ -1355,11 +1370,11 @@ function openPeople(lid, whole) {
   const pick = l => { S.sel = new Set(l); draw(); };
   const between = () => { const all = ids(), at = all.map((x, i) => S.sel.has(x) ? i : -1).filter(i => i >= 0); return at.length > 1 ? all.slice(at[0], at[at.length - 1] + 1).filter(x => !S.sel.has(x)) : []; };
   const rows = () => { $('#bp_list').innerHTML = LEGS.map(l => `<label data-bp="${esc(l.id)}" style="display:flex;gap:10px;align-items:flex-start;padding:7px 10px;border-bottom:1px solid var(--line)"><input type="checkbox" style="flex:none;margin-top:3px" value="${esc(l.id)}">
-      <span style="flex:1;min-width:0"><b>${esc(l.id.split('_')[0])}</b> <span class="muted">${esc(l.date)}</span> ${esc(l.from)} → ${esc(l.to)}<span class="muted" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.people)}</span><b class="bpc" style="display:block"></b></span></label>`).join(''); };
+      <span style="flex:1;min-width:0"><b>${esc(legNo(l.id))}</b> <span class="muted">${esc(l.date)}</span> ${esc(l.from)} → ${esc(l.to)}<span class="muted" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.people)}</span><b class="bpc" style="display:block"></b></span></label>`).join(''); };
   const seg = (sel, v) => document.querySelectorAll(sel + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
   const args = () => [JSON.stringify([...S.sel]), JSON.stringify(S.who), S.add, S.virtual];
   const draw = () => {
-    const d = JSON.parse(api.people_info(...args())), ch = d.change, n = Object.keys(ch).length, s = x => x.split('_')[0];
+    const d = JSON.parse(api.people_info(...args())), ch = d.change, n = Object.keys(ch).length, s = legNo;
     seg('#bp_mode', S.add ? 'add' : 'off'); seg('#bp_kind', S.virtual ? 'virtual' : 'real'); $('#bp_kind').hidden = !S.add;
     $('#bp_who').innerHTML = S.who.map(x => `<span class="chip">${esc(x)}<button type="button" data-bpoff="${esc(x)}" aria-label="Not ${esc(x)}">×</button></span>`).join('');
     document.querySelectorAll('#bp_list [data-bp]').forEach(r => { const id = r.dataset.bp, on = S.sel.has(id);
@@ -1569,7 +1584,7 @@ const _legsInit = renderLegs;
 // ---------------------------------------------------------------- more of the Mac (7 Dec 2026)
 const table = (head, rows, num = []) => `<table><thead><tr>${head.map((h, i) => `<th class="${num.includes(i) ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
   <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td class="${num.includes(i) ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-const legLink = id => id ? `<a href="#" data-leg="${esc(id)}">${esc(isDesk() ? id : id.split('_')[0])}</a>` : '';
+const legLink = id => id ? `<a href="#" data-leg="${esc(id)}">${esc(NOS.size || !isDesk() ? legNo(id) : id)}</a>` : '';
 const copyBox = (id, text) => `<div class="row" style="margin-bottom:8px"><button class="btn" data-copy="${id}">Copy</button>
   <button class="btn ghost" data-preview="${id}">Preview</button></div><textarea id="${id}" readonly>${esc(text)}</textarea><iframe class="preview" id="${id}-pv" hidden sandbox></iframe>`;
 document.addEventListener('click', async e => {
@@ -1900,7 +1915,7 @@ function hLegInfo(id) {
   return (HSET && HSET.legs_pick || []).find(x => x[0] === id) || null;
 }
 function hLegShort(id) {
-  return (id || '').split('_')[0];
+  return legNo(id);
 }
 function hLegLabel(id) {
   const hit = hLegInfo(id);
@@ -2548,7 +2563,7 @@ function wsLoad(lid) {
   WS.lid = lid; localStorage.setItem('lite.ws', lid);
   WS.d = JSON.parse(api.ws_load(lid)); WS.rows = WS.d.rows.map(r => ({...r})); WS.view = null; WS.ask = null;
   if (!WS.d.methods[WS.method]) WS.method = Object.keys(WS.d.methods)[0];
-  if ($('#ws_pick')) $('#ws_pick').value = WS.d.head;
+  if ($('#ws_pick')) $('#ws_pick').value = say(WS.d.head);
   wsBuild(); drawWsMap();
 }
 function wsBuild() {
