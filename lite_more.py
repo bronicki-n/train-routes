@@ -388,11 +388,24 @@ def _op_fare_stop(LOG, leg, value=''):
     recovery.set_stop(LOG, leg, value)
 
 
+def _op_fare_area(LOG, place, area=''):
+    recovery.set_area(LOG, place, area)
+
+
+def _op_guards(LOG, legs):
+    n = recovery.add_guards(LOG, legs)
+    return f'{n} bodyguard{"" if n == 1 else "s"} added.'
+
+
+def _op_trip_join(LOG, leg, join):
+    LOG.set_trip_join(leg, bool(join))
+
+
 def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'fare_area': _op_fare_area, 'guards': _op_guards, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -719,8 +732,15 @@ def costs_csv(kind: str) -> str:
 
 
 # ------------------------------------------------------------------ Recovery: recovery.py's sums, tab and all
+_REC = {}
+
+
 def _rec():
-    return recovery.compute(A.LOG, A.MAP)
+    """compute's answer, kept until a file of the log changes: the tab asks for it two or three times in a row."""
+    key = (id(A.LOG), id(A.MAP), tuple((e.name, e.stat().st_mtime_ns, e.stat().st_size) for e in sorted(os.scandir(A.ROOT), key=lambda e: e.name) if e.is_file()))
+    if _REC.get('key') != key:
+        _REC.update(key=key, got=recovery.compute(A.LOG, A.MAP))
+    return _REC['got']
 
 
 def recovery_all(by: str = 'trips') -> str:
@@ -731,6 +751,8 @@ def recovery_all(by: str = 'trips') -> str:
     return dumps({'tiles': recovery.tiles(recovery.totals(A.LOG, R, cs)), 'notes': R['notes'], 'pairs': R['pairs'], 'blank': R['blank'],
                   'people': [{**p, 'word': recovery.ROLES[p['role']]} for p in R['people'] if p['role'] != 'pet'], 'rules': recovery.RULES,
                   'settings': {k: R['settings'][k] for k in recovery.DEFAULTS}, 'labels': recovery.LABELS, 'first': recovery.DEFAULTS, 'parts': recovery.PARTS, 'exports': recovery.EXPORTS,
+                  'who_pays': getattr(recovery, 'WHO_PAYS', ''), 'spots': R.get('spots', []), 'areas': R['settings'].get('areas', {}),
+                  'lodging': {'source': recovery.lodging.SOURCE, 'choices': recovery.lodging.choices()} if hasattr(recovery, 'lodging') else None,
                   'rows': recovery.report(A.LOG, R, by, cs), 'stations': [[c, z['name']] for c, z in sorted(recovery.stations(A.LOG).items(), key=lambda x: x[1]['name'])]})
 
 
@@ -738,6 +760,17 @@ def recovery_trip(trip_id: str) -> str:
     R = _rec()
     d = recovery.trip_detail(A.LOG, R, trip_id, A.costs())
     return dumps({**d, 'choices': R['settings']['stops']} if d else None)
+
+
+def guards_short() -> str:
+    """The legs with too few bodyguards, by trip; [] while the Mac's code doesn't count them."""
+    return dumps(recovery.short_legs(A.LOG) if hasattr(recovery, 'short_legs') else [])
+
+
+def trip_joins(trip_id: str) -> str:
+    """What was joined to this trip, and the trip it could be joined to; null while the Mac's code can't."""
+    t = next((x for x in A.LOG.trips() if x['id'] == trip_id), None)
+    return dumps(A.LOG.trip_joins(t) if t and hasattr(A.LOG, 'set_trip_join') else None)
 
 
 def recovery_csv(by: str) -> str:

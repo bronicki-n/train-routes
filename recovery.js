@@ -1,7 +1,7 @@
 /* Log Editor's Recovery tab (25 Dec 2026): what riders and others pay back. The sums, the rules and the edits are recovery.py's, in the
    owner's private repository and shared with the Mac; here is only the page. */
 'use strict';
-const RV = {by: 'trips', trip: '', q: '', open: {}, all: false, from: '', to: '', add: ''};
+const RV = {by: 'trips', gain: false, trip: '', q: '', open: {}, all: false, from: '', to: '', add: ''};
 
 document.head.insertAdjacentHTML('beforeend', `<style>
 .rv-fares{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:6px 22px;margin:10px 0}
@@ -11,6 +11,8 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .rv-l{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 2px 32px}.rv-l button{min-height:36px;padding:4px 10px;border-radius:9px;border:1px solid var(--line);background:none;color:var(--ink2);font-size:13px;cursor:pointer}
 .rv-l button[aria-pressed=true]{background:var(--green,#2e7d5b);border-color:transparent;color:#fff}
 .rv-j{border-top:1px solid var(--line);padding:9px 0}.rv-j .r{display:flex;gap:12px;justify-content:space-between}.rv-j .r b:last-child{white-space:nowrap}.rv-j p{margin:3px 0 0;font-size:13.5px}
+tr:has(.rv-up)>td{background:rgba(61,220,151,.18)}.rv-l button.up{background:rgba(61,220,151,.18);border-color:#3ddc97;color:inherit}
+.rv-key{display:flex;gap:9px;align-items:center;margin:0 0 8px}.rv-key i{width:16px;height:16px;border-radius:4px;background:rgba(61,220,151,.25);border:1px solid #3ddc97;flex:none}.rv-key input,.rv-f input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none}
 #v-recovery details.panel>summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 </style>`);
 
@@ -27,22 +29,26 @@ function drawRecovery() {
   box.innerHTML = `<div class="fu-tiles">${d.tiles.map(([w, v, s]) => `<div><span>${esc(w)}</span><b>${esc(v)}</b><span>${esc(s)}</span></div>`).join('')}</div>
     ${d.notes.map(n => `<p class="warn" style="margin:6px 0">${esc(n)}</p>`).join('')}
     ${pan('fares', d.blank ? `Fares (${d.blank} needed)` : 'Fares', `<p class="muted">One fare a pair, good both ways, for one rider. The most used come first; an empty box is priced by the mile.</p>
-      <div class="rv-fares">${shown.map(r => `<label class="rv-f"><span><b>${esc(r.name)}</b><small>${r.riders ? `${r.riders} ticket${r.riders === 1 ? '' : 's'} · ${Math.round(r.miles).toLocaleString()} mi` : 'not used yet'}${r.fare == null ? ` · ${money(r.guess)} for now` : ''}</small></span>
+      <div class="rv-fares">${shown.map(r => `<label class="rv-f"><span><b>${esc(r.name)}</b><small>${r.riders ? `${r.riders} ticket${r.riders === 1 ? '' : 's'} · ${Math.round(r.miles).toLocaleString()} mi` : r.judy ? 'weighed against the car-miles' : 'not used yet'}${r.fare == null ? ` · ${money(r.guess)} for now` : ''}</small></span>
         <input data-rvf="${esc(r.a)}|${esc(r.b)}" inputmode="decimal" placeholder="$" class="${r.fare == null ? 'need' : ''}" value="${r.fare ?? ''}"></label>`).join('')}</div>
       ${shown.length < d.pairs.length ? `<button class="btn ghost" id="rv_more">Show all ${d.pairs.length}</button>` : ''}
       <h3 style="margin:12px 0 6px">Another pair</h3><div class="form"><label>From${pickSel('id="rv_a"', opts, RV.from)}</label><label>To${pickSel('id="rv_b"', opts, RV.to)}</label><label>Fare<input id="rv_n" inputmode="decimal" placeholder="$" value="${esc(RV.add)}"></label></div>
       <div class="row" style="margin-top:10px"><button class="btn" id="rv_save">Save fares</button></div>`)}
-    ${pan('people', 'Who pays', `<p class="muted">On Senate business everyone pays except Judy's family; on every other leg only the bodyguards do. Pets never pay. For single legs, pick a trip below.</p>
+    ${pan('people', 'Who pays', `<p class="muted">${esc(d.who_pays || '')} For single legs, pick a trip below.</p>
       <div class="rv-fares">${d.people.map(p => `<label class="rv-f"><span><b>${esc(p.name)}</b><small>${esc(p.word)} · pays on ${p.pays} of ${p.legs} legs</small></span>${pickSel(`data-rvp="${esc(p.name)}"`, Object.entries(d.rules), p.rule)}</label>`).join('')}</div>`)}
-    ${pan('rates', 'Rates', `<div class="form">${d.labels.map(([k, w]) => `<label>${esc(w)}<input data-rvr="${k}" inputmode="decimal" value="${d.settings[k]}"></label>`).join('')}</div>
+    ${d.lodging ? pan('rooms', 'Room rates', `<p class="muted">${esc(d.lodging.source)}. A night costs the average of two rates: at the last place before nightfall and the first after daybreak. These are the places in use; change the area if one is wrong.</p>
+      <div class="rv-fares">${d.spots.map(z => `<label class="rv-f"><span><b>${esc(z.place)}</b><small>${esc(z.label)} · ${z.rates.map(v => '$' + v).join(', ')}</small></span>${pickSel(`data-rva="${esc(z.place)}"`, [['', 'By the table'], ['standard', 'Standard rate'], ...d.lodging.choices.filter(c => c[0])], d.areas[z.place] || '')}</label>`).join('')}</div>`) : ''}
+    ${pan('rates', d.lodging ? 'Other rates' : 'Rates', `<div class="form">${d.labels.map(([k, w]) => `<label>${esc(w)}<input data-rvr="${k}" inputmode="decimal" value="${d.settings[k]}"></label>`).join('')}</div>
       <div class="row" style="margin-top:10px"><button class="btn" id="rv_rs">Save</button><button class="btn ghost" id="rv_rf">Back to the first figures</button></div>`)}
     <div class="row" style="margin:12px 0 8px">${segs('rv_by', ['trips', 'months', 'functions', 'legs'].map(k => [k, d.exports[k]]), RV.by)}
       ${pickSel('id="rv_x" aria-label="Export figures"', [['', 'Export figures…'], ...Object.entries(d.exports)], '')}</div>
+    <label class="rv-key"><i></i><span id="rv_gn"></span><input type="checkbox" id="rv_g"${RV.gain ? ' checked' : ''}>Show only these</label>
     <div class="panel wide" id="rv_t"></div><div id="rv_trip"></div>`;
   box.querySelectorAll('[data-rvo]').forEach(x => x.addEventListener('toggle', () => { RV.open[x.dataset.rvo] = x.open; }));
-  const rows = ['trips', 'legs'].includes(RV.by) ? [...d.rows].reverse() : d.rows, m = k => r => money(r[k]), n = k => r => r[k] ? money(r[k]) : '';
+  const up = d.rows.filter(r => r.net < 0); $('#rv_gn').textContent = `${up.length} of ${d.rows.length} turn a profit`; $('#rv_g').onchange = e => { RV.gain = e.target.checked; drawRecovery(); };
+  const base = RV.gain ? up : d.rows, rows = ['trips', 'legs'].includes(RV.by) ? [...base].reverse() : base, m = k => r => money(r[k]), n = k => r => r[k] ? money(r[k]) : '';
   const first = [d.exports[RV.by].slice(3).replace(/^./, c => c.toUpperCase()), r => r.label, {html: r => RV.by === 'trips' ? `<button class="lnk" data-rvt="${esc(r.id)}">${esc(r.label)}</button>` : RV.by === 'legs' ? legLink(r.id) + `<div class="muted">${esc(r.route)}</div>` : esc(r.label)}];
-  const back = ['Comes back', r => r.recovered, {n: 1, html: m('recovered')}], net = ['Left to pay', r => r.net, {n: 1, html: m('net')}], cost = ['Cost', r => r.cost, {n: 1, html: m('cost')}];
+  const back = ['Comes back', r => r.recovered, {n: 1, html: r => r.net < 0 ? `<b class="rv-up">${money(r.recovered)}</b>` : money(r.recovered)}], net = ['Left to pay', r => r.net, {n: 1, html: m('net')}], cost = ['Cost', r => r.cost, {n: 1, html: m('cost')}];
   grid($('#rv_t'), isDesk() ? [first, cost, ...d.parts.map(([k, w]) => [w, r => r[k], {n: 1, html: n(k)}]), back, net] : [first, cost, back], rows, {page: isDesk() ? 15 : 10});
   onSeg('rv_by', k => { RV.by = k; drawRecovery(); });
   $('#rv_x').onchange = e => { const k = e.target.value; e.target.value = ''; if (k) giveFile(`cost_recovery_${d.exports[k].toLowerCase().replace(/ /g, '_')}.csv`, '\ufeff' + J('recovery_csv', k)); };
@@ -59,6 +65,7 @@ function drawRecovery() {
   };
   $('#rv_a').onchange = e => { RV.from = e.target.value; }; $('#rv_b').onchange = e => { RV.to = e.target.value; }; $('#rv_n').oninput = e => { RV.add = e.target.value; };
   box.querySelectorAll('[data-rvp]').forEach(x => { x.onchange = () => edit('payer', {name: x.dataset.rvp, rule: x.value}, `${x.dataset.rvp}: ${d.rules[x.value].toLowerCase()}.`); });
+  box.querySelectorAll('[data-rva]').forEach(x => { x.onchange = () => edit('fare_area', {place: x.dataset.rva, area: x.value}, 'Saved.'); });
   $('#rv_rs').onclick = () => { const o = {}; let bad = false; box.querySelectorAll('[data-rvr]').forEach(x => { const v = x.value.replace(/[$,\s]/g, ''); if (v === '' || !(+v >= 0)) bad = true; o[x.dataset.rvr] = +v; });
     if (bad) toast('Every figure has to be a number, 0 or more.', true); else edit('recovery', {new: o}, 'Saved.'); };
   $('#rv_rf').onclick = () => box.querySelectorAll('[data-rvr]').forEach(x => { x.value = d.first[x.dataset.rvr]; });
@@ -72,15 +79,41 @@ function recoveryTrip(jump) {
   const words = [['fares', 'fares'], ['rooms', 'rooms'], ['cars', 'Senate, by the car-mile'], ['campaign', 'campaign']].filter(([k]) => t[k]).map(([k, w]) => `${w} ${usd(t[k])}`).join(' · ');
   box.innerHTML = `<div class="panel"><h2>${esc(d.label)}</h2><p>Cost ${usd(t.cost)} · comes back <b>${usd(t.recovered)}</b>${words ? `<br><span class="muted">${esc(words)}</span>` : ''}</p>
     ${d.runs.map(r => `<p class="muted">Campaign, ${esc(r.text)}: ${r.hours.toFixed(1)} hours, paid as ${r.paid_h}: ${usd(r.usd)}.</p>`).join('')}
+    ${d.legs && d.legs.length && d.legs[0].gain != null ? `<h3 style="margin:14px 0 4px">Legs</h3><div class="rv-l" style="margin-left:0">${d.legs.map(x => `<button type="button" data-leg="${esc(x.id)}" class="${x.gain > 0 ? 'up' : ''}" title="${esc(x.route)}: cost ${usd(x.cost)}, comes back ${usd(x.total)}">${esc(x.no)} ${x.gain > 0 ? '+' : '−'}${usd(Math.abs(x.gain))}</button>`).join('')}</div>` : ''}
     ${d.journeys.length ? `<h3 style="margin:14px 0 4px">Fares</h3>${d.journeys.map(j => `<div class="rv-j"><div class="r"><b>${esc(j.route)}</b><b>${j.n} × ${usd(j.usd)}</b></div>
       <p class="${j.blank ? 'warn' : 'muted'}">${esc(j.how)}</p><p class="muted">${esc(j.legs)}${j.skipped ? ` · skipped ${esc(j.skipped)}` : ''} · ${esc(j.who)}</p></div>`).join('')}` : ''}
-    ${d.who.length ? `<h3 style="margin:16px 0 4px">Who pays</h3><p class="muted">The box covers every leg of the trip that person rode. A leg's button changes that leg only.</p>${d.who.map((w, i) => `<div class="rv-w"><label><input type="checkbox" data-rvw="${i}" ${w.pays.length === w.legs.length ? 'checked' : ''}>${esc(w.name)}</label>
+    ${(d.judy || []).map(x => `<p class="muted" style="margin:10px 0 0">${esc(x)}</p>`).join('')}
+    ${d.rooms && d.rooms.length ? `<h3 style="margin:16px 0 4px">Rooms</h3>${d.rooms.map(r => `<div class="rv-j"><div class="r"><b>${esc(r.when)} · ${esc(r.route)}</b><b>${r.n} × ${usd(r.usd)}</b></div><p class="muted">${esc(r.how)}</p><p class="muted">${esc(r.who)}</p></div>`).join('')}` : ''}
+    ${d.who.length ? `<h3 style="margin:16px 0 4px">Who pays</h3><p class="muted">The box covers every leg of the trip that person rode. A leg's button changes that leg only.</p>${d.who.map((w, i) => `<div class="rv-w"><label><input type="checkbox" data-rvw="${i}" ${w.pays.length === w.legs.length ? 'checked' : ''}>${esc(w.name)}${w.assumed ? ` <span class="warn" style="font-weight:400">not listed on ${w.assumed}</span>` : ''}</label>
       <div class="rv-l">${w.legs.map(l => `<button type="button" data-rvl="${i}|${esc(l)}" aria-pressed="${w.pays.includes(l)}">${esc(legNo(l))}</button>`).join('')}${w.by_hand ? `<button type="button" data-rvb="${i}">Back to the rules</button>` : ''}</div></div>`).join('')}` : ''}
-    ${d.stops.length ? `<h3 style="margin:16px 0 4px">Stops</h3><div class="rv-fares">${d.stops.map(x => `<label class="rv-f"><span><b>${esc(x.place)}, ${x.minutes} min</b><small>after ${esc(legNo(x.after))} · ${x.new_fare ? 'starts a new fare' : 'skipped'}</small></span>${pickSel(`data-rvs="${esc(x.after)}"`, [['', 'By its length'], ['yes', 'New fare'], ['no', 'Ride on']], d.choices[x.after] || '')}</label>`).join('')}</div>` : ''}</div>`;
+    ${d.stops.length ? `<h3 style="margin:16px 0 4px">Stops</h3><p class="muted">Check the stops where a new fare starts. Those over ${d.stop_min || 30} minutes come checked.</p><div class="rv-fares">${d.stops.map(x => `<label class="rv-f"><span><b>${esc(x.place)}, ${x.minutes} min</b><small>after ${esc(legNo(x.after))} · ${x.new_fare ? 'starts a new fare' : 'skipped'}</small></span><input type="checkbox" data-rvs="${esc(x.after)}" data-auto="${x.auto ?? x.minutes > 30 ? 1 : ''}"${x.new_fare ? ' checked' : ''}> New fare</label>`).join('')}</div>` : ''}</div>`;
   box.querySelectorAll('[data-rvw]').forEach(x => { x.onchange = () => { const w = d.who[+x.dataset.rvw]; edit('pays', {legs: w.legs, name: w.name, pays: x.checked}, `${w.name} ${x.checked ? 'pays' : 'does not pay'} on this trip.`); }; });
   box.querySelectorAll('[data-rvl]').forEach(x => { x.onclick = () => { const [i, l] = x.dataset.rvl.split('|'), w = d.who[+i], now = x.getAttribute('aria-pressed') !== 'true'; edit('pays', {legs: [l], name: w.name, pays: now}, `${w.name} ${now ? 'pays' : 'does not pay'} on ${legNo(l)}.`); }; });
   box.querySelectorAll('[data-rvb]').forEach(x => { x.onclick = () => { const w = d.who[+x.dataset.rvb]; edit('pays', {legs: w.legs, name: w.name, pays: null}, `${w.name}: back to the rules.`); }; });
-  box.querySelectorAll('[data-rvs]').forEach(x => { x.onchange = () => edit('fare_stop', {leg: x.dataset.rvs, value: x.value}, 'Saved.'); });
+  box.querySelectorAll('[data-rvs]').forEach(x => { x.onchange = () => edit('fare_stop', {leg: x.dataset.rvs, value: x.checked === !!x.dataset.auto ? '' : x.checked ? 'yes' : 'no'}, 'Saved.'); });
   if (jump) box.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 VIEWS.recovery = renderRecovery;
+
+// ---------------------------------------------------------------- Rooms: legs short of bodyguards, put on here a leg or a trip at a time
+const roomLegsWas = roomLegs;
+roomLegs = function () {
+  roomLegsWas();
+  let box = $('#rguards'); if (!box) { $('#rorphans').insertAdjacentHTML('afterend', '<div id="rguards"></div>'); box = $('#rguards'); }
+  const ts = J('guards_short') || [], n = ts.reduce((a, t) => a + t.legs.length, 0);
+  box.innerHTML = n ? `<details class="panel"${RV.open.guards ? ' open' : ''}><summary>${n} leg${n === 1 ? '' : 's'} with too few bodyguards</summary><p class="muted">A leg's button adds the ones it lacks, as extra people. Recovery already counts them.</p>
+    ${ts.map((t, i) => `<div class="rv-w"><b>${esc(t.label)}</b><div class="rv-l" style="margin-left:0"><button type="button" data-rvg="${i}" aria-pressed="true">Whole trip</button>${t.legs.map((x, j) => `<button type="button" data-rvg="${i}|${j}" title="${esc(x.date)} · ${esc(x.route)}: ${esc(x.missing.join(', '))}">${esc(x.no)}</button>`).join('')}</div></div>`).join('')}</details>` : '';
+  const d = box.querySelector('details'); if (!d) return;
+  d.ontoggle = () => { RV.open.guards = d.open; };
+  box.onclick = e => { const b = e.target.closest('[data-rvg]'); if (!b) return; const [i, j] = b.dataset.rvg.split('|'), t = ts[+i]; edit('guards', {legs: j == null ? t.legs.map(x => x.id) : [t.legs[+j].id]}); };
+};
+
+// ---------------------------------------------------------------- Trips: a run that only carries the trip before it on
+const tripViewWas = tripView;
+tripView = function (id) {
+  tripViewWas(id);
+  const d = J('trip_joins', id), box = $('#tripview'); if (!d || !box || !(d.parts.length || d.before)) return;
+  box.insertAdjacentHTML('beforeend', `<div class="panel" id="tr_join">${d.parts.map(p => `<p>${esc(p.text)} counts as the end of this trip.</p><button class="btn ghost" data-tj="${esc(p.leg)}|">Make it its own trip</button>`).join('')}
+    ${d.before ? `<button class="btn ghost" data-tj="${esc(d.before.leg)}|1" title="This trip is the rest of the one before it">Join to ${esc(d.before.label)}</button>` : ''}</div>`);
+  $('#tr_join').onclick = e => { const b = e.target.closest('[data-tj]'); if (!b) return; const [leg, on] = b.dataset.tj.split('|'); edit('trip_join', {leg, join: !!on}, on ? 'Joined to the trip before it.' : 'A trip of its own now.'); };
+};
