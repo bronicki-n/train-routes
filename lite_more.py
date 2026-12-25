@@ -762,7 +762,8 @@ def person_more(name: str) -> str:
     return dumps({'name': name, 'shown': LOG.single_name(name), 'born': e['born'], 'died': e['died'], 'age': e['age_now'],
                   'companions': e['companions'][:25], 'roommates': e['roommates'][:15], 'co_threads': e['co_threads'][:15], 'family': fam,
                   'timeline': tl, 'car_miles': [[LOG.car_name(c), round(m)] for c, m in p['car_miles']], 'places': p['places'][:15],
-                  'last_seen': p['last_seen'], 'rooms': [[LOG.car_name(c), r, n] for c, r, n in rooms['rooms']] if rooms else [], 'rare': rare})
+                  'last_seen': p['last_seen'], 'rooms': [[LOG.car_name(c), r, n] for c, r, n in rooms['rooms']] if rooms else [],
+                  'beds': LOG.berth_text(LOG.berth_habits().get(e['name'], {})) if hasattr(LOG, 'berth_habits') else '', 'rare': rare})
 
 
 def cast() -> str:

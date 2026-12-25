@@ -691,8 +691,8 @@ def room_plan(leg_id: str) -> str:
         rooms = []
         for r in (LOG.car_rooms(code, l) if hasattr(LOG, 'car_layout') else LOG.car_rooms(code)):   # as the car was then
             a = assigned.get((code, r['room']))
-            rooms.append({'room': r['room'], 'kind': r['kind'], 'capacity': r['capacity'],
-                          'people': a.people if a else [], 'note': a.note if a and (code, r['room']) not in shut else '',
+            rooms.append({'room': r['room'], 'kind': LOG.room_kind(r) if hasattr(LOG, 'room_kind') else r['kind'],
+                          'berth': r.get('berth', ''), 'capacity': r['capacity'], 'people': a.people if a else [], 'note': a.note if a and (code, r['room']) not in shut else '',
                           'off': shut.get((code, r['room']))})
         known = {r['room'] for r in rooms}
         for (c, rm), a in sorted(assigned.items()):
@@ -700,6 +700,7 @@ def room_plan(leg_id: str) -> str:
                 rooms.append({'room': rm, 'kind': '(not on the plan)', 'capacity': 0, 'people': a.people, 'note': a.note})
         cars.append({'code': code, 'name': LOG.car_name(code), 'rooms': rooms,
                      'layout': LOG.layout_text(code, l) if hasattr(LOG, 'car_layout') else ''})
+    beds = LOG.berth_habits(leg_id) if hasattr(LOG, 'berth_habits') else {}      # lengthwise, widthwise, upper, lower
     prev = LOG.previous_room_leg(l)
     lab = lambda x: f'{x.leg_id} · {x.date} · {x.o.name} → {x.d.name}'
     return dumps({'id': leg_id, 'label': lab(l), 'service': l.service, 'new': leg_id in TENT,
@@ -711,6 +712,8 @@ def room_plan(leg_id: str) -> str:
                                'left_out': LOG.room_copy_left_out(prev.leg_id, leg_id)} if prev else None,
                   'sources': [{'id': x.leg_id, 'label': lab(x), 'rooms': len(LOG.rooms_for_leg(x.leg_id))}
                               for x in LOG.room_source_legs(l)[:15]],
+                  'beds': {p: {'text': LOG.berth_text(beds[p]), 'word': LOG.berth_word(beds[p])}
+                           for p in LOG.aboard(l) if p in beds},
                   'can_virtual': has('virtual'), 'can_shut': hasattr(LOG, 'set_off_limits')})
 
 
