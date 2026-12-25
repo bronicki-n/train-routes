@@ -796,7 +796,7 @@ def catering_all() -> str:
     if catering is None:
         return 'null'
     R = _rec()
-    return dumps({'tiles': catering.tiles(A.LOG, R), 'rules': catering.RULES_TEXT, 'labels': catering.LABELS, 'first': catering.DEFAULTS, 'modes': catering.MODES, 'staff': catering.STAFF,
+    return dumps({'tiles': catering.tiles(A.LOG, R), 'rules': catering.RULES_TEXT, 'change': getattr(catering, 'CHANGE_TEXT', ''), 'labels': catering.LABELS, 'first': catering.DEFAULTS, 'modes': catering.MODES, 'staff': catering.STAFF,
                   'switches': getattr(catering, 'SWITCHES', []), 'meal_modes': getattr(catering, 'MEAL_MODES', {}), 'stops': R['catering'].get('stops', []),
                   'settings': {k: R['catering']['settings'][k] for k in catering.DEFAULTS}, 'rows': catering.trip_rows(A.LOG, R)})
 
