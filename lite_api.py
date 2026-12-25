@@ -701,12 +701,14 @@ def room_plan(leg_id: str) -> str:
         cars.append({'code': code, 'name': LOG.car_name(code), 'rooms': rooms,
                      'layout': LOG.layout_text(code, l) if hasattr(LOG, 'car_layout') else ''})
     beds = LOG.berth_habits(leg_id) if hasattr(LOG, 'berth_habits') else {}      # lengthwise, widthwise, upper, lower
+    by_name = lambda names: sorted(names, key=LOG.name_key) if hasattr(LOG, 'name_key') else names
     prev = LOG.previous_room_leg(l)
     lab = lambda x: f'{x.leg_id} · {x.date} · {x.o.name} → {x.d.name}'
     return dumps({'id': leg_id, 'label': lab(l), 'service': l.service, 'new': leg_id in TENT,
                   'overnight': LOG.is_overnight(l),
-                  'people': LOG.people(l), 'virtual': LOG.virtual_people(leg_id), 'aboard': LOG.aboard(l),
-                  'unassigned': chk['unassigned'], 'issues': chk['issues'],
+                  'people': LOG.people(l), 'virtual': by_name(LOG.virtual_people(leg_id)),
+                  'aboard': [p for p in LOG.rooming_order(l) if p in set(LOG.aboard(l))] if hasattr(LOG, 'rooming_order')
+                  else LOG.aboard(l), 'unassigned': by_name(chk['unassigned']), 'issues': chk['issues'],
                   'assigned': {p: [c, rm] for p, (c, rm) in chk['assigned'].items()}, 'cars': cars,
                   'previous': {'id': prev.leg_id, 'label': lab(prev),
                                'left_out': LOG.room_copy_left_out(prev.leg_id, leg_id)} if prev else None,
