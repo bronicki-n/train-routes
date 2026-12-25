@@ -21,6 +21,10 @@ try:
     import energy                       # the Mac's Fuel tab (24 Dec 2026)
 except ImportError:
     energy = None
+try:
+    import recovery                     # the Mac's Recovery tab (25 Dec 2026)
+except ImportError:
+    recovery = None
 import legsync
 import lite_api as A
 import logkit as lk
@@ -368,7 +372,27 @@ def _op_family(LOG, do, view=0, name='', other='', kind='', me_first=True, key='
     return note
 
 
-OPS = {'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+def _op_fares(LOG, fares):
+    recovery.set_fares(LOG, [(a, b, None if v in (None, '') else float(v)) for a, b, v in fares])
+
+
+def _op_pays(LOG, legs, name, pays=None):
+    recovery.set_pays(LOG, legs, name, pays)
+
+
+def _op_payer(LOG, name, rule=''):
+    recovery.set_person(LOG, name, rule)
+
+
+def _op_fare_stop(LOG, leg, value=''):
+    recovery.set_stop(LOG, leg, value)
+
+
+def _op_recovery(LOG, new):
+    recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
+
+
+OPS = {'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -694,6 +718,32 @@ def costs_csv(kind: str) -> str:
     return costing.report_csv(A.LOG, kind, A.costs())
 
 
+# ------------------------------------------------------------------ Recovery: recovery.py's sums, tab and all
+def _rec():
+    return recovery.compute(A.LOG, A.MAP)
+
+
+def recovery_all(by: str = 'trips') -> str:
+    """The whole tab but one trip's part; null while the Mac's code has no recovery.py."""
+    if recovery is None:
+        return 'null'
+    R, cs = _rec(), A.costs()
+    return dumps({'tiles': recovery.tiles(recovery.totals(A.LOG, R, cs)), 'notes': R['notes'], 'pairs': R['pairs'], 'blank': R['blank'],
+                  'people': [{**p, 'word': recovery.ROLES[p['role']]} for p in R['people'] if p['role'] != 'pet'], 'rules': recovery.RULES,
+                  'settings': {k: R['settings'][k] for k in recovery.DEFAULTS}, 'labels': recovery.LABELS, 'first': recovery.DEFAULTS, 'parts': recovery.PARTS, 'exports': recovery.EXPORTS,
+                  'rows': recovery.report(A.LOG, R, by, cs), 'stations': [[c, z['name']] for c, z in sorted(recovery.stations(A.LOG).items(), key=lambda x: x[1]['name'])]})
+
+
+def recovery_trip(trip_id: str) -> str:
+    R = _rec()
+    d = recovery.trip_detail(A.LOG, R, trip_id, A.costs())
+    return dumps({**d, 'choices': R['settings']['stops']} if d else None)
+
+
+def recovery_csv(by: str) -> str:
+    return dumps(recovery.report_csv(A.LOG, _rec(), by))
+
+
 # ------------------------------------------------------------------ Trips, whole
 def trip_more(trip_id: str) -> str:
     """The Mac's extra lines for a trip: rare mileage, fallen flags, layovers in it and the cars that came and went."""
@@ -939,7 +989,7 @@ def jump(tabs_json: str, query: str) -> str:
 
 # ------------------------------------------------------------------ Sandbox: scenarios on this device only
 SB = {'key': None, 'log': None, 'map': None}
-SB_KEEP = ('train_log.csv', 'layover_overrides.csv', 'trip_names.csv', 'cost_overrides.csv', 'leg_functions.csv', 'promoted.json')
+SB_KEEP = ('train_log.csv', 'layover_overrides.csv', 'trip_names.csv', 'cost_overrides.csv', 'leg_functions.csv', 'fares.csv', 'fare_payers.csv', 'promoted.json')
 
 
 def _sb_dir(name: str) -> str:
