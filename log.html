@@ -215,7 +215,7 @@ body.desk .legsplit{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr)}bod
     <div id="mlegend" style="margin-top:12px"></div>
   </section>
   <section id="v-rooms" hidden>
-    <div id="rorphans"></div>
+    <div id="rclean"></div><div id="rorphans"></div>
     <div class="chips" id="rperiod" role="group" aria-label="Period"></div><p class="muted" id="rsum"></p>
     <div class="split"><div id="rlegs"></div><div id="rplan"><p class="muted">Pick a leg.</p></div></div>
   </section>
@@ -741,16 +741,16 @@ function nowIso() {
 async function record(r) {
   const list = Array.isArray(r) ? r : (r ? [r] : []);
   if (!list.length) return false;
-  const dev = settings().device, t0 = Date.now(), d = new Date(), made = nowIso();
+  const dev = settings().device, t0 = Date.now(), d = new Date(), made = nowIso(), paths = [];
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
   for (let i = 0; i < list.length; i++) {
     const seq = t0 + i;
     Object.assign(list[i], {v: 1, device: dev, seq, made, base_rev: (META.rev && META.rev.rev) || 0});
     const path = `outbox/${dev}/${stamp}-${seq}.json`;
-    await dbPut('queue', path, {path, rec: list[i]});
+    await dbPut('queue', path, {path, rec: list[i]}); paths.push(path);
   }
   await refreshAll();
-  return true;
+  return paths;
 }
 // The Commit button (owner, 7 Dec 2026): edits wait on this device, shown as if in the log, until Commit sends them
 // all to GitHub as one commit; GitHub's take-in job then runs once for the session. A Commit that can't get through
@@ -1017,8 +1017,67 @@ function renderRoomOrphans() {
     <h2 style="margin:0">Orphaned &amp; non-overnight room assignments (${items.length} leg${items.length === 1 ? '' : 's'} · ${totalR} room${totalR === 1 ? '' : 's'}${totalV ? ` · ${totalV} virtual` : ''})</h2>
     <button class="btn" data-rprune="*">Prune all (${items.length})</button></div>${rows}</div>`;
 }
+// clean-up: rooms and people that aren't on their leg (owner, 24 Dec 2026): just the rooms, or just the people, at once
+let CLEANED = null;                 // the last clean-up, for Undo while it's still only on this device
+const manyR = (n, one, more) => `${n} ${n === 1 ? one : more || one + 's'}`;
+function strayGroups() {
+  const cars = new Map(), people = new Map();
+  for (const s of JSON.parse(api.room_strays ? api.room_strays() : '[]')) {
+    for (const r of s.rooms) { const g = cars.get(r.car) || {name: r.car_name, n: 0, legs: new Set(), why: new Set(), virtual: 0}; g.n++; g.legs.add(s.id); g.why.add(r.why); g.virtual += r.virtual; cars.set(r.car, g); }
+    for (const p of s.people) { const g = people.get(p.name) || {n: 0, legs: new Set(), at: []}; g.n++; g.legs.add(s.id); g.at.push(`${s.id} (${p.car_name} ${p.room})`); people.set(p.name, g); }
+  }
+  return {cars, people};
+}
+async function cleanRooms(leg, args) {
+  const recs = JSON.parse(api.rooms_change(leg, 'clean', JSON.stringify(args))); if (!recs.length) return;
+  const n = new Set(recs.filter(r => r.file === 'rooms').map(r => r.key)).size, what = args.rooms ? manyR(n, 'room') : `people from ${manyR(n, 'room')}`;
+  CLEANED = {what}; const paths = await record(recs); CLEANED.paths = paths; await renderClean();
+}
+async function renderClean() {
+  const box = $('#rclean'); if (!box || !api) return;
+  const {cars, people} = strayGroups(), legs = new Set([...cars.values()].flatMap(g => [...g.legs])), rooms = [...cars.values()].reduce((a, g) => a + g.n, 0);
+  if (CLEANED && CLEANED.paths) { const have = new Set(await dbKeys('queue')); if (!CLEANED.paths.every(p => have.has(p))) CLEANED = null; }      // committed, or taken back in Sync
+  const undo = CLEANED && CLEANED.paths ? `<button class="btn ghost" id="rcl_undo">Undo (${esc(CLEANED.what)})</button>` : '';
+  const text = [rooms ? `${manyR(rooms, 'room')} on ${manyR(legs.size, 'leg')} aren't on the train (${esc([...cars.values()].map(g => g.name).join(', '))})` : '',
+    people.size ? `${manyR(people.size, 'person', 'people')} in a room but not aboard (${esc([...people.keys()].slice(0, 4).join(', '))}${people.size > 4 ? ' …' : ''})` : ''].filter(Boolean).join(' · ');
+  box.innerHTML = text || undo ? `<div class="panel" style="border-color:var(--amber)"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span style="flex:1;min-width:180px">${text || 'Every room and everyone in one is on their leg.'}</span>
+    <span class="row" style="gap:6px">${undo}${text ? '<button class="btn" id="rcl_open">Clean up…</button>' : ''}</span></div></div>` : '';
+  if ($('#rcl_open')) $('#rcl_open').onclick = openClean;
+  if ($('#rcl_undo')) $('#rcl_undo').onclick = async () => { const c = CLEANED; CLEANED = null; for (const p of c.paths) await dbDel('queue', p); await refreshAll(); };
+}
+function openClean() {
+  const {cars, people} = strayGroups();
+  const why = {car: 'not in the consist', room: 'the car had no such room then'};
+  const line = (kind, k, head, sub) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 0"><input type="checkbox" data-cl="${kind}" value="${esc(k)}" checked><span style="min-width:0"><b>${head}</b><span class="muted" style="display:block;overflow-wrap:anywhere">${sub}</span></span></label>`;
+  $('#formbody').oninput = null;
+  $('#formbody').innerHTML = `<h2>Clean up rooms</h2>
+    ${cars.size ? `<h3 style="margin:10px 0 2px">Rooms that aren't on the leg</h3><div>${[...cars].map(([c, g]) => line('rooms', c, `${esc(g.name)}: ${manyR(g.n, 'room')} on ${manyR(g.legs.size, 'leg')}`, esc([...g.why].map(w => why[w]).join(' or ') + ' · ' + [...g.legs].map(x => x.split('_')[0]).join(', ')))).join('')}</div>
+      ${[...cars.values()].some(g => g.virtual) ? '<label class="muted" style="display:flex;gap:10px;padding:4px 0"><input type="checkbox" id="cl_virt"><span>Also take the virtual people in them off those legs (unticked: they stay aboard, without a room)</span></label>' : ''}
+      <button class="btn" data-clgo="rooms" style="margin-top:6px"></button>` : ''}
+    ${people.size ? `<h3 style="margin:16px 0 2px">People who aren't on the leg</h3><div>${[...people].map(([p, g]) => line('people', p, `${esc(p)}: in a room on ${manyR(g.legs.size, 'leg')}`, esc(g.at.join(', ')))).join('')}</div>
+      <button class="btn" data-clgo="people" style="margin-top:6px"></button>` : ''}
+    <div class="row" style="margin-top:14px"><button class="btn ghost" id="cl_close">Close</button></div>`;
+  const picked = kind => [...document.querySelectorAll(`#formbody [data-cl=${kind}]:checked`)].map(x => x.value);
+  const label = () => document.querySelectorAll('#formbody [data-clgo]').forEach(b => { const k = b.dataset.clgo, n = picked(k).reduce((a, x) => a + (k === 'rooms' ? cars : people).get(x).n, 0);
+    b.disabled = !n; b.textContent = k === 'rooms' ? `Remove ${manyR(n, 'room')}` : `Remove from ${manyR(n, 'room')}`; });
+  label(); $('#formbody').oninput = label;
+  $('#cl_close').onclick = () => $('#formdlg').close();
+  document.querySelectorAll('#formbody [data-clgo]').forEach(b => b.onclick = async () => { const k = b.dataset.clgo, v = picked(k), virt = !!($('#cl_virt') && $('#cl_virt').checked);
+    $('#formdlg').close(); await cleanRooms('*', k === 'rooms' ? {rooms: v, virtual: virt} : {people: v}); if ([...Object.values(strayGroups())].some(m => m.size)) openClean(); });
+  if (!$('#formdlg').open) $('#formdlg').showModal();
+}
+function legCleanBox(id) {
+  const s = JSON.parse(api.room_strays ? api.room_strays(id) : '[]')[0]; if (!s) return '';
+  const chip = (text, attr) => `<span class="chip">${esc(text)}<button ${attr} aria-label="Remove ${esc(text)}">×</button></span>`, virt = s.rooms.reduce((a, r) => a + r.virtual, 0), who = new Set(s.people.map(p => p.name)).size;
+  return `<div style="margin:10px 0;padding:8px 10px;border:1px solid var(--amber);border-radius:6px">
+    ${s.rooms.length ? `<div><b>Rooms not on this leg</b><div>${s.rooms.map(r => chip(`${r.car_name} ${r.room} · ${r.people.join(', ') || r.note || 'empty'}`, `data-rcl="${esc(JSON.stringify({rooms: [[r.car, r.room]]}))}"`)).join('')}</div>
+      <div class="row" style="gap:6px;margin-top:6px"><button class="btn" data-rcl='{"rooms":true}'>Remove ${manyR(s.rooms.length, 'room')}</button>${virt ? `<button class="btn ghost" data-rcl='{"rooms":true,"virtual":true}'>Remove with ${manyR(virt, 'virtual person', 'virtual people')}</button>` : ''}</div></div>` : ''}
+    ${s.people.length ? `<div style="${s.rooms.length ? 'margin-top:10px' : ''}"><b>In a room, but not on this leg</b><div>${s.people.map(p => chip(`${p.name} · ${p.car_name} ${p.room}`, `data-rcl="${esc(JSON.stringify({people: [p.name]}))}"`)).join('')}</div>
+      <div class="row" style="gap:6px;margin-top:6px"><button class="btn" data-rcl='{"people":true}'>Remove ${manyR(who, 'person', 'people')}</button></div></div>` : ''}</div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-rcl]'); if (b) cleanRooms(RLEG, JSON.parse(b.dataset.rcl)); });
 function renderRooms() {
-  renderRoomOrphans();
+  renderClean(); renderRoomOrphans();
   const per = JSON.parse(api.room_periods());
   let want = localStorage.getItem('lite.rperiod');
   if (!per.some(p => p.key === want)) want = (per[per.length - 1] || {}).key || '';
@@ -1058,7 +1117,8 @@ function roomPlan() {
     return `<div class="${off.length ? 'warn' : 'usual'}" title="Who has had this room most often, of this leg's rooms${off.length ? '; * not in it now' : ''}">usually: ${rs.map(n => esc(short(n)) + (off.includes(n) ? '*' : '')).join(', ')}</div>`; };
   const sugg = Object.entries(U.suggest), nUsual = Object.keys(U.usual).length;
   const inUsual = Object.entries(U.usual).filter(([n, u]) => (p.assigned[n] || []).join(' ') === u.car + ' ' + u.room).length;
-  const issues = p.issues.map(i => `<div class="${i.level === 'error' ? 'err' : 'warn'}">${esc(i.message)}</div>`).join('');
+  const cleanBox = p.overnight === false ? '' : legCleanBox(p.id);
+  const issues = p.issues.filter(i => !(cleanBox && i.stray)).map(i => `<div class="${i.level === 'error' ? 'err' : 'warn'}">${esc(i.message)}</div>`).join('');
   const cars = p.cars.map(c => `<div class="panel"><h2>${esc(c.name)} <span class="muted">${esc(c.code)}</span></h2>${c.layout ? `<p class="muted">${esc(c.layout[0].toUpperCase() + c.layout.slice(1))}</p>` : ''}<table><tbody>
     ${c.rooms.map(r => `<tr><td><b>${esc(r.room)}</b><div class="muted">${esc(r.kind)}${r.capacity ? ' · ' + r.capacity : ''}</div>${regulars(c.code, r.room)}</td>
       <td>${r.people.map(n => `<span class="chip">${esc(n)}</span>`).join('') || '<span class="muted">empty</span>'}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td>
@@ -1068,6 +1128,7 @@ function roomPlan() {
     ${p.overnight === false ? `<div class="row" style="margin:10px 0;padding:8px 10px;border:1px solid var(--amber);border-radius:6px;justify-content:space-between;align-items:center">
       <span class="warn">This leg is not overnight, so its room assignments are orphaned.</span>
       <div class="row" style="gap:6px"><button class="btn" data-rprune="${esc(p.id)}">Prune rooms</button><button class="btn ghost" data-leg="${esc(p.id)}">Open leg</button></div></div>` : ''}
+    ${cleanBox}
     <div class="row" style="margin:10px 0">
       ${p.previous ? `<button class="btn" data-rcopy="${esc(p.previous.id)}">Copy from ${esc(p.previous.id)}</button>` : ''}
       ${p.sources.length ? `<select id="rsrc" aria-label="Copy rooms from a leg with the same cars"><option value="">Copy from a leg with the same cars (${p.sources.length})…</option>

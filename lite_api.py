@@ -665,6 +665,20 @@ def room_orphans() -> str:
     return dumps(out)
 
 
+def room_strays(leg_id: str = '') -> str:
+    """Rooms and people that aren't on their leg (one leg, or all), for the clean-up; [] until the Mac's code has it."""
+    if not hasattr(LOG, 'clean_rooms'):
+        return '[]'
+    out = []
+    for s in LOG.room_strays([leg_id] if leg_id else None):
+        virt = set(LOG.virtual_people(s['leg_id']))
+        out.append({'id': s['leg_id'],
+                    'rooms': [{**r, 'car_name': LOG.car_name(r['car']), 'virtual': sum(1 for p in r['people'] if p in virt)}
+                              for r in s['rooms']],
+                    'people': [{**p, 'car_name': LOG.car_name(p['car'])} for p in s['people']]})
+    return dumps(out)
+
+
 def room_plan(leg_id: str) -> str:
     """Everything the Rooms tab shows for one leg: each car's rooms in order with who is in them, who still needs a
     room, the problems, extra (virtual) people, and the legs it can copy rooms from."""
@@ -723,7 +737,7 @@ def _diff(file: str, before: dict, after: dict) -> list:
 def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
     """Run one of the Rooms tab's own operations on the engine (set a room, copy from a leg, clear, prune, add or remove an
     extra person) without saving, and return the change records that do the same. ops: set {car, room, names, note},
-    copy {from}, clear, prune ({leg_ids} or leg_id=='*' for all), add_virtual {name}, remove_virtual {name}, suggest {names (or all)}."""
+    copy {from}, clear, clean {rooms, people, virtual}, prune ({leg_ids} or leg_id=='*' for all), add_virtual {name}, remove_virtual {name}, suggest {names (or all)}."""
     a = json.loads(args_json or '{}')
     rows_r = lambda: {k: v for k, v in _keyed('rooms', [r.row() for r in LOG.rooms]).items()
                       if (v.get('occupants') or v.get('note'))}
@@ -753,6 +767,10 @@ def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
             LOG.copy_rooms(a['from'], leg_id)
         elif op == 'clear':
             LOG.clear_rooms(leg_id)
+        elif op == 'clean':              # rooms / people: true for all, or a list (car code, [car, room]; names)
+            pick = lambda v: v if v is True else {tuple(x) if isinstance(x, list) else x for x in (v or [])}
+            LOG.clean_rooms(None if leg_id == '*' else [leg_id], rooms=pick(a.get('rooms')), people=pick(a.get('people')),
+                            drop_virtual=bool(a.get('virtual')), save=False)
         elif op == 'prune':
             want = None if (leg_id == '*' or not leg_id) else set(a.get('leg_ids') or [leg_id])
             targets = [it for it in _prunable_rooms() if want is None or it['leg_id'] in want]
