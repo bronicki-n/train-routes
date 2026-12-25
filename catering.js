@@ -49,6 +49,7 @@ function cateringTrip(d, jump) {
   const idle = x => !x.has && !x.labor && !x.hand && !x.staff_hand, rest = t.legs.filter(idle).length, modes = Object.entries(d.modes), staff = Object.entries(d.staff);
   box.innerHTML = `<div class="panel"><h2>${esc(t.label)}</h2><p>Food ${usd2(t.food)} · labor ${usd2(t.labor)} · comes back <b>${usd2(t.back)}</b></p>
     ${t.runs.map(r => `<p class="muted">${esc(r.text)}${r.assumed.length ? ' · <span class="warn">needs a room</span>' : ''}</p>`).join('')}
+    ${typeof porterRow === 'function' ? porterRow(t.porters) : ''}
     <div class="row" style="gap:6px;margin:8px 0">${t.missing.length ? `<button class="btn" id="ct_add">Add the porters to ${t.missing.length} leg${t.missing.length === 1 ? '' : 's'}</button>` : ''}
       <label style="display:flex;gap:8px;align-items:center">Whole trip${pickSel('id="ct_all"', [['-', 'Fed by…'], ...modes], '-')}</label></div>
     ${t.legs.filter(x => CT.all || !idle(x)).map(x => `<div class="ct-l"><div><b>${legLink(x.id)}</b> ${esc(x.date)} · ${esc(x.route)} · ${esc(x.time)}<small>${esc([x.table ? '' : x.meals, `${x.heads} aboard`, x.staff, x.hand ? 'set by hand' : x.auto && 'by the rules ' + x.auto].filter(Boolean).join(' · '))}</small></div>

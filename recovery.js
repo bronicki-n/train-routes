@@ -110,6 +110,47 @@ roomLegs = function () {
   box.onclick = e => { const b = e.target.closest('[data-rvg]'); if (!b) return; const [key, i, j] = b.dataset.rvg.split('|'), t = sets.find(x => x[0] === key)[1][+i]; edit(key, {legs: j == null ? t.legs.map(x => x.id) : [t.legs[+j].id]}); };
 };
 
+// ---------------------------------------------------------------- Virtual people from one leg to another, and porters on and off by leg
+const porterRow = (row, here = '') => !row || !row.length ? '' : `<div class="rv-l pt-row" style="margin:8px 0 0"><span class="muted">Porters on:</span>${row.map(x => `<button type="button" data-ptl="${esc(x.id)}|${x.on ? '' : 1}" aria-pressed="${x.on}" title="${esc(x.text)}"${x.id === here ? ' class="here"' : ''}>${esc(x.no)}</button>`).join('')}
+  ${row.length > 1 && !row.every(x => x.on) ? `<button type="button" class="lnk" data-ptl="${esc(row.filter(x => !x.on).map(x => x.id).join(','))}|1">Whole trip</button>` : ''}${row.length > 1 && row.some(x => x.on) ? `<button type="button" class="lnk" data-ptl="${esc(row.filter(x => x.on).map(x => x.id).join(','))}|">None</button>` : ''}</div>`;
+document.addEventListener('click', e => {
+  const p = e.target.closest('[data-ptl]'); if (p) { const [ids, on] = p.dataset.ptl.split('|'); p.disabled = true; edit('porters_set', {legs: ids.split(','), on: !!on}).then(ok => { if (!ok) p.disabled = false; }); }
+  const v = e.target.closest('[data-vsy]'); if (v) { v.disabled = true; edit('virtual_sync', JSON.parse(v.dataset.vsy)); }
+  const o = e.target.closest('[data-vsync]'); if (o) openSync(o.dataset.vsync);
+});
+const vsy = (leg, names) => esc(JSON.stringify({leg, names}));
+const roomPlanWas = roomPlan;
+roomPlan = function () {
+  roomPlanWas();
+  const d = RLEG && $('#rplan .panel') && J('leg_extras', RLEG); if (!d) return;
+  $('#rplan .panel').insertAdjacentHTML('beforeend', `<div id="rsync" style="margin-top:8px">${d.missing.length ? `<b>On ${esc(legNo(d.from))}, not here:</b> ${d.missing.map(n => `<button class="chip sugchip" data-vsy="${vsy(RLEG, [n])}" title="Add ${esc(n)} to this leg">+ ${esc(n)}</button>`).join('')}
+    ${d.missing.length > 1 ? `<button class="btn ghost" data-vsy="${vsy(RLEG, d.missing)}">Add all ${d.missing.length}</button>` : ''}` : ''}
+    <button class="btn ghost" data-vsync="${esc(RLEG)}">Sync from another leg…</button>${porterRow(d.porters, RLEG)}</div>`);
+};
+function openSync(to) {
+  const S = {b: to, a: '', off: new Set(), said: ''};
+  const draw = () => {
+    const d = J('leg_extras', S.b, S.a); if (!d) return; S.a = d.from;
+    const cur = LEGS.find(l => l.id === S.b), trip = cur && cur.trip ? LEGS.filter(l => l.trip === cur.trip).map(l => l.id) : [S.b], next = trip[trip.indexOf(S.b) + 1];
+    const name = id => { const l = LEGS.find(x => x.id === id); return l ? `${legNo(id)} · ${l.date} · ${l.from} → ${l.to}` : legNo(id); }, on = d.missing.filter(n => !S.off.has(n));
+    $('#formbody').oninput = null;
+    $('#formbody').innerHTML = `<h2>Sync virtual people</h2>
+      <label style="display:block;margin-top:8px">From leg${pickSel('id="vs_a" style="display:block;width:100%;box-sizing:border-box"', [...(d.from ? [] : [['', 'Pick a leg']]), ...(d.from && !d.from_legs.some(x => x[0] === d.from) ? [[d.from, `${name(d.from)} (0)`]] : []), ...d.from_legs.map(([i, n]) => [i, `${name(i)} (${n})`])], S.a)}</label>
+      <label style="display:block;margin-top:8px">To leg${pickSel('id="vs_b" style="display:block;width:100%;box-sizing:border-box"', [...LEGS].reverse().map(l => [l.id, name(l.id)]), S.b)}</label>
+      <div style="margin:12px 0">${S.a === S.b ? '<p class="muted">Pick two different legs.</p>' : d.missing.length ? `<p>Virtual on ${esc(legNo(S.a))}, not on ${esc(legNo(S.b))}:</p>${d.missing.map(n => `<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" data-vsn="${esc(n)}"${S.off.has(n) ? '' : ' checked'}>${esc(n)}</label>`).join('')}`
+        : S.a ? `<p class="muted">Everybody virtual on ${esc(legNo(S.a))} is on ${esc(legNo(S.b))}.</p>` : '<p class="muted">Pick the leg to bring them from.</p>'}</div>
+      ${S.said ? `<p class="ok">${esc(S.said)}</p>` : ''}
+      <div class="row"><button class="btn" id="vs_go"${on.length ? '' : ' disabled'}>${on.length ? `Add ${manyR(on.length, 'person', 'people')} to ${esc(legNo(S.b))}` : 'Nobody to add'}</button>${next ? `<button class="btn ghost" id="vs_next">Next: ${esc(legNo(S.b))} to ${esc(legNo(next))}</button>` : ''}<button class="btn ghost" id="vs_x">Close</button></div>`;
+    $('#vs_a').onchange = e => { S.a = e.target.value; S.off.clear(); S.said = ''; draw(); };
+    $('#vs_b').onchange = e => { S.b = e.target.value; S.off.clear(); S.said = ''; draw(); };
+    document.querySelectorAll('[data-vsn]').forEach(x => { x.onchange = () => { x.checked ? S.off.delete(x.dataset.vsn) : S.off.add(x.dataset.vsn); draw(); }; });
+    $('#vs_go').onclick = async () => { $('#vs_go').disabled = true; if (await edit('virtual_sync', {leg: S.b, names: on})) S.said = `${on.join(', ')} added to ${legNo(S.b)}.`; draw(); };
+    if (next) $('#vs_next').onclick = () => { S.a = S.b; S.b = next; S.off.clear(); S.said = ''; draw(); };
+    $('#vs_x').onclick = () => $('#formdlg').close();
+  };
+  draw(); if (!$('#formdlg').open) $('#formdlg').showModal();
+}
+
 // ---------------------------------------------------------------- Trips: a run that only carries the trip before it on
 const tripViewWas = tripView;
 tripView = function (id) {

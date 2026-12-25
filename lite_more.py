@@ -406,6 +406,17 @@ def _op_porters(LOG, legs):
     return f'{n} porter{"" if n == 1 else "s"} added.'
 
 
+def _op_porters_set(LOG, legs, on):
+    for i in legs:
+        _known_leg(i)
+    return catering.porters_said(LOG, legs, bool(on), catering.set_porters(LOG, legs, bool(on), A.MAP))
+
+
+def _op_virtual_sync(LOG, leg, names):
+    LOG.set_aboard([leg], names, True, True)
+    return f'{", ".join(names)} added to {LOG.no(leg)}.'
+
+
 def _op_catering(LOG, new):
     catering.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
@@ -430,7 +441,7 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -785,6 +796,18 @@ def recovery_trip(trip_id: str) -> str:
 def guards_short() -> str:
     """The legs with too few bodyguards, by trip; [] while the Mac's code doesn't count them."""
     return dumps(recovery.short_legs(A.LOG) if hasattr(recovery, 'short_legs') else [])
+
+
+def leg_extras(leg: str, src: str = '') -> str:
+    """For one leg: {'from': the leg its missing virtual people are on, 'missing': [names], 'from_legs': [[leg, how many]], 'porters': the trip's
+    legs to switch porters on}; null while the Mac's code has none of this."""
+    LOG = A.LOG
+    if not hasattr(LOG, 'virtual_missing'):
+        return 'null'
+    src = src or LOG.virtual_source(leg)
+    ids = [l.leg_id for l in (LOG.trip_of(leg) or {}).get('legs', [])] or [leg]
+    return dumps({'from': src, 'missing': LOG.virtual_missing(src, leg) if src else [], 'from_legs': [[l.leg_id, n] for l in reversed(LOG.legs) for n in [len(LOG.virtual_people(l.leg_id))] if n],
+                  'porters': catering.porter_row(LOG, ids) if hasattr(catering, 'porter_row') else []})
 
 
 def porters_short() -> str:
