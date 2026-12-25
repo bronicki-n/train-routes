@@ -589,6 +589,7 @@ function openLeg(id) {
       <button class="btn ghost" data-act="room" data-id="${esc(id)}">+ Room</button><button class="btn ghost" data-act="thread" data-id="${esc(id)}">+ Thread</button>
       <button class="btn ghost" data-act="header" data-id="${esc(id)}" title="Open this leg in Post headers (Consist header)">Consist header</button>
       <button class="btn ghost" data-act="studio" data-id="${esc(id)}">Waypoint studio${d.timing_n ? ` (${d.timing_n})` : ''}</button>
+      ${canBulk() ? `<button class="btn ghost" data-bulk="${esc(id)}" title="Give several legs in a row the same consist">Cars on several legs…</button>` : ''}
       <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
     <div class="kv">${kv('Number before', L.l_old)}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
@@ -1040,7 +1041,7 @@ async function renderClean() {
   const undo = CLEANED && CLEANED.paths ? `<button class="btn ghost" id="rcl_undo">Undo (${esc(CLEANED.what)})</button>` : '';
   const text = [rooms ? `${manyR(rooms, 'room')} on ${manyR(legs.size, 'leg')} aren't on the train (${esc([...cars.values()].map(g => g.name).join(', '))})` : '',
     people.size ? `${manyR(people.size, 'person', 'people')} in a room but not aboard (${esc([...people.keys()].slice(0, 4).join(', '))}${people.size > 4 ? ' …' : ''})` : ''].filter(Boolean).join(' · ');
-  box.innerHTML = text || undo ? `<div class="panel" style="border-color:var(--amber)"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span style="flex:1;min-width:180px">${text || 'Every room and everyone in one is on their leg.'}</span>
+  box.innerHTML = text || undo ? `<div class="panel" style="border-color:var(--amber)"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span style="flex:1;min-width:180px">${text || (CLEANED && CLEANED.shut ? 'Last change to the rooms' : 'Every room and everyone in one is on their leg.')}</span>
     <span class="row" style="gap:6px">${undo}${text ? '<button class="btn" id="rcl_open">Clean up…</button>' : ''}</span></div></div>` : '';
   if ($('#rcl_open')) $('#rcl_open').onclick = openClean;
   if ($('#rcl_undo')) $('#rcl_undo').onclick = async () => { const c = CLEANED; CLEANED = null; for (const p of c.paths) await dbDel('queue', p); await refreshAll(); };
@@ -1052,7 +1053,7 @@ function openClean() {
   $('#formbody').oninput = null;
   $('#formbody').innerHTML = `<h2>Clean up rooms</h2>
     ${cars.size ? `<h3 style="margin:10px 0 2px">Rooms that aren't on the leg</h3><div>${[...cars].map(([c, g]) => line('rooms', c, `${esc(g.name)}: ${manyR(g.n, 'room')} on ${manyR(g.legs.size, 'leg')}`, esc([...g.why].map(w => why[w]).join(' or ') + ' · ' + [...g.legs].map(x => x.split('_')[0]).join(', ')))).join('')}</div>
-      ${[...cars.values()].some(g => g.virtual) ? '<label class="muted" style="display:flex;gap:10px;padding:4px 0"><input type="checkbox" id="cl_virt"><span>Also take the virtual people in them off those legs (unticked: they stay aboard, without a room)</span></label>' : ''}
+      ${[...cars.values()].some(g => g.virtual) ? '<label class="muted" style="display:flex;gap:10px;padding:4px 0"><input type="checkbox" id="cl_virt" style="flex:none;width:20px;height:20px"><span>Also take the virtual people in them off those legs (unticked: they stay aboard, without a room)</span></label>' : ''}
       <button class="btn" data-clgo="rooms" style="margin-top:6px"></button>` : ''}
     ${people.size ? `<h3 style="margin:16px 0 2px">People who aren't on the leg</h3><div>${[...people].map(([p, g]) => line('people', p, `${esc(p)}: in a room on ${manyR(g.legs.size, 'leg')}`, esc(g.at.join(', ')))).join('')}</div>
       <button class="btn" data-clgo="people" style="margin-top:6px"></button>` : ''}
@@ -1121,8 +1122,8 @@ function roomPlan() {
   const issues = p.issues.filter(i => !(cleanBox && i.stray)).map(i => `<div class="${i.level === 'error' ? 'err' : 'warn'}">${esc(i.message)}</div>`).join('');
   const cars = p.cars.map(c => `<div class="panel"><h2>${esc(c.name)} <span class="muted">${esc(c.code)}</span></h2>${c.layout ? `<p class="muted">${esc(c.layout[0].toUpperCase() + c.layout.slice(1))}</p>` : ''}<table><tbody>
     ${c.rooms.map(r => `<tr><td><b>${esc(r.room)}</b><div class="muted">${esc(r.kind)}${r.capacity ? ' · ' + r.capacity : ''}</div>${regulars(c.code, r.room)}</td>
-      <td>${r.people.map(n => `<span class="chip">${esc(n)}</span>`).join('') || '<span class="muted">empty</span>'}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td>
-      <td class="n"><button class="btn ghost" data-setroom="${esc(c.code)}|${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`).join('');
+      <td>${r.off != null ? `<span class="chip">${esc(offText(r.off))}<button data-shutopen="${esc(c.code)}|${esc(r.room)}" aria-label="Open ${esc(r.room)} again" title="An ordinary room again">×</button></span>` : ''}${r.people.map(n => `<span class="chip">${esc(n)}</span>`).join('') || (r.off != null ? '' : '<span class="muted">empty</span>')}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td>
+      <td class="n"><button class="btn ghost" ${r.off != null && !r.people.length ? 'data-shut' : 'data-setroom'}="${esc(c.code)}|${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`).join('');
   $('#rplan').innerHTML = `<div class="panel"><h2>${esc(p.label)}${p.new ? '<span class="badge new">new</span>' : ''}</h2>
     <div class="muted">${esc(p.service)}</div>
     ${p.overnight === false ? `<div class="row" style="margin:10px 0;padding:8px 10px;border:1px solid var(--amber);border-radius:6px;justify-content:space-between;align-items:center">
@@ -1134,6 +1135,8 @@ function roomPlan() {
       ${p.sources.length ? `<select id="rsrc" aria-label="Copy rooms from a leg with the same cars"><option value="">Copy from a leg with the same cars (${p.sources.length})…</option>
         ${p.sources.map(x => `<option value="${esc(x.id)}">${esc(x.label)} · ${x.rooms} rooms</option>`).join('')}</select>` : ''}
       <button class="btn ghost" data-fplan="${esc(p.id)}">Floor plan</button>
+      ${p.can_shut ? '<button class="btn ghost" data-shut="">Off-limits rooms…</button>' : ''}
+      ${canBulk() ? `<button class="btn ghost" data-bulk="${esc(p.id)}">Cars on several legs…</button>` : ''}
       <button class="btn ghost" id="rclear">Clear all rooms</button></div>
     ${p.previous && p.previous.left_out.length ? `<div class="muted">Copying from ${esc(p.previous.id)} would leave out: ${esc(p.previous.left_out.join(', '))}</div>` : ''}
     ${issues ? `<div style="margin:8px 0">${issues}</div>` : ''}
@@ -1145,7 +1148,7 @@ function roomPlan() {
     <div style="margin-top:8px"><b>Extra people</b> <span class="muted">(in no post or statistic)</span>: ${p.virtual.map(n => `<span class="chip">${esc(n)}${p.can_virtual ? `<button data-rvirt="${esc(n)}" aria-label="Remove ${esc(n)}">×</button>` : ''}</span>`).join('') || '<span class="muted">none</span>'}
       ${p.can_virtual ? `<div class="row" style="margin-top:6px"><input id="rvname" placeholder="Add an extra person (e.g. Porter #3)" autocomplete="off" style="flex:1"><button class="btn ghost" id="rvadd">Add</button></div>` : ''}</div></div>${cars}`;
   const run = async (op, args) => { await record(JSON.parse(api.rooms_change(RLEG, op, JSON.stringify(args || {})))); };
-  $('#rclear').onclick = () => confirm(`Clear every room on ${RLEG}?`) && run('clear');
+  $('#rclear').onclick = () => confirm(`Clear every room on ${RLEG}?${p.cars.some(c => c.rooms.some(r => r.off != null)) ? ' Off-limits rooms stay marked.' : ''}`) && run('clear');
   if ($('#rsrc')) $('#rsrc').onchange = () => $('#rsrc').value && confirm(`Replace ${RLEG}'s rooms with ${$('#rsrc').value}'s?`) && run('copy', {from: $('#rsrc').value});
   if ($('#rvname')) quick($('#rvname'), () => TI.people);
   if ($('#rvadd')) $('#rvadd').onclick = () => $('#rvname').value.trim() && run('add_virtual', {name: $('#rvname').value.trim()});
@@ -1178,6 +1181,100 @@ document.addEventListener('click', async e => {
     }
   }
 });
+// off-limits rooms (owner, 24 Dec 2026): used for food, freight… on a leg, or on several in a row
+const offText = why => 'Off-limits' + (why ? ' · ' + why : '');
+const OFF_WHY = ['food storage', 'freight', 'baggage', 'supplies', 'out of order'];
+async function shutRooms(args) {
+  const recs = JSON.parse(api.rooms_change(RLEG, 'shut', JSON.stringify(args)));
+  if (!recs.length) { status('Nothing to change there', true); return; }
+  const n = recs.filter(r => r.file === 'rooms').length; CLEANED = {what: `${manyR(n, 'room')} ${args.on ? 'off-limits' : 'open again'}`, shut: true};
+  const paths = await record(recs); CLEANED.paths = paths; await renderClean();
+}
+function openShut(car, room) {
+  const p = RPLAN, key = (c, r) => c + '|' + r, S = {rooms: new Set(car ? [key(car, room)] : []), a: p.id, b: p.id, near: []};
+  const at = car ? p.cars.find(c => c.code === car).rooms.find(r => r.room === room) : null;
+  const list = () => [...S.rooms].map(k => k.split('|'));
+  $('#formbody').oninput = null;
+  $('#formbody').innerHTML = `<h2>Off-limits rooms · ${esc(p.id)}</h2>
+    <div class="form">${field('What is in there? (optional)', 'sh_why', at && at.off || '', 'autocomplete="off" placeholder="food storage, freight…"', 'w4')}</div>
+    <div class="row" style="gap:6px;margin:6px 0 10px">${OFF_WHY.map(w => `<button type="button" class="chip" data-shwhy="${w}">${w}</button>`).join('')}</div><div id="sh_body"></div>`;
+  const draw = () => {
+    S.near = JSON.parse(api.off_near(p.id, JSON.stringify(list())));
+    const ids = S.near.map(l => l.id); for (const k of 'ab') if (!ids.includes(S[k])) S[k] = p.id;
+    const legs = ids.slice(ids.indexOf(S.a), ids.indexOf(S.b) + 1), plan = JSON.parse(api.off_plan(p.id, JSON.stringify(legs), JSON.stringify(list())));
+    const sel = (id, v, label) => `<label class="w2">${label}<select id="${id}">${S.near.map(l => `<option value="${esc(l.id)}"${l.id === v ? ' selected' : ''}>${esc(l.label)}${l.id === p.id ? ' (this leg)' : ''}</option>`).join('')}</select></label>`;
+    const out = Object.entries(plan.out).map(([x, who]) => `${x.split('_')[0]}: ${who.join(', ')}`).join(' · ');
+    $('#sh_body').innerHTML = p.cars.map(c => `<div style="margin:8px 0"><b>${esc(c.name)}</b><div class="row" style="gap:6px;margin-top:4px">${c.rooms.map(r => { const k = key(c.code, r.room), on = S.rooms.has(k);
+        return `<button type="button" class="btn${on ? '' : ' ghost'}" style="min-width:44px;padding:6px 10px" data-shroom="${esc(k)}" aria-pressed="${on}" title="${esc(r.kind)}${r.off != null ? ' · ' + esc(offText(r.off)) : ''}">${esc(r.room)}${r.off != null ? ' ⊘' : ''}</button>`; }).join('')}</div></div>`).join('')
+      + `<div class="form" style="margin-top:10px">${sel('sh_a', S.a, 'From')}${sel('sh_b', S.b, 'Through')}</div>
+      ${S.rooms.size && plan.legs < legs.length ? `<p class="muted">${legs.length - plan.legs} of these ${legs.length} legs don't have ${S.rooms.size === 1 ? 'it' : 'them'}, and are passed over.</p>` : ''}
+      ${out ? `<p class="warn">In them now, and left without a room (still aboard): ${esc(out)}</p>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn" id="sh_go"${plan.spots ? '' : ' disabled'}>${S.rooms.size ? (legs.length === 1 ? `Mark ${manyR(plan.spots, 'room')} off-limits` : `Mark off-limits on ${manyR(plan.legs, 'leg')}`) : 'Pick a room'}</button>
+        ${plan.closed ? '<button class="btn ghost" id="sh_open">Open again</button>' : ''}<button class="btn ghost" id="sh_cancel">Cancel</button></div>`;
+    const go = on => async () => { const args = {legs, rooms: list(), on, reason: $('#sh_why').value.trim()}; $('#formdlg').close(); await shutRooms(args); };
+    $('#sh_go').onclick = go(true); if ($('#sh_open')) $('#sh_open').onclick = go(false);
+    $('#sh_cancel').onclick = () => $('#formdlg').close();
+    $('#sh_a').onchange = e => { S.a = e.target.value; if (ids.indexOf(S.a) > ids.indexOf(S.b)) S.b = S.a; draw(); };
+    $('#sh_b').onchange = e => { S.b = e.target.value; if (ids.indexOf(S.a) > ids.indexOf(S.b)) S.a = S.b; draw(); };
+    document.querySelectorAll('[data-shroom]').forEach(b => b.onclick = () => { const k = b.dataset.shroom; S.rooms.has(k) ? S.rooms.delete(k) : S.rooms.add(k); draw(); });
+  };
+  document.querySelectorAll('[data-shwhy]').forEach(b => b.onclick = () => { $('#sh_why').value = b.dataset.shwhy; });
+  draw(); if (!$('#formdlg').open) $('#formdlg').showModal();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-shut]'); if (b) openShut(...(b.dataset.shut ? b.dataset.shut.split('|') : []));
+  const o = e.target.closest('[data-shutopen]'); if (o) shutRooms({legs: [RLEG], rooms: [o.dataset.shutopen.split('|')], on: false});
+  const m = e.target.closest('[data-bulk]'); if (m) openBulk(m.dataset.bulk);
+});
+// the cars on several legs at once (owner, 24 Dec 2026)
+let CANBULK = null;
+const canBulk = () => { if (CANBULK === null) CANBULK = !!api.bulk_info && JSON.parse(api.bulk_info()).can; return CANBULK; };
+function openBulk(lid) {
+  const cur = LEGS.find(l => l.id === lid) || LEGS[LEGS.length - 1], S = {sel: new Set([cur.id]), last: cur.id, done: null}, ids = () => LEGS.map(l => l.id);
+  const names = JSON.parse(api.bulk_info()).cars;
+  $('#formbody').oninput = null;
+  $('#formbody').innerHTML = `<h2>Cars on several legs</h2>
+    <div class="row" style="gap:6px;align-items:flex-end"><label style="flex:none;width:130px">Cars, in order<input id="bk_cars" style="display:block;width:100%;min-width:0;box-sizing:border-box" value="${esc(cur.consist || '')}" autocomplete="off" autocapitalize="characters" placeholder="FRC"></label>
+      ${Object.entries(names).map(([c, n]) => `<button type="button" class="btn ghost" style="padding:6px 10px" data-bkcar="${esc(c)}">${esc(n)}</button>`).join('')}</div>
+    <div class="row" style="gap:6px;margin:10px 0"><button type="button" class="btn ghost" id="bk_run">Same cars, in a row</button><button type="button" class="btn ghost" id="bk_trip">Whole trip</button>
+      <button type="button" class="btn ghost" id="bk_one">Only this leg</button><button type="button" class="btn ghost" id="bk_fill"></button></div>
+    <div id="bk_list" style="max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:6px"></div><div id="bk_foot" style="margin-top:10px"></div>`;
+  const pick = l => { S.sel = new Set(l); draw(); };
+  const between = () => { const all = ids(), at = all.map((x, i) => S.sel.has(x) ? i : -1).filter(i => i >= 0); return at.length > 1 ? all.slice(at[0], at[at.length - 1] + 1).filter(x => !S.sel.has(x)) : []; };
+  const rows = () => { $('#bk_list').innerHTML = LEGS.map(l => `<label data-bk="${esc(l.id)}" style="display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line)"><input type="checkbox" value="${esc(l.id)}">
+      <span style="flex:1;min-width:0"><b>${esc(l.id.split('_')[0])}</b> <span class="muted">${esc(l.date)}</span> ${esc(l.from)} → ${esc(l.to)}</span><span class="bkc" style="white-space:nowrap"></span></label>`).join(''); };
+  const draw = () => {
+    const d = JSON.parse(api.bulk_info(JSON.stringify([...S.sel]), $('#bk_cars').value)), ch = new Set(d.change), typed = $('#bk_cars').value.toUpperCase();
+    document.querySelectorAll('#bk_list [data-bk]').forEach(r => { const id = r.dataset.bk, l = LEGS.find(x => x.id === id), on = S.sel.has(id);
+      r.querySelector('input').checked = on; r.style.background = on ? 'var(--sel, rgba(120,180,140,.14))' : ''; r.querySelector('.bkc').innerHTML = ch.has(id) ? `<span class="muted">${esc(l.consist || 'none')} →</span> <b>${esc(d.code)}</b>` : esc(l.consist || ''); });
+    document.querySelectorAll('[data-bkcar]').forEach(b => b.classList.toggle('ghost', !typed.includes(b.dataset.bkcar)));
+    const gap = between(); $('#bk_fill').hidden = !gap.length; $('#bk_fill').textContent = `Tick the ${gap.length} between`;
+    const keep = $('#bk_clear') ? $('#bk_clear').checked : true;
+    $('#bk_foot').innerHTML = `${d.error ? `<p class="err">${esc(d.error)}</p>` : ''}
+      ${d.left ? `<label style="display:flex;gap:10px;margin-bottom:8px"><input type="checkbox" id="bk_clear" style="flex:none;width:20px;height:20px"${keep ? ' checked' : ''}><span>Also remove the ${manyR(d.left, 'room')} filled in ${esc(d.left_cars.join(', '))} on those legs (whoever is in them stays aboard)</span></label>` : ''}
+      <div class="row"><button class="btn" id="bk_go"></button>${S.done ? `<span class="ok">${esc(S.done.what)}</span><button class="btn ghost" id="bk_undo">Undo</button>` : ''}<button class="btn ghost" id="bk_close">Close</button></div>`;
+    const go = $('#bk_go'), set = () => { const c = $('#bk_clear') && $('#bk_clear').checked; go.disabled = !ch.size && !c; go.textContent = !d.code ? 'Set the cars' : ch.size || !c ? `Set ${d.code} on ${manyR(ch.size, 'leg')}` : 'Remove those rooms'; };
+    set(); if ($('#bk_clear')) $('#bk_clear').onchange = set;
+    $('#bk_close').onclick = () => $('#formdlg').close();
+    go.onclick = async () => { const recs = JSON.parse(api.bulk_cars(JSON.stringify([...S.sel]), $('#bk_cars').value, !!($('#bk_clear') && $('#bk_clear').checked))); if (!recs.length) return;
+      go.disabled = true; const nr = recs.filter(r => r.file === 'rooms').length; const paths = await record(recs);
+      S.done = {paths, what: [ch.size ? `${d.code} set on ${manyR(ch.size, 'leg')}` : '', nr ? `${manyR(nr, 'room')} removed` : ''].filter(Boolean).join(', ')}; after(); };
+    if ($('#bk_undo')) $('#bk_undo').onclick = async () => { const have = new Set(await dbKeys('queue')), c = S.done; S.done = null;
+      if (c.paths.every(x => have.has(x))) { for (const x of c.paths) await dbDel('queue', x); await refreshAll(); } else status('Already committed: set the cars again instead', true); after(); };
+  };
+  const after = () => { if (LEGDLG && $('#legbody').innerHTML) openLeg(LEGDLG.id || lid); if (!$('#bk_list')) return; const y = $('#bk_list').scrollTop; rows(); $('#bk_list').scrollTop = y; draw(); };
+  rows(); draw();
+  $('#bk_list').onclick = e => { const r = e.target.closest('[data-bk]'); if (!r) return; e.preventDefault(); const id = r.dataset.bk, all = ids(), on = !S.sel.has(id);
+    const set = e.shiftKey ? all.slice(Math.min(all.indexOf(S.last), all.indexOf(id)), Math.max(all.indexOf(S.last), all.indexOf(id)) + 1) : [id];
+    set.forEach(x => on ? S.sel.add(x) : S.sel.delete(x)); if (!e.shiftKey) S.last = id; setTimeout(draw, 0); };
+  $('#bk_cars').oninput = draw;
+  document.querySelectorAll('[data-bkcar]').forEach(b => b.onclick = () => { const c = b.dataset.bkcar, v = $('#bk_cars').value.toUpperCase(); $('#bk_cars').value = v.includes(c) ? v.replaceAll(c, '') : v + c; draw(); });
+  $('#bk_run').onclick = () => pick(JSON.parse(api.bulk_run(cur.id))); $('#bk_one').onclick = () => pick([cur.id]);
+  $('#bk_trip').onclick = () => pick(cur.trip ? LEGS.filter(l => l.trip === cur.trip).map(l => l.id) : [cur.id]);
+  $('#bk_fill').onclick = () => pick([...S.sel, ...between()]);
+  if (!$('#formdlg').open) $('#formdlg').showModal();
+  const at = $(`#bk_list [data-bk="${cur.id}"]`); if (at) $('#bk_list').scrollTop = at.offsetTop - $('#bk_list').offsetTop - 120;
+}
 function openSetRoom(car, room) {
   const p = RPLAN, c = p.cars.find(x => x.code === car), r = c.rooms.find(x => x.room === room);
   $('#formbody').oninput = null;
@@ -1187,7 +1284,8 @@ function openSetRoom(car, room) {
       const u = (p.usual || {usual: {}}).usual[n], usualHere = u && u.car === car && u.room === room;
       return `<label><input type="checkbox" value="${esc(n)}" ${here ? 'checked' : ''}> ${esc(n)}${where}${usualHere ? ' <span class="usual">· usually here</span>' : ''}</label>`; }).join('')}</div>
     <div class="form" style="margin-top:8px">${field('Note', 'rs_note', r.note, '', 'w4')}</div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="rs_save">Save</button><button class="btn ghost" id="rs_cancel">Cancel</button></div>`;
+    <div class="row" style="margin-top:10px"><button class="btn" id="rs_save">Save</button><button class="btn ghost" id="rs_cancel">Cancel</button>${p.can_shut ? '<button class="btn ghost" id="rs_shut">Off-limits…</button>' : ''}</div>`;
+  if ($('#rs_shut')) $('#rs_shut').onclick = () => openShut(car, room);
   $('#rs_cancel').onclick = () => $('#formdlg').close();
   $('#rs_save').onclick = async () => {
     const names = [...document.querySelectorAll('#formbody .checks input:checked')].map(x => x.value);

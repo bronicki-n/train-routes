@@ -685,13 +685,15 @@ def room_plan(leg_id: str) -> str:
     l = LOG.leg(leg_id)
     chk = LOG.room_check(l)
     assigned = LOG.rooms_for_leg(leg_id)
+    shut = LOG.off_limits(leg_id) if hasattr(LOG, 'set_off_limits') else {}
     cars = []
     for code in LOG.cars_of(l):
         rooms = []
         for r in (LOG.car_rooms(code, l) if hasattr(LOG, 'car_layout') else LOG.car_rooms(code)):   # as the car was then
             a = assigned.get((code, r['room']))
             rooms.append({'room': r['room'], 'kind': r['kind'], 'capacity': r['capacity'],
-                          'people': a.people if a else [], 'note': a.note if a else ''})
+                          'people': a.people if a else [], 'note': a.note if a and (code, r['room']) not in shut else '',
+                          'off': shut.get((code, r['room']))})
         known = {r['room'] for r in rooms}
         for (c, rm), a in sorted(assigned.items()):
             if c == code and rm not in known:
@@ -709,7 +711,62 @@ def room_plan(leg_id: str) -> str:
                                'left_out': LOG.room_copy_left_out(prev.leg_id, leg_id)} if prev else None,
                   'sources': [{'id': x.leg_id, 'label': lab(x), 'rooms': len(LOG.rooms_for_leg(x.leg_id))}
                               for x in LOG.room_source_legs(l)[:15]],
-                  'can_virtual': has('virtual')})
+                  'can_virtual': has('virtual'), 'can_shut': hasattr(LOG, 'set_off_limits')})
+
+
+def off_near(leg_id: str, rooms_json: str) -> str:
+    """The overnight legs in a row around this one that have a car of these rooms ([[car, room]]): up to 15 each way."""
+    legs = LOG.adjoining_room_legs(leg_id, {c for c, _r in json.loads(rooms_json)} or None)
+    i = next(n for n, l in enumerate(legs) if l.leg_id == leg_id)
+    return dumps([{'id': l.leg_id, 'label': f'{l.leg_id.split("_")[0]} · {l.date} · {l.o.name} → {l.d.name}'}
+                  for l in legs[max(0, i - 15):i + 16]])
+
+
+def off_plan(leg_id: str, legs_json: str, rooms_json: str) -> str:
+    """What marking these rooms off-limits on these legs comes to, before it's done."""
+    ids, rooms = json.loads(legs_json), [tuple(x) for x in json.loads(rooms_json)]
+    p = LOG.off_limits_plan(ids, rooms, leg_id)
+    return dumps({'spots': len(p['spots']), 'legs': len({x[0] for x in p['spots']}), 'out': p['out'],
+                  'closed': sum(1 for x in ids for k in rooms if k in LOG.off_limits(x))})
+
+
+# ------------------------------------------------------------------ the cars on several legs at once (24 Dec 2026)
+def bulk_info(ids_json: str = '[]', cars: str = '') -> str:
+    """{'can', 'cars': {code: name}, 'code': the consist typed, tidied ('' while it isn't one), 'error', 'change': legs
+    that would change, 'left': rooms left behind, 'left_cars'}."""
+    if not hasattr(LOG, 'set_consists'):
+        return dumps({'can': False})
+    out = {'can': True, 'cars': LOG.config.get('cars', {}), 'code': '', 'error': '', 'change': [], 'left': 0, 'left_cars': []}
+    ids = set(json.loads(ids_json))
+    try:
+        out['code'] = code = LOG.consist_input(cars)
+    except ValueError as e:
+        return dumps({**out, 'error': str(e)})
+    out['change'] = [l.leg_id for l in LOG.legs if l.leg_id in ids and (l.consist or '').strip().upper() != code]
+    left = LOG.consist_leftovers(ids, code)
+    out.update(left=len(left), left_cars=list(dict.fromkeys(LOG.car_name(c) for _l, c, _r in left)))
+    return dumps(out)
+
+
+def bulk_run(leg_id: str) -> str:
+    return dumps(LOG.same_cars_run(leg_id))
+
+
+def bulk_cars(ids_json: str, cars: str, clear: bool = False) -> str:
+    """The change records that give these legs one consist (and take off the rooms that leaves behind)."""
+    rows = lambda: {k: v for k, v in _keyed('rooms', [r.row() for r in LOG.rooms]).items() if v.get('occupants') or v.get('note')}
+    was, rooms, before = {l.leg_id: l.consist for l in LOG.legs}, list(LOG.rooms), rows()
+    try:
+        res = LOG.set_consists(json.loads(ids_json), cars, clear_rooms=bool(clear), save=False)
+        recs = [{'file': 'train_log', 'kind': 'edit', 'key': _prov(x),
+                 'fields': {'consist': {'old': was[x] or '', 'new': res['undo']['to']}}}
+                for x in res['legs']]
+        recs += _diff('rooms', before, rows())
+    finally:
+        LOG.rooms = rooms
+        for l in LOG.legs:
+            l.consist = was[l.leg_id]
+    return dumps(recs)
 
 
 def _keyed(file: str, rows) -> dict:
@@ -737,7 +794,7 @@ def _diff(file: str, before: dict, after: dict) -> list:
 def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
     """Run one of the Rooms tab's own operations on the engine (set a room, copy from a leg, clear, prune, add or remove an
     extra person) without saving, and return the change records that do the same. ops: set {car, room, names, note},
-    copy {from}, clear, clean {rooms, people, virtual}, prune ({leg_ids} or leg_id=='*' for all), add_virtual {name}, remove_virtual {name}, suggest {names (or all)}."""
+    copy {from}, clear, clean {rooms, people, virtual}, shut {legs, rooms, on, reason}, prune ({leg_ids} or leg_id=='*' for all), add_virtual {name}, remove_virtual {name}, suggest {names (or all)}."""
     a = json.loads(args_json or '{}')
     rows_r = lambda: {k: v for k, v in _keyed('rooms', [r.row() for r in LOG.rooms]).items()
                       if (v.get('occupants') or v.get('note'))}
@@ -771,6 +828,9 @@ def rooms_change(leg_id: str, op: str, args_json: str = '{}') -> str:
             pick = lambda v: v if v is True else {tuple(x) if isinstance(x, list) else x for x in (v or [])}
             LOG.clean_rooms(None if leg_id == '*' else [leg_id], rooms=pick(a.get('rooms')), people=pick(a.get('people')),
                             drop_virtual=bool(a.get('virtual')), save=False)
+        elif op == 'shut':               # off-limits rooms: legs [ids], rooms [[car, room]], on, reason
+            LOG.set_off_limits(a['legs'], [tuple(x) for x in a['rooms']], bool(a.get('on')), a.get('reason') or '',
+                               from_leg=leg_id if a.get('on') else '', save=False)
         elif op == 'prune':
             want = None if (leg_id == '*' or not leg_id) else set(a.get('leg_ids') or [leg_id])
             targets = [it for it in _prunable_rooms() if want is None or it['leg_id'] in want]
