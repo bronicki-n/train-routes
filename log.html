@@ -565,7 +565,9 @@ function legRow(l) {
 function renderLegs() {
   const q = ($('#q').value || '').trim().toLowerCase();
   const tripOf = Object.fromEntries(TRIPS.map(t => [t.id, t]));
-  const match = l => flMatch(l) && (!q || [l.id, l.old, l.from, l.to, l.service, l.people, l.date, l.consist, l.trip, l.trip_name, l.op].join(' ').toLowerCase().includes(q));
+  const hits = q && typeof fdHits === 'function' && fdHits($('#q').value);
+  const match = l => flMatch(l) && (hits ? hits.has(l.id) : !q || [l.id, l.old, l.from, l.to, l.service, l.people, l.date, l.consist, l.trip, l.trip_name, l.op].join(' ').toLowerCase().includes(q));
+  if (typeof fdLegs === 'function' && fdLegs(LEGS.filter(match).map(l => l.id))) return;
   let html = '', cur = null, n = 0;
   for (const l of [...LEGS].reverse()) {
     if (!match(l)) continue;
@@ -1147,7 +1149,7 @@ let RPERIOD = '';
 $('#rperiod').onclick = e => { const b = e.target.closest('[data-rp]'); if (!b) return; RPERIOD = b.dataset.rp; localStorage.setItem('lite.rperiod', RPERIOD); RLEG = '';
   document.querySelectorAll('#rperiod button').forEach(x => x.setAttribute('aria-pressed', x === b)); roomLegs(); };
 function roomLegs() {
-  const legs = JSON.parse(api.room_legs(RPERIOD));
+  const legs = typeof fdRooms === 'function' && fdRooms() || JSON.parse(api.room_legs(RPERIOD));
   const ov = legs.filter(l => l.overnight !== false), nonOv = legs.length - ov.length;
   const done = ov.filter(l => !l.unassigned && !l.errors).length;
   $('#rsum').textContent = `${done} of ${ov.length} overnight legs fully roomed` + (nonOv ? ` · ${nonOv} non-overnight with rooms` : '');
@@ -2003,7 +2005,7 @@ function refreshConsistBar() {
   }
   host.innerHTML = `<div class="row" style="margin-bottom:6px">
       <button type="button" class="hstep" id="hcprev" ${canPrev ? '' : 'disabled'} title="Earlier leg">◀</button>
-      <span class="hcur" title="${esc(lab)}"><b>${esc(shortId || 'None')}</b><span>${esc(rest || 'Pick a leg')}</span></span>
+      <span class="hcur" id="hccur" title="${esc(lab)}"><b>${esc(shortId || 'None')}</b><span>${esc(rest || 'Pick a leg')}</span></span>
       <button type="button" class="hstep" id="hcnext" ${canNext ? '' : 'disabled'} title="Later leg">▶</button>
       ${latestId && cLeg !== latestId ? `<button type="button" class="btn ghost" id="hclatest" title="Jump to latest logged leg">Latest</button>` : ''}
       <input id="hcleg" value="" placeholder="Jump to leg: L105, I73, 07.05, Denver, T39…" style="flex:1;min-width:210px">
@@ -2835,5 +2837,6 @@ document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.
 <script src="more.js"></script>
 <script src="desk.js"></script>
 <script src="touch.js"></script>
+<script src="finder.js"></script>
 </body>
 </html>

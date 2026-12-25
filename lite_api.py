@@ -823,6 +823,40 @@ def bulk_people(ids_json: str, names_json: str, add: bool = True, virtual: bool 
     return dumps(recs)
 
 
+# ------------------------------------------------------------------ the finder (24 Dec 2026): finder.py's search and cards
+def finder_css() -> str:
+    """Its style, '' while the Mac's code has no finder."""
+    try:
+        import finder
+        return finder.css()
+    except ImportError:
+        return ''
+
+
+def finder_find(q: str = '', filt: str = '{}', o: str = '{}') -> str:
+    """o: {kind, value, limit, within, recent, only, attr, badges, open (draw the filters), cards (draw the results)}."""
+    import finder
+    f, o = json.loads(filt), json.loads(o)
+    kind = o.get('kind', 'leg')
+    got = finder.search(LOG, q, f, o.get('within'))
+    busy = bool(q.strip() or any(f.values()))
+    return dumps({'legs': got['legs'], 'trips': got['trips'], 'busy': busy, 'filters': sum(len(v) for v in f.values()),
+                  'note': finder.note_html(got, kind, q, busy) if o.get('note', True) else '',
+                  'facets': finder.facets_html(LOG, f, got, only=o.get('only') or ()) if o.get('open') else '',
+                  'cards': finder.results_html(LOG, q, f, kind, o.get('value') or '', o.get('limit') or 60, o.get('within'), o.get('recent') or (), got,
+                                               o.get('attr') or 'data-fd', o.get('badges'), people=kind == 'scope', note=False) if o.get('cards') else ''})
+
+
+def finder_toggle(filt: str, pick: str) -> str:
+    import finder
+    return dumps(finder.toggled(json.loads(filt), pick))
+
+
+def finder_field(kind: str, value: str = '', empty: str = '') -> str:
+    import finder
+    return finder.field_html(LOG, kind, value or '', empty)
+
+
 def bulk_run(leg_id: str) -> str:
     return dumps(LOG.same_cars_run(leg_id))
 

@@ -459,7 +459,7 @@ renderLegs = function () {
 };
 const legDate = l => { const [m, d, y] = l.date.split('.'); return `20${y}-${m}-${d}`; };
 function legCal() {
-  const q = val('#q').trim().toLowerCase(), legs = LEGS.filter(l => flMatch(l) && (!q || [l.id, l.old, l.from, l.to, l.service, l.people, l.date, l.trip, l.trip_name].join(' ').toLowerCase().includes(q)));
+  const q = val('#q').trim().toLowerCase(), hits = q && typeof fdHits === 'function' && fdHits(val('#q')), legs = LEGS.filter(l => flMatch(l) && (hits ? hits.has(l.id) : !q || [l.id, l.old, l.from, l.to, l.service, l.people, l.date, l.trip, l.trip_name].join(' ').toLowerCase().includes(q)));
   const ms = [...new Set(LEGS.map(l => legDate(l).slice(0, 7)))].sort(); if (!ms.includes(LV.month)) LV.month = ms[ms.length - 1];
   const [y, m] = LV.month.split('-').map(Number), first = new Date(y, m - 1, 1), n = new Date(y, m, 0).getDate(), i = ms.indexOf(LV.month), cells = Array(first.getDay()).fill('<div class="day out"></div>');
   for (let d = 1; d <= n; d++) { const iso = `${LV.month}-${pad(d)}`; cells.push(`<div class="day"><div class="dn">${d}</div>${legs.filter(l => legDate(l) === iso).map(l => `<button class="leg" data-leg="${esc(l.id)}" title="${esc(`${l.service} · ${l.from} → ${l.to} · ${l.dep}–${l.arr} · ${l.miles} mi`)}"><b>${esc(l.id.split('_')[0])}</b> ${esc(l.dep)}<br>${esc(l.from_city.split(',')[0])} → ${esc(l.to_city.split(',')[0])}</button>`).join('')}</div>`); }
