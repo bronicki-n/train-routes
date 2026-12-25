@@ -233,7 +233,7 @@ body.desk .legsplit{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr)}bod
   <section id="v-cars" hidden></section><section id="v-boards" hidden></section><section id="v-layovers" hidden></section>
   <section id="v-records" hidden></section><section id="v-hooks" hidden></section><section id="v-info" hidden></section>
   <section id="v-tbox" hidden></section><section id="v-switches" hidden></section><section id="v-headers" hidden></section>
-  <section id="v-nav" hidden></section><section id="v-fuel" hidden></section><section id="v-recovery" hidden></section><section id="v-catering" hidden></section><section id="v-waypoints" hidden></section><section id="v-fleet" hidden></section>
+  <section id="v-nav" hidden></section><section id="v-fuel" hidden></section><section id="v-recovery" hidden></section><section id="v-catering" hidden></section><section id="v-staffing" hidden></section><section id="v-roompics" hidden></section><section id="v-waypoints" hidden></section><section id="v-fleet" hidden></section>
   <section id="v-links" hidden></section><section id="v-sandbox" hidden></section>
   <section id="v-changes" hidden></section><section id="v-studio" hidden></section>
   <section id="v-posts" hidden>
@@ -495,11 +495,11 @@ const rendered = {};
 const SUPER = [      // the Mac's sections; short: the name under the icon, and a tab's short name in Touch
   {id: 'home', label: 'Home', subs: [['home', 'Home']]},
   {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['studio', 'Waypoint studio', '', 'Studio'], ['switches', 'Short switches', '', 'Switches'], ['threads', 'Threads'], ['problems', 'Problems']]},
-  {id: 'trips', label: 'Trip logistics', short: 'Trips', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['costs', 'Costs'], ['recovery', 'Recovery'], ['catering', 'Catering'], ['fuel', 'Fuel'], ['pv', 'PV forms']]},
+  {id: 'trips', label: 'Trip logistics', short: 'Trips', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['staffing', 'Staffing'], ['rooms', 'Rooms'], ['catering', 'Catering'], ['fuel', 'Fuel'], ['costs', 'Costs'], ['recovery', 'Recovery'], ['pv', 'PV forms']]},
   {id: 'pc', label: 'People & cars', short: 'People', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars'], ['fleet', 'Fleet', 'desk']]},
   {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['waypoints', 'Waypoints'], ['boards', 'Stations & routes', '', 'Stations'], ['flags', 'Fallen flags', '', 'Flags']]},
   {id: 'stats', label: 'Stats', subs: [['layovers', 'Layovers & leaderboard', '', 'Leaderboard'], ['records', 'Records'], ['hooks', 'Hooks & yearbook', '', 'Hooks']]},
-  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts', '', 'Info'], ['headers', 'Post headers', '', 'Headers'], ['tbox', 'Thread box', '', 'Box'], ['rooms', 'Rooms'], ['links', 'Links', 'desk'], ['changes', 'Sync']]},
+  {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts', '', 'Info'], ['headers', 'Post headers', '', 'Headers'], ['roompics', 'Room graphics', '', 'Graphics'], ['tbox', 'Thread box', '', 'Box'], ['links', 'Links', 'desk'], ['changes', 'Sync']]},
   {id: 'sandbox', label: 'Sandbox', desk: true, subs: [['sandbox', 'Sandbox', 'desk']]},
 ];
 const ICONS = {home: '<path d="M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z"/>', log: '<path d="M6 3.500h12v17H6zM9 8h6M9 12h6M9 16h4"/>', trips: '<circle cx="6" cy="18.500" r="2.300"/><circle cx="18" cy="6" r="2.300"/><path d="M8.300 18.500H15a3.300 3.300 0 0 0 0-6.600H9a3.300 3.300 0 0 1 0-6.600h6.700"/>',
@@ -607,7 +607,7 @@ function openLeg(id) {
       <button class="btn ghost" data-act="header" data-id="${esc(id)}" title="Open this leg in Post headers (Consist header)">Consist header</button>
       <button class="btn ghost" data-act="studio" data-id="${esc(id)}">Waypoint studio${d.timing_n ? ` (${d.timing_n})` : ''}</button>
       ${canBulk() ? `<button class="btn ghost" data-bulk="${esc(id)}" title="Give several legs in a row the same consist">Cars on several legs…</button>` : ''}
-      ${canPeople() ? `<button class="btn ghost" data-people="${esc(id)}">People on several legs…</button>` : ''}${canSync() ? `<button class="btn ghost" data-vsync="${esc(id)}">Sync virtual people…</button>` : ''}
+      ${canPeople() ? `<button class="btn ghost" data-people="${esc(id)}">People on several legs…</button>` : ''}${canSync() ? `<button class="btn ghost" data-vsync="${esc(id)}">Sync virtual people…</button>` : ''}${canPack() ? `<button class="btn ghost" data-packs="${esc(id)}">Packages…</button>` : ''}
       <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
     <div class="kv">${kv('Number before', wasNo(id, L.l_old))}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
@@ -1355,7 +1355,7 @@ function openBulk(lid) {
 // people on several legs at once (owner, 24 Dec 2026)
 let CANPEOPLE = null;
 const canPeople = () => { if (CANPEOPLE === null) CANPEOPLE = !!api.people_info && JSON.parse(api.people_info()).can; return CANPEOPLE; };
-const tripPeople = t => canPeople() && t.legs.length ? `<div class="row" style="margin:8px 0"><button class="btn ghost" data-people="${esc(t.legs[0].id || t.legs[0])}" data-whole="1">Add or take off people…</button>${canSync() ? `<button class="btn ghost" data-vsync="${esc((t.legs[1] || t.legs[0]).id || t.legs[1] || t.legs[0])}">Sync virtual people…</button>` : ''}</div>` : '';
+const tripPeople = t => canPeople() && t.legs.length ? `<div class="row" style="margin:8px 0"><button class="btn ghost" data-people="${esc(t.legs[0].id || t.legs[0])}" data-whole="1">Add or take off people…</button>${canSync() ? `<button class="btn ghost" data-vsync="${esc((t.legs[1] || t.legs[0]).id || t.legs[1] || t.legs[0])}">Sync virtual people…</button>` : ''}${canPack() ? `<button class="btn ghost" data-packs="${esc(t.legs[0].id || t.legs[0])}" data-whole="1">Packages…</button>` : ''}</div>` : '';
 const canSync = () => typeof openSync === 'function' && !!J('leg_extras', (LEGS[0] || {}).id || '');
 function openPeople(lid, whole, copy) {
   const cur = LEGS.find(l => l.id === lid) || LEGS[LEGS.length - 1], ids = () => LEGS.map(l => l.id), trip = () => cur.trip ? LEGS.filter(l => l.trip === cur.trip).map(l => l.id) : [cur.id];
@@ -2858,6 +2858,7 @@ document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.
 <script src="touch.js"></script>
 <script src="recovery.js"></script>
 <script src="catering.js"></script>
+<script src="staffing.js"></script>
 <script src="finder.js"></script>
 </body>
 </html>

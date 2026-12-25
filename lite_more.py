@@ -29,6 +29,14 @@ try:
     import catering                     # the Mac's Catering tab (25 Dec 2026)
 except ImportError:
     catering = None
+try:
+    import staffing                     # the Mac's Staffing tab (25 Dec 2026, later)
+except ImportError:
+    staffing = None
+try:
+    import packages                     # people who come together (25 Dec 2026, later)
+except ImportError:
+    packages = None
 import legsync
 import lite_api as A
 import logkit as lk
@@ -417,6 +425,40 @@ def _op_virtual_sync(LOG, leg, names):
     return f'{", ".join(names)} added to {LOG.no(leg)}.'
 
 
+def _op_package_add(LOG, name, legs):
+    return packages.add(LOG, name, legs)['text']
+
+
+def _op_package_off(LOG, name, legs):
+    return packages.take_off(LOG, name, legs)['text']
+
+
+def _op_package_save(LOG, name, people, old=''):
+    packages.save(LOG, name, people, old or '')
+    return f'{name} saved.'
+
+
+def _op_package_delete(LOG, name):
+    packages.delete(LOG, name)
+    return 'Deleted. Everybody stays on their legs.'
+
+
+def _op_staff_on(LOG, legs, names, on):
+    if on or any(n.lower().startswith('porter') for n in names):
+        for i in legs:
+            _known_leg(i)
+    return staffing.said(LOG, legs, names, bool(on), staffing.set_on(LOG, legs, names, bool(on), A.MAP))
+
+
+def _op_staff_missing(LOG, add):
+    n = staffing.add_missing(LOG, add, A.MAP)
+    return f'{n} added. Give them rooms in Rooms.'
+
+
+def _op_staff_rates(LOG, guards, crew):
+    staffing.save_labels(LOG, *({k: float(v) for k, v in x.items()} for x in (guards, crew)))
+
+
 def _op_catering(LOG, new):
     catering.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
@@ -441,7 +483,7 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -781,7 +823,7 @@ def recovery_all(by: str = 'trips') -> str:
     R, cs = _rec(), A.costs()
     return dumps({'tiles': recovery.tiles(recovery.totals(A.LOG, R, cs)), 'notes': R['notes'], 'pairs': R['pairs'], 'blank': R['blank'],
                   'people': [{**p, 'word': recovery.ROLES[p['role']]} for p in R['people'] if p['role'] != 'pet'], 'rules': recovery.RULES,
-                  'settings': {k: R['settings'][k] for k in recovery.DEFAULTS}, 'labels': recovery.LABELS, 'first': recovery.DEFAULTS, 'parts': recovery.PARTS, 'exports': recovery.EXPORTS,
+                  'settings': {k: R['settings'][k] for k in recovery.DEFAULTS}, 'labels': [x for x in recovery.LABELS if not staffing or x[0] not in staffing.GUARD_KEYS], 'first': recovery.DEFAULTS, 'parts': recovery.PARTS, 'exports': recovery.EXPORTS,
                   'who_pays': getattr(recovery, 'WHO_PAYS', ''), 'spots': R.get('spots', []), 'areas': R['settings'].get('areas', {}),
                   'lodging': {'source': recovery.lodging.SOURCE, 'choices': recovery.lodging.choices()} if hasattr(recovery, 'lodging') else None,
                   'rows': recovery.report(A.LOG, R, by, cs), 'stations': [[c, z['name']] for c, z in sorted(recovery.stations(A.LOG).items(), key=lambda x: x[1]['name'])]})
@@ -819,9 +861,50 @@ def catering_all() -> str:
     if catering is None:
         return 'null'
     R = _rec()
-    return dumps({'tiles': catering.tiles(A.LOG, R), 'rules': catering.RULES_TEXT, 'change': getattr(catering, 'CHANGE_TEXT', ''), 'labels': catering.LABELS, 'first': catering.DEFAULTS, 'modes': catering.MODES, 'staff': catering.STAFF,
-                  'switches': getattr(catering, 'SWITCHES', []), 'meal_modes': getattr(catering, 'MEAL_MODES', {}), 'stops': R['catering'].get('stops', []),
+    return dumps({'tiles': catering.tiles(A.LOG, R), 'rules': catering.RULES_TEXT, 'change': getattr(catering, 'CHANGE_TEXT', ''), 'moved': staffing is not None, 'labels': [x for x in catering.LABELS if not staffing or x[0] not in staffing.CREW_KEYS], 'first': catering.DEFAULTS, 'modes': catering.MODES, 'staff': catering.STAFF,
+                  'switches': getattr(catering, 'SWITCHES', []), 'meal_modes': getattr(catering, 'MEAL_MODES', {}), 'stops': [] if staffing else R['catering'].get('stops', []),
                   'settings': {k: R['catering']['settings'][k] for k in catering.DEFAULTS}, 'rows': catering.trip_rows(A.LOG, R)})
+
+
+def has_staffing() -> str:
+    return dumps(staffing is not None)
+
+
+def has_packages() -> str:
+    return dumps(packages is not None)
+
+
+def packages_on(legs) -> str:
+    """packages.status over these legs (a JavaScript list)."""
+    return dumps(packages.status(A.LOG, list(legs)))
+
+
+def live_legs(legs) -> str:
+    """Those of these legs with people aboard."""
+    return dumps([i for i in legs if A.LOG.people(A.LOG.leg(i))])
+
+
+def trip_id(leg: str) -> str:
+    return dumps((A.LOG.trip_of(leg) or {}).get('id', ''))
+
+
+def staffing_all() -> str:
+    """The Staffing tab but one trip's part; null while the Mac's code has no staffing.py."""
+    if staffing is None:
+        return 'null'
+    R = _rec()
+    return dumps({'tiles': staffing.tiles(A.LOG, R), 'rules': staffing.RULES_TEXT, 'labels': staffing.labels(), 'states': staffing.STATES, 'marks': staffing.MARKS, 'staff': catering.STAFF,
+                  'now': {'guards': {k: R['settings'][k] for k in staffing.GUARD_KEYS}, 'crew': {k: R['catering']['settings'][k] for k in staffing.CREW_KEYS}},
+                  'first': {'guards': {k: recovery.DEFAULTS[k] for k in staffing.GUARD_KEYS}, 'crew': {k: catering.DEFAULTS[k] for k in staffing.CREW_KEYS}},
+                  'stops': R['catering'].get('stops', []), 'change': catering.CHANGE_TEXT, 'rows': staffing.trip_rows(A.LOG, R)})
+
+
+def staffing_trip(trip_id: str) -> str:
+    return dumps(staffing.trip_detail(A.LOG, _rec(), trip_id))
+
+
+def staffing_csv() -> str:
+    return dumps(staffing.report_csv(A.LOG, _rec()))
 
 
 def catering_trip(trip_id: str) -> str:

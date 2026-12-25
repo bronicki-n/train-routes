@@ -112,7 +112,7 @@ roomLegs = function () {
 
 // ---------------------------------------------------------------- Virtual people from one leg to another, and porters on and off by leg
 const porterRow = (row, here = '') => !row || !row.length ? '' : `<div class="rv-l pt-row" style="margin:8px 0 0"><span class="muted">Porters on:</span>${row.map(x => `<button type="button" data-ptl="${esc(x.id)}|${x.on ? '' : 1}" aria-pressed="${x.on}" title="${esc(x.text)}"${x.id === here ? ' class="here"' : ''}>${esc(x.no)}</button>`).join('')}
-  ${row.length > 1 && !row.every(x => x.on) ? `<button type="button" class="lnk" data-ptl="${esc(row.filter(x => !x.on).map(x => x.id).join(','))}|1">Whole trip</button>` : ''}${row.length > 1 && row.some(x => x.on) ? `<button type="button" class="lnk" data-ptl="${esc(row.filter(x => x.on).map(x => x.id).join(','))}|">None</button>` : ''}</div>`;
+  ${row.length > 1 && row.some(x => !x.on && x.live !== false) ? `<button type="button" class="lnk" data-ptl="${esc(row.filter(x => !x.on && x.live !== false).map(x => x.id).join(','))}|1">Whole trip</button>` : ''}${row.length > 1 && row.some(x => x.on) ? `<button type="button" class="lnk" data-ptl="${esc(row.filter(x => x.on).map(x => x.id).join(','))}|">None</button>` : ''}</div>`;
 document.addEventListener('click', e => {
   const p = e.target.closest('[data-ptl]'); if (p) { const [ids, on] = p.dataset.ptl.split('|'); p.disabled = true; edit('porters_set', {legs: ids.split(','), on: !!on}).then(ok => { if (!ok) p.disabled = false; }); }
   const v = e.target.closest('[data-vsy]'); if (v) { v.disabled = true; edit('virtual_sync', JSON.parse(v.dataset.vsy)); }
