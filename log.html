@@ -590,6 +590,7 @@ function openLeg(id) {
       <button class="btn ghost" data-act="header" data-id="${esc(id)}" title="Open this leg in Post headers (Consist header)">Consist header</button>
       <button class="btn ghost" data-act="studio" data-id="${esc(id)}">Waypoint studio${d.timing_n ? ` (${d.timing_n})` : ''}</button>
       ${canBulk() ? `<button class="btn ghost" data-bulk="${esc(id)}" title="Give several legs in a row the same consist">Cars on several legs…</button>` : ''}
+      ${canPeople() ? `<button class="btn ghost" data-people="${esc(id)}">People on several legs…</button>` : ''}
       <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
     <div class="kv">${kv('Number before', L.l_old)}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
@@ -864,7 +865,7 @@ function legFormHtml(f, title) {
       <label>Hidden<select id="f_hidden"><option value="">no</option><option value="1" ${f.hidden ? 'selected' : ''}>yes, hidden from posts</option></select></label>
     </div></details></div>
     <p class="muted" id="f_preview"></p><p class="problems" id="f_problems"></p>
-    <div class="row"><button class="btn" id="f_save">Save</button><button class="btn ghost" id="f_cancel">Cancel</button></div>`;
+    <div class="row"><p class="muted" id="f_auto" style="flex:1 0 100%;margin:0" hidden></p><button class="btn" id="f_save">Save</button><button class="btn ghost" id="f_cancel">Cancel</button></div>`;
 }
 const FORM_KEYS = ['date', 'service', 'o_name', 'o_time', 'o_day', 'o_hold', 'o_suffix', 'd_name', 'd_time', 'd_day', 'd_hold', 'd_suffix',
   'people', 'miles', 'duration', 'consist', 'footnotes', 'asm_date', 'block', 'via', 'map_via', 'hidden', 'leg_type'];
@@ -877,7 +878,7 @@ function readForm() {
 function openLegForm(id, opts = {}) {      // opts: form (fields to start from), title, save (instead of the log: Sandbox)
   LEG_TYPES = Object.entries(JSON.parse(api.leg_types()));
   const orig = opts.form || opts.save ? '' : api.leg_form(id || ''), f = {...JSON.parse(orig || api.leg_form('')), ...(opts.form || {})};
-  let durTyped = !!id;
+  let durTyped = !!id, auto = null;
   $('#formbody').innerHTML = legFormHtml(f, opts.title || (id ? `Edit ${id}` : 'New leg'));
   const check = () => {
     const b = JSON.parse(api.build_leg(JSON.stringify(readForm())));
@@ -887,6 +888,7 @@ function openLegForm(id, opts = {}) {      // opts: form (fields to start from),
     const th = $('#f_type_hint');
     if (th) th.textContent = !b.auto.type ? '' : $('#f_leg_type').value ? `· set by hand (Auto would say ${b.auto.type})` : `· ${b.auto.type}, from the service name`;
     $('#f_problems').textContent = b.problems.length ? 'Still needed: ' + b.problems.join(', ') : '';
+    if (auto) auto.touch();
     return b;
   };
   $('#formbody').oninput = e => { if (e.target.id === 'f_duration') durTyped = !!e.target.value; check(); };
@@ -919,8 +921,62 @@ function openLegForm(id, opts = {}) {      // opts: form (fields to start from),
   quick($('#f_o_name'), () => TI.places); quick($('#f_d_name'), () => TI.places); quick($('#f_service'), () => TI.services);
   quick($('#f_people'), () => TI.people, {multi: true});
   $('#f_date').addEventListener('blur', () => { $('#f_date').value = normDate($('#f_date').value); check(); });
-  $('#formdlg').showModal(); check();
+  $('#formdlg').showModal(); const b0 = check();
+  if (id) durTyped = f.duration !== b0.auto.duration;          // a duration that is just the clock's follows the times
+  if (id && !opts.save && !opts.form && api.rec_leg_auto) auto = legAutosave(id, orig, check);
   if (!id) $('#f_date').focus();
+}
+// Autosave (owner, 24 Dec 2026): a leg already in the log saves by itself while its form is open, as one change waiting
+// for Commit, rewritten as the form changes. It waits while something is half typed. "Undo my changes" takes it back.
+function legAutosave(id, orig0, check) {
+  const S = {orig: orig0, raw: api.leg_raw(id), path: '', rec: null, shown: '', timer: 0, busy: null, dirty: false, off: false};
+  const note = (t, bad) => { const p = $('#f_auto'); if (!p) return; p.hidden = false; p.className = bad ? 'warn' : 'muted'; p.textContent = t; $('#f_cancel').textContent = S.dirty || bad ? 'Undo my changes' : 'Close'; };
+  const put = async () => {
+    const form = JSON.stringify(readForm()), rec = JSON.parse(api.rec_leg_auto(id, form, S.orig, S.raw)), now = rec ? JSON.stringify(rec.fields) : '';
+    if (now === S.shown) { if (S.dirty) note('All changes saved.'); return true; }
+    const b = JSON.parse(api.build_leg(form)), need = [...new Set([...b.problems, ...JSON.parse(api.half_typed(form, S.orig))])];
+    if (need.length) { note('Not saved yet. Needs: ' + need.join(', ') + '.', true); return false; }
+    if (S.path && !(await dbKeys('queue')).includes(S.path)) {      // it was committed meanwhile: go on from there
+      const raw = JSON.parse(S.raw); for (const [k, v] of Object.entries(S.rec.fields)) raw[k] = v.new;
+      Object.assign(S, {raw: JSON.stringify(raw), orig: S.form, path: '', shown: ''}); return put();
+    }
+    if (!rec) { await dbDel('queue', S.path); S.path = ''; }
+    else {
+      if (!S.path) {
+        const dev = settings().device, seq = Date.now(), d = new Date();
+        S.path = `outbox/${dev}/${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${seq}.json`;
+        S.meta = {v: 1, device: dev, seq, made: nowIso(), base_rev: (META.rev && META.rev.rev) || 0};
+      }
+      S.rec = Object.assign(rec, S.meta); await dbPut('queue', S.path, {path: S.path, rec: S.rec});
+    }
+    S.shown = now; S.form = form; S.dirty = true; updateCommit();
+    note(`Saved ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false}).replace(':', '')}`);
+    return true;
+  };
+  const save = () => { clearTimeout(S.timer); S.timer = 0; return S.busy = (S.busy || Promise.resolve()).then(() => S.off || !$('#f_auto') || put()); };
+  const touch = (ms = 4000) => { if (S.off) return; clearTimeout(S.timer); S.timer = setTimeout(save, ms); };
+  const box = $('#formbody'), dlg = $('#formdlg');
+  const left = e => { if (e.target.closest('#f_ttbox')) return; setTimeout(() => S.timer && touch(200), 200); };        // a box was left, or something picked
+  const hide = () => { if (document.visibilityState === 'hidden' && S.timer) save(); };
+  box.addEventListener('change', left); document.addEventListener('visibilitychange', hide);
+  const end = async () => {                                    // the form is gone: show the leg as saved
+    S.off = true; clearTimeout(S.timer); box.removeEventListener('change', left); document.removeEventListener('visibilitychange', hide); await S.busy;
+    if (S.dirty) { await refreshAll(); if (legShown()) openLeg(id); }
+  };
+  const close = () => { dlg.removeEventListener('close', close); end(); };
+  dlg.addEventListener('close', close);
+  dlg.addEventListener('cancel', async e => {                  // Esc, or Back on a phone: save first
+    if (S.off) return; if (S.timer) { e.preventDefault(); if (await save()) dlg.close(); }
+  });
+  $('#f_save').textContent = 'Done';
+  $('#f_save').onclick = async () => { check(); if (await save()) dlg.close(); };
+  $('#f_cancel').onclick = async () => {
+    clearTimeout(S.timer); await S.busy; S.off = true;
+    if (S.path) { if ((await dbKeys('queue')).includes(S.path)) await dbDel('queue', S.path); else toast('Already committed: only what came after it is taken back.', true); }
+    dlg.close(); if (S.dirty) status('Taken back.', null);
+  };
+  note('Changes save by themselves.');
+  return {touch, save, state: S};
 }
 let LEGDLG_IDS = new Set();
 $('#newleg').onclick = () => { LEGDLG_IDS = new Set(LEGS.filter(l => l.new).map(l => l.id)); openLegForm(''); };
@@ -1137,6 +1193,7 @@ function roomPlan() {
       <button class="btn ghost" data-fplan="${esc(p.id)}">Floor plan</button>
       ${p.can_shut ? '<button class="btn ghost" data-shut="">Off-limits rooms…</button>' : ''}
       ${canBulk() ? `<button class="btn ghost" data-bulk="${esc(p.id)}">Cars on several legs…</button>` : ''}
+      ${canPeople() ? `<button class="btn ghost" data-people="${esc(p.id)}">People on several legs…</button>` : ''}
       <button class="btn ghost" id="rclear">Clear all rooms</button></div>
     ${p.previous && p.previous.left_out.length ? `<div class="muted">Copying from ${esc(p.previous.id)} would leave out: ${esc(p.previous.left_out.join(', '))}</div>` : ''}
     ${issues ? `<div style="margin:8px 0">${issues}</div>` : ''}
@@ -1227,6 +1284,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-shut]'); if (b) openShut(...(b.dataset.shut ? b.dataset.shut.split('|') : []));
   const o = e.target.closest('[data-shutopen]'); if (o) shutRooms({legs: [RLEG], rooms: [o.dataset.shutopen.split('|')], on: false});
   const m = e.target.closest('[data-bulk]'); if (m) openBulk(m.dataset.bulk);
+  const w = e.target.closest('[data-people]'); if (w) openPeople(w.dataset.people, !!w.dataset.whole);
 });
 // the cars on several legs at once (owner, 24 Dec 2026)
 let CANBULK = null;
@@ -1276,6 +1334,60 @@ function openBulk(lid) {
   $('#bk_fill').onclick = () => pick([...S.sel, ...between()]);
   if (!$('#formdlg').open) $('#formdlg').showModal();
   const at = $(`#bk_list [data-bk="${cur.id}"]`); if (at) $('#bk_list').scrollTop = at.offsetTop - $('#bk_list').offsetTop - 120;
+}
+// people on several legs at once (owner, 24 Dec 2026)
+let CANPEOPLE = null;
+const canPeople = () => { if (CANPEOPLE === null) CANPEOPLE = !!api.people_info && JSON.parse(api.people_info()).can; return CANPEOPLE; };
+const tripPeople = t => canPeople() && t.legs.length ? `<div class="row" style="margin:8px 0"><button class="btn ghost" data-people="${esc(t.legs[0].id || t.legs[0])}" data-whole="1">Add or take off people…</button></div>` : '';
+function openPeople(lid, whole) {
+  const cur = LEGS.find(l => l.id === lid) || LEGS[LEGS.length - 1], ids = () => LEGS.map(l => l.id), trip = () => cur.trip ? LEGS.filter(l => l.trip === cur.trip).map(l => l.id) : [cur.id];
+  const S = {sel: new Set(whole ? trip() : [cur.id]), last: cur.id, who: [], add: true, virtual: false, done: null}, d0 = JSON.parse(api.people_info());
+  $('#formbody').oninput = null;
+  $('#formbody').innerHTML = `<h2>People on several legs</h2>
+    <div class="row" style="gap:8px;margin:8px 0"><div class="seg" id="bp_mode" role="group" aria-label="Add or take off"><button type="button" data-v="add">Add</button><button type="button" data-v="off">Take off</button></div>
+      <div class="seg" id="bp_kind" role="group" aria-label="As"><button type="button" data-v="real">Passenger</button><button type="button" data-v="virtual" title="Has a room, but never shows in the posts or the leaderboard">Virtual</button></div></div>
+    <div id="bp_who" style="display:flex;flex-wrap:wrap;gap:4px"></div><label style="display:block">Who<input id="bp_name" autocomplete="off" placeholder="Type a name and pick it" style="display:block;width:100%;box-sizing:border-box"></label>
+    <div class="row" style="gap:6px;margin:10px 0"><button type="button" class="btn ghost" id="bp_trip">Whole trip</button><button type="button" class="btn ghost" id="bp_rest">From this leg on</button>
+      <button type="button" class="btn ghost" id="bp_one">Only this leg</button><button type="button" class="btn ghost" id="bp_fill"></button></div>
+    <div id="bp_list" style="max-height:38vh;overflow:auto;border:1px solid var(--line);border-radius:6px"></div><div id="bp_foot" style="margin-top:10px"></div>`;
+  const pick = l => { S.sel = new Set(l); draw(); };
+  const between = () => { const all = ids(), at = all.map((x, i) => S.sel.has(x) ? i : -1).filter(i => i >= 0); return at.length > 1 ? all.slice(at[0], at[at.length - 1] + 1).filter(x => !S.sel.has(x)) : []; };
+  const rows = () => { $('#bp_list').innerHTML = LEGS.map(l => `<label data-bp="${esc(l.id)}" style="display:flex;gap:10px;align-items:flex-start;padding:7px 10px;border-bottom:1px solid var(--line)"><input type="checkbox" style="flex:none;margin-top:3px" value="${esc(l.id)}">
+      <span style="flex:1;min-width:0"><b>${esc(l.id.split('_')[0])}</b> <span class="muted">${esc(l.date)}</span> ${esc(l.from)} → ${esc(l.to)}<span class="muted" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.people)}</span><b class="bpc" style="display:block"></b></span></label>`).join(''); };
+  const seg = (sel, v) => document.querySelectorAll(sel + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  const args = () => [JSON.stringify([...S.sel]), JSON.stringify(S.who), S.add, S.virtual];
+  const draw = () => {
+    const d = JSON.parse(api.people_info(...args())), ch = d.change, n = Object.keys(ch).length, s = x => x.split('_')[0];
+    seg('#bp_mode', S.add ? 'add' : 'off'); seg('#bp_kind', S.virtual ? 'virtual' : 'real'); $('#bp_kind').hidden = !S.add;
+    $('#bp_who').innerHTML = S.who.map(x => `<span class="chip">${esc(x)}<button type="button" data-bpoff="${esc(x)}" aria-label="Not ${esc(x)}">×</button></span>`).join('');
+    document.querySelectorAll('#bp_list [data-bp]').forEach(r => { const id = r.dataset.bp, on = S.sel.has(id);
+      r.querySelector('input').checked = on; r.style.background = on ? 'var(--sel, rgba(120,180,140,.14))' : ''; r.querySelector('.bpc').textContent = (ch[id] || []).map(x => `${S.add ? '+' : '−'} ${x}`).join(', '); });
+    const gap = between(); $('#bp_fill').hidden = !gap.length; $('#bp_fill').textContent = `Tick the ${gap.length} between`;
+    $('#bp_foot').innerHTML = `${d.rooms ? `<p class="muted">This also frees the ${manyR(d.rooms, 'room place')} they have on those legs.</p>` : ''}
+      ${d.empty.length ? `<p class="warn">Nobody would be left on ${esc(d.empty.map(s).join(', '))}: marked EMPTY.</p>` : ''}
+      ${d.clash.length ? `<p class="warn">Already on another leg at the same time: ${esc(d.clash.slice(0, 4).map(([p, x, y]) => `${p} on ${s(x)} during ${s(y)}`).join('; '))}${d.clash.length > 4 ? ` and ${d.clash.length - 4} more` : ''}.</p>` : ''}
+      <div class="row"><button class="btn" id="bp_go" ${n ? '' : 'disabled'}>${!S.who.length ? 'Pick who' : !n ? 'Nothing to change' : `${S.add ? 'Add to' : 'Take off'} ${manyR(n, 'leg')}`}</button>${S.done ? `<span class="ok">${esc(S.done.what)}</span><button class="btn ghost" id="bp_undo">Undo</button>` : ''}<button class="btn ghost" id="bp_close">Close</button></div>`;
+    $('#bp_close').onclick = () => $('#formdlg').close();
+    $('#bp_go').onclick = async () => { const recs = JSON.parse(api.bulk_people(...args())); if (!recs.length) return; $('#bp_go').disabled = true;
+      const paths = await record(recs); S.done = {paths, what: `${S.who.join(', ')} ${S.add ? 'added to' : 'taken off'} ${manyR(n, 'leg')}${d.rooms ? `, and out of ${manyR(d.rooms, 'room place')}` : ''}`}; after(); };
+    if ($('#bp_undo')) $('#bp_undo').onclick = async () => { const have = new Set(await dbKeys('queue')), c = S.done; S.done = null;
+      if (c.paths.every(x => have.has(x))) { for (const x of c.paths) await dbDel('queue', x); await refreshAll(); } else status('Already committed: do the opposite instead', true); after(); };
+  };
+  const after = () => { if (LEGDLG && $('#legbody').innerHTML && legShown()) openLeg(LEGDLG.id || lid); if (!$('#bp_list')) return; const y = $('#bp_list').scrollTop; rows(); $('#bp_list').scrollTop = y; draw(); };
+  rows(); draw();
+  $('#bp_list').onclick = e => { const r = e.target.closest('[data-bp]'); if (!r) return; e.preventDefault(); const id = r.dataset.bp, all = ids(), on = !S.sel.has(id);
+    const set = e.shiftKey ? all.slice(Math.min(all.indexOf(S.last), all.indexOf(id)), Math.max(all.indexOf(S.last), all.indexOf(id)) + 1) : [id];
+    set.forEach(x => on ? S.sel.add(x) : S.sel.delete(x)); if (!e.shiftKey) S.last = id; setTimeout(draw, 0); };
+  $('#bp_mode').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { S.add = b.dataset.v === 'add'; draw(); } };
+  $('#bp_kind').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { S.virtual = b.dataset.v === 'virtual'; draw(); } };
+  $('#bp_who').onclick = e => { const b = e.target.closest('[data-bpoff]'); if (b) { S.who = S.who.filter(x => x !== b.dataset.bpoff); draw(); } };
+  const only = new Set(d0.only_virtual), take = n => { n = n.trim(); if (n && !S.who.includes(n)) { S.who.push(n); S.virtual = S.who.every(x => only.has(x)); } $('#bp_name').value = ''; draw(); };
+  quick($('#bp_name'), () => d0.everyone.map(x => [x, x, [], 0]), {onPick: it => take(it[0]), clearOnPick: true, showOnEmpty: true});
+  $('#bp_name').addEventListener('keydown', e => { if (e.key === 'Enter' && $('#bp_name').value.trim()) { e.preventDefault(); take($('#bp_name').value); } });   // somebody new
+  $('#bp_trip').onclick = () => pick(trip()); $('#bp_one').onclick = () => pick([cur.id]); $('#bp_rest').onclick = () => { const t = trip(); pick(t.slice(t.indexOf(cur.id))); };
+  $('#bp_fill').onclick = () => pick([...S.sel, ...between()]);
+  if (!$('#formdlg').open) $('#formdlg').showModal();
+  const at = $(`#bp_list [data-bp="${cur.id}"]`); if (at) $('#bp_list').scrollTop = at.offsetTop - $('#bp_list').offsetTop - 80;
 }
 function openSetRoom(car, room) {
   const p = RPLAN, c = p.cars.find(x => x.code === car), r = c.rooms.find(x => x.room === room);
@@ -1505,7 +1617,7 @@ function tripView(id) {
   localStorage.setItem('lite.trip', id);
   const t = JSON.parse(api.trip(id)); if (!t) return;
   $('#tripview').innerHTML = `<div class="panel"><h2>${esc(t.id)}${t.name ? ' · ' + esc(t.name) : ''}</h2><div class="muted">${esc(t.first)} – ${esc(t.last)} · ${num(t.miles)} mi · ${money(t.total)}${t.status ? ' · ' + esc(t.status) : ''}</div>
-    <p>${esc(t.people)}</p><p class="muted">${esc(t.cars)}</p>${table(['Leg', 'Date', 'Route', 'Miles', 'Cost'],
+    <p>${esc(t.people)}</p><p class="muted">${esc(t.cars)}</p>${tripPeople(t)}${table(['Leg', 'Date', 'Route', 'Miles', 'Cost'],
       t.legs.map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}</div>`, esc(l.miles), money(l.cost)]), [3, 4])}</div>
     <div class="map" id="tripmap"><p class="muted" style="padding:10px">Drawing…</p></div>`;
   setTimeout(() => { $('#tripmap').innerHTML = api.map_svg(t.scope, mini(), ''); }, 30);

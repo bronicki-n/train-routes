@@ -2,7 +2,7 @@
 // IndexedDB; GitHub's API is never cached here). Everything comes from the device once it's there, without asking the
 // network, so ANY change to the site (pages, code, map data) needs a new CACHE name here: the browser looks at this file
 // at each opening, and a new one fetches the pages afresh and takes over. 'log-editor-engine' is Log Editor's saved Python.
-const CACHE = 'train-routes-v40';
+const CACHE = 'train-routes-v41';
 const PY = 'pyodide-v0.28.3';           // the Python runtime (its address holds the version): kept when the pages change
 const OWN = ['./', 'index.html', 'sb_api.py', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
              'log.html', 'lite_api.py', 'lite_more.py', 'more.js', 'desk.js', 'touch.js', 'manifest-lite.webmanifest', 'icon-editor-180.png', 'icon-editor-512.png'];

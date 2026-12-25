@@ -120,7 +120,7 @@ function touchLeg(id) {
     <table style="margin-top:10px"><tbody>${end(d.from, d.dep, rough.o_hold)}${(L.via || '').split(';').filter(x => x.trim()).map(x => `<tr><td colspan="2" class="s">via ${esc(x.trim())}</td></tr>`).join('')}${end(d.to, d.arr, rough.d_hold)}</tbody></table>
     ${kvs([['Miles', esc(L.miles)], ['Time', esc(L.duration)], ['Trip', d.trip ? `<a href="#" data-gotrip="${esc(d.trip.id)}">${esc(d.trip.name || d.trip.id)}</a>` : ''], ['Cost', c.cost != null ? money(c.cost) + (c.reason ? ', ' + esc(c.reason) : '') : ''], ['Billed as', esc(c.basis || '')], ['Assembled', L.asm_date && L.asm_date !== L.date ? esc(L.asm_date) : ''], ['Steering', L.map_via ? `<span class="code">${esc(L.map_via).replace(/;\s*/g, '<br>')}</span>` : ''], ['Notes', esc(L.footnotes)], ['Hidden', L.hidden ? 'yes, left out of posts' : ''], ['Number before', L.l_old && L.l_old !== id ? esc(L.l_old) : '']])}
     <h3>Consist: ${esc(L.consist || code)}${L.consist ? '' : ' (not recorded)'}</h3>${consistPic(code)}${canBulk() ? `<div class="row" style="margin-top:8px"><button class="btn ghost" data-bulk="${esc(id)}">Cars on several legs…</button></div>` : ''}<div id="legpower"></div>
-    <h3>Aboard: ${names.length || 'nobody'}</h3>${names.length ? whoChips(names) : ''}
+    <h3>Aboard: ${names.length || 'nobody'}</h3>${names.length ? whoChips(names) : ''}${canPeople() ? `<div class="row" style="margin-top:8px"><button class="btn ghost" data-people="${esc(id)}">People on several legs…</button></div>` : ''}
     ${d.rooms.length ? `<h3>Rooms</h3>${d.rooms.map(r => `<button class="item" data-act="room" data-id="${esc(id)}" data-car="${esc(r.car)}" data-room="${esc(r.room)}"><span class="code" style="width:42px">${esc(r.car)} ${esc(r.room)}</span><span class="t">${esc(r.people)}${r.note ? `<br><span class="s">${esc(r.note)}</span>` : ''}</span><span class="r s">Edit</span></button>`).join('')}<div class="row" style="margin-top:8px"><button class="btn ghost" data-roomsof="${esc(id)}">All its rooms</button></div>` : ''}
     ${d.threads.length ? `<h3>Threads</h3>${d.threads.map(t => `<button class="item" data-thr="${esc(t.id)}"><span class="t">${esc(t.title || t.id)}<br><span class="s">${esc([t.people, t.status].filter(Boolean).join(' · '))}</span></span><span class="r s">›</span></button>`).join('')}` : ''}
     <h3>Map</h3>${mapBox('legmap')}
@@ -175,7 +175,7 @@ touchOr('trips', () => {
 const tripWas = tripView;
 tripView = function (id) {
   if (isDesk()) return tripWas(id); localStorage.setItem('lite.trip', id); const t = JSON.parse(api.trip(id)); if (!t) return;
-  $('#tripview').innerHTML = `<h2 class="ttl">${esc(t.name || t.id)}</h2><p class="s">${esc(t.id)} · ${esc(t.first)} – ${esc(t.last)}${t.status ? ' · ' + esc(t.status) : ''}</p>${kvs([['Miles', num(t.miles)], ['Cost', money(t.total)], ['Cars', esc(t.cars)], ['Aboard', esc(t.people)]])}
+  $('#tripview').innerHTML = `<h2 class="ttl">${esc(t.name || t.id)}</h2><p class="s">${esc(t.id)} · ${esc(t.first)} – ${esc(t.last)}${t.status ? ' · ' + esc(t.status) : ''}</p>${kvs([['Miles', num(t.miles)], ['Cost', money(t.total)], ['Cars', esc(t.cars)], ['Aboard', esc(t.people)]])}${tripPeople(t)}
     ${mapBox('tripmap')}<h3>${manyOf(t.legs.length, 'leg')}</h3>${t.legs.map(legItem).join('')}`;
   drawMap('#tripmap', () => api.map_svg(t.scope, mini(), ''));
 };

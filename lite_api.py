@@ -504,6 +504,42 @@ def rec_leg(leg_id: str, form_json: str, orig_json: str = '', prov: str = '') ->
     return dumps({'file': 'train_log', 'kind': 'edit', 'key': _prov(leg_id), 'fields': fields})
 
 
+def leg_raw(leg_id: str) -> str:
+    """The leg's row as the log has it: what autosaved records say it was."""
+    return dumps(_row('train_log', leg_id) or {})
+
+
+def rec_leg_auto(leg_id: str, form_json: str, orig_json: str, raw_json: str) -> str:
+    """rec_leg for autosave: one record for everything changed since the form was opened, worked out from the form and the
+    row as they were then, so it doesn't matter whether an earlier version of it is already shown in the log."""
+    new, was, raw = json.loads(build_leg(form_json))['row'], json.loads(build_leg(orig_json))['row'], json.loads(raw_json)
+    fields = {c: {'old': raw.get(c, ''), 'new': str(new.get(c, '') or '')} for c in lk.COLUMNS
+              if c != 'leg_id' and new.get(c, '') != was.get(c, '') and raw.get(c, '') != new.get(c, '')}
+    return dumps({'file': 'train_log', 'kind': 'edit', 'key': _prov(leg_id), 'fields': fields}) if fields else 'null'
+
+
+def half_typed(form_json: str, orig_json: str) -> str:
+    """What on the form isn't finished, beyond build_leg's problems: autosave waits for it."""
+    f, o, out = json.loads(form_json), json.loads(orig_json), []
+    if (f.get('d_time') or '').strip() or o.get('d_time'):
+        if not _parse_hhmm(f.get('d_time') or ''):
+            out.append('arrival time')
+    if (f.get('o_time') or '').strip() and not _parse_hhmm(f['o_time']):
+        out.append('departure time')
+    if any((f.get(k) or '').strip() and not re.fullmatch(r'\s*\d{1,2}:?\d{2}\s*(?:\+\s*\d)?\s*', f[k]) for k in ('o_hold', 'd_hold')):
+        out.append('train times like 0337 +1')
+    if (f.get('miles') or '').strip() and not re.fullmatch(r'[\d,]*\.?\d+', f['miles'].strip()):
+        out.append('miles as a number')
+    if (f.get('duration') or '').strip() and lk.parse_duration(f['duration']) is None:
+        out.append('a duration like 2 hrs 15 mins')
+    if (f.get('consist') or '').strip() and hasattr(LOG, 'consist_input'):
+        try:
+            LOG.consist_input(f['consist'])
+        except ValueError as e:
+            out.append(f'the consist ({e})')
+    return dumps(out)
+
+
 def rec_leg_delete(leg_id: str, prune_rooms: bool = False) -> str:
     recs = [{'file': 'train_log', 'kind': 'delete', 'key': _prov(leg_id), 'old': _row('train_log', leg_id) or {}}]
     if prune_rooms:
@@ -751,6 +787,40 @@ def bulk_info(ids_json: str = '[]', cars: str = '') -> str:
     left = LOG.consist_leftovers(ids, code)
     out.update(left=len(left), left_cars=list(dict.fromkeys(LOG.car_name(c) for _l, c, _r in left)))
     return dumps(out)
+
+
+def people_info(ids_json: str = '[]', names_json: str = '[]', add: bool = True, virtual: bool = False) -> str:
+    """People on several legs: {'can', 'everyone': names, 'only_virtual': those never a passenger, 'names': as the log
+    writes them, 'change': {leg: names}, 'rooms': places freed, 'clash': [[name, other leg, leg]], 'empty': legs}."""
+    if not hasattr(LOG, 'aboard_plan'):
+        return dumps({'can': False})
+    real = set(LOG.roster)
+    virt = {v['name'] for v in LOG.virtual if v['name']}
+    who = LOG.person_names(json.loads(names_json))
+    plan = LOG.aboard_plan(json.loads(ids_json), who, bool(add), bool(virtual)) if who else []
+    return dumps({'can': True, 'everyone': sorted(real | virt, key=LOG.name_key), 'only_virtual': sorted(virt - real), 'names': who,
+                  'change': {r['leg_id']: r['names'] for r in plan},
+                  'rooms': sum(sum(p in who for p in x.people) for r in plan for x in r['rooms']),
+                  'clash': [[n, x, r['leg_id']] for r in plan for n, x in r['clash']], 'empty': [r['leg_id'] for r in plan if r['empty']]})
+
+
+def bulk_people(ids_json: str, names_json: str, add: bool = True, virtual: bool = False) -> str:
+    """The change records that put these people on these legs, or take them off (and out of their rooms there)."""
+    was = {l.leg_id: l.passengers for l in LOG.legs}
+    rooms, virt = [r.row() for r in LOG.rooms], [dict(v) for v in LOG.virtual]
+    used = lambda rows: {k: v for k, v in _keyed('rooms', rows).items() if v.get('occupants') or v.get('note')}
+    try:
+        LOG.set_aboard(json.loads(ids_json), json.loads(names_json), bool(add), bool(virtual), save=False)
+        recs = [{'file': 'train_log', 'kind': 'edit', 'key': _prov(l.leg_id),
+                 'fields': {'passengers': {'old': was[l.leg_id] or '', 'new': l.passengers}}}
+                for l in LOG.legs if l.passengers != was[l.leg_id]]
+        recs += _diff('rooms', used(rooms), used([r.row() for r in LOG.rooms]))
+        recs += _diff('virtual', _keyed('virtual', virt), _keyed('virtual', LOG.virtual))
+    finally:
+        LOG.rooms, LOG.virtual = [lk.RoomAssignment(**r) for r in rooms], virt
+        for l in LOG.legs:
+            l.passengers = was[l.leg_id]
+    return dumps(recs)
 
 
 def bulk_run(leg_id: str) -> str:

@@ -1119,7 +1119,7 @@ def fuel_trip(trip_id: str, axles: bool = True, width: int = 900) -> str:
         return dumps(None)
     return dumps({**energy.trip_row(t), 'route': t['route'], 'from': energy.when(t['start']), 'to': energy.when(t['end']),
                   'why': energy.why(t), 'svg': energy.chart_svg(LOG, t, int(width)), 'fuelling': energy.fuel_rows(t),
-                  'stops': energy.stop_rows(LOG, t), 'diesel_usd': t['diesel_usd'], 'battery_usd': t['battery_usd'],
+                  'legs': energy.leg_rows(LOG, t) if hasattr(energy, 'leg_rows') else [], 'stops': energy.stop_rows(LOG, t), 'diesel_usd': t['diesel_usd'], 'battery_usd': t['battery_usd'],
                   'cost': energy.cost_text(t) if hasattr(energy, 'cost_text') else '', 'axle': round(t['axle']), 'house': round(t['house']), 'first': t['legs'][0]})
 
 
