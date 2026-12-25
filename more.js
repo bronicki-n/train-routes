@@ -285,6 +285,55 @@ function wpOpen(id) {
     const k = b.dataset.nvuse, n = DS.nav; if (k === 'via') n.via.push(r.type); else if (k === 'steer') n.steer = [n.steer.trim(), r.type].filter(Boolean).join('\n'); else n[k] = r.type;
     dsave(); closeDlg(); delete rendered.nav; show('nav'); };
 }
+// ---------------------------------------------------------------- Fuel: energy trip by trip (the Mac's Trip logistics > Fuel)
+const FU = {axles: true, by: 'trips', trip: '', cars: 'LFC'};
+function renderFuel() {
+  const box = $('#v-fuel');
+  if (!box.dataset.on) { box.innerHTML = working('Working out every trip…'); box.dataset.on = 1; setTimeout(drawFuel, 30); } else drawFuel();
+}
+function drawFuel() {
+  const box = $('#v-fuel'), d = J('fuel', FU.axles);
+  if (!d.can) { box.innerHTML = '<p class="muted">Fuel shows here once the Mac has the update of 24 Dec 2026 and has sent the log.</p>'; return; }
+  const verdict = r => `<span class="${r.verdict === 'ok' ? 'ok' : r.verdict === 'big' ? 'warn' : 'err'}">${esc(r.word)}</span>`;
+  box.innerHTML = `<div class="panel"><p class="${d.bad ? 'err' : ''}" style="margin:0 0 10px">${esc(d.headline)}</p>
+      <div class="row" style="gap:8px;align-items:center">${segs('fu_by', [['trips', 'By trip'], ['months', 'By month']], FU.by)}
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fu_ax" style="flex:none;width:20px;height:20px" ${FU.axles ? 'checked' : ''}> Axle generators working</label>
+        <button class="btn ghost" id="fu_csv">Save as CSV</button></div></div>
+    <div class="panel" id="fu_list"></div><div id="fu_trip"></div>
+    <div class="panel"><h2>How long can these cars stand?</h2><div class="row" id="fu_cars" style="gap:6px;margin:8px 0"></div><div id="fu_rake"></div></div>
+    <details class="panel"><summary>Settings and rules</summary>${d.rules.map(x => `<p class="muted">${esc(x)}</p>`).join('')}
+      <div class="form">${d.settings.map(([k, l, v]) => `<label class="w2">${esc(l)}<input data-fuset="${esc(k)}" inputmode="decimal" value="${esc(v)}"></label>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="fu_save">Save</button><button class="btn ghost" id="fu_reset">Back to the original figures</button></div></details>`;
+  if (FU.by === 'months') grid($('#fu_list'), [['Month', r => r.id, {html: r => esc(r.month)}], ['Trips', r => r.trips, {n: 1}], ['Gallons', r => r.gal, {n: 1, html: r => r.gal.toFixed(1)}], ['Charging, kWh', r => r.kwh, {n: 1, html: r => num(r.kwh)}],
+    ['Cost', r => r.total, {n: 1, html: r => '$' + r.total.toFixed(2)}], ['House power on shore, kWh (not in the cost)', r => r.house, {n: 1, html: r => num(r.house)}]], d.months);
+  else { const cols = [['Trip', r => r.id, {html: r => `<button class="lnk" data-futrip="${esc(r.id)}" style="text-align:left">${esc(r.trip)}</button><div class="muted">${esc(r.date)} · ${esc(r.cars)}</div>`}], ['Energy', r => r.word, {html: verdict}],
+    ["L's 300 gal", r => r.big], ['Least in reserve', r => r.low, {n: 1, html: r => esc(r.low_text)}], ['Gallons', r => r.gal, {n: 1, html: r => r.gal.toFixed(1)}], ['Charging, kWh', r => r.kwh, {n: 1, html: r => r.kwh.toFixed(0)}],
+    ['Cost', r => r.total, {n: 1, html: r => '$' + r.total.toFixed(2)}], ['Likely fuel stops', r => r.fuel]];
+    grid($('#fu_list'), isDesk() ? cols : [cols[0], cols[1], cols[3], cols[6]], d.rows, {page: isDesk() ? 15 : 8}); }
+  $('#fu_list').addEventListener('click', e => { const x = e.target.closest('[data-futrip]'); if (x) { FU.trip = x.dataset.futrip; fuelTrip(true); } });
+  onSeg('fu_by', k => { FU.by = k; drawFuel(); });
+  $('#fu_ax').onchange = e => { FU.axles = e.target.checked; drawFuel(); };
+  $('#fu_csv').onclick = () => giveFile('fuel_by_trip.csv', J('fuel_csv', FU.axles));
+  const cars = () => { $('#fu_cars').innerHTML = Object.entries(d.cars).map(([c, n]) => `<button class="btn${FU.cars.includes(c) ? '' : ' ghost'}" aria-pressed="${FU.cars.includes(c)}" data-fucar="${esc(c)}">${esc(n)}</button>`).join('');
+    const r = J('fuel_rake', FU.cars); $('#fu_rake').innerHTML = r.length ? `<table><tbody>${r.map(([a, b]) => `<tr><td class="muted">${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Pick at least one car.</p>'; };
+  $('#fu_cars').onclick = e => { const c = (e.target.closest('[data-fucar]') || {dataset: {}}).dataset.fucar; if (c) { FU.cars = FU.cars.includes(c) ? FU.cars.replace(c, '') : FU.cars + c; cars(); } }; cars();
+  const save = async figures => { await edit('energy', {figures}, 'Saved.'); };
+  $('#fu_save').onclick = () => { const f = {}; let bad = false; box.querySelectorAll('[data-fuset]').forEach(x => { const v = x.value.trim(); if (v === '' || isNaN(+v)) bad = true; f[x.dataset.fuset] = +v; }); if (bad) toast('Every figure has to be a number.', true); else save(f); };
+  $('#fu_reset').onclick = () => save(Object.fromEntries(d.settings.map(([k, , , def]) => [k, def])));
+  if (FU.by === 'trips') { if (!d.rows.some(r => r.id === FU.trip)) FU.trip = d.worst; fuelTrip(false); }
+}
+function fuelTrip(jump) {
+  const t = J('fuel_trip', FU.trip, FU.axles, isDesk() ? 900 : 420), box = $('#fu_trip'); if (!t) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="panel"><h2>${esc(t.trip)}</h2><div class="muted">${esc(t.from)} to ${esc(t.to)} · ${esc(t.route)} · ${esc(t.cars)} <button class="lnk" data-leg="${esc(t.first)}">First leg</button></div>
+    <p class="${t.verdict === 'ok' ? '' : 'err'}">${esc(t.why)}</p>
+    <p class="muted">${t.gal.toFixed(1)} gallons of diesel, $${t.diesel_usd.toFixed(2)}, and ${t.kwh.toFixed(0)} kWh of charging, $${t.battery_usd.toFixed(2)}: <b>$${t.total.toFixed(2)}</b>. The axles gave the batteries ${num(t.axle)} kWh for free. House power drawn from shore, not counted: ${num(t.house)} kWh.</p>
+    ${t.svg}<h3>Fueling</h3><div id="fu_f"></div><details style="margin-top:10px"><summary>Every stop (${t.stops.length})</summary><div id="fu_s"></div></details></div>`;
+  if (t.fuelling.length) grid($('#fu_f'), [['', r => r.word, {html: r => `<span class="${r.likely ? 'ok' : 'muted'}">${esc(r.word)}</span>`}], ['Place', r => r.place, {html: r => `${esc(r.place)}<div class="muted">${esc(r.when)}</div>`}], ['Cars', r => r.cars], ['Gallons', r => r.gal, {n: 1}], ['Cost', r => r.usd, {n: 1, html: r => '$' + r.usd.toFixed(2)}], ['Chance', r => r.how]], t.fuelling);
+  else $('#fu_f').innerHTML = '<p class="muted">No stop long enough to refuel, no Amtrak fuel stop, or no car that burns diesel.</p>';
+  grid($('#fu_s'), [['Stop', r => r.when, {html: r => `${esc(r.place)}<div class="muted">${esc(r.when)} · ${esc(r.stop)} · ${esc(r.cars)}</div>`}], ['Power', r => r.power], ['Battery used, kWh', r => r.battery, {n: 1}], ['Gallons', r => r.gal, {n: 1}], ['Charged, kWh', r => r.charged, {n: 1}], ['Batteries after', r => r.left_kwh, {n: 1}], ['Tanks after', r => r.left_gal, {n: 1}], ['Could stand', r => r.left]], t.stops);
+  if (jump) box.scrollIntoView({block: 'start', behavior: 'smooth'});
+}
+VIEWS.fuel = renderFuel;
 VIEWS.nav = renderNav; VIEWS.waypoints = renderWaypoints;
 
 // a person's name anywhere opens that person: outside the People tab it used to do nothing

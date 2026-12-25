@@ -17,6 +17,10 @@ import traceback
 from datetime import date as Date, datetime
 
 import costing
+try:
+    import energy                       # the Mac's Fuel tab (24 Dec 2026)
+except ImportError:
+    energy = None
 import legsync
 import lite_api as A
 import logkit as lk
@@ -130,6 +134,10 @@ def _op_cost_rates(LOG, rates):
         d = cur.get(k)
         new[k] = bool(v) if isinstance(d, bool) else v if isinstance(d, str) else float(v)
     costing.save_rates(LOG, new)
+
+
+def _op_energy(LOG, figures):
+    energy.save_settings(LOG, {k: float(v) for k, v in figures.items()})
 
 
 def _op_trip_name(LOG, trip, name=''):
@@ -353,7 +361,7 @@ def _op_family(LOG, do, view=0, name='', other='', kind='', me_first=True, key='
     return note
 
 
-OPS = {'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'energy': _op_energy, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -1079,3 +1087,36 @@ def sb_records(name: str, ids_json: str, prov: str) -> str:
         row['leg_id'] = f'{head}-{int(num) + i}'
         recs.append({'file': 'train_log', 'kind': 'add', 'row': row})
     return json.dumps(recs, ensure_ascii=False)
+
+
+# ------------------------------------------------------------------ Fuel (energy.py, as the Mac's Trip logistics > Fuel)
+def fuel(axles: bool = True) -> str:
+    if energy is None:
+        return dumps({'can': False})
+    LOG = A.LOG
+    rows = energy.trips(LOG, A.MAP, bool(axles))
+    s = energy.settings(LOG)
+    return dumps({'can': True, 'headline': energy.headline(rows, bool(axles)), 'bad': any(t['verdict'] != 'ok' for t in rows),
+                  'rows': [energy.trip_row(t) for t in reversed(rows)], 'months': energy.month_rows(rows),
+                  'worst': max(rows, key=lambda x: (x['verdict'] != 'ok', x['total']))['id'] if rows else '',
+                  'cars': LOG.config.get('cars', {}), 'rules': energy.rules_text(LOG),
+                  'settings': [[k, label, s[k], energy.DEFAULTS[k]] for k, label in energy.SETTINGS]})
+
+
+def fuel_trip(trip_id: str, axles: bool = True, width: int = 900) -> str:
+    LOG = A.LOG
+    t = next((x for x in energy.trips(LOG, A.MAP, bool(axles)) if x['id'] == trip_id), None)
+    if t is None:
+        return dumps(None)
+    return dumps({**energy.trip_row(t), 'route': t['route'], 'from': energy.when(t['start']), 'to': energy.when(t['end']),
+                  'why': energy.why(t), 'svg': energy.chart_svg(LOG, t, int(width)), 'fuelling': energy.fuel_rows(t),
+                  'stops': energy.stop_rows(LOG, t), 'diesel_usd': t['diesel_usd'], 'battery_usd': t['battery_usd'],
+                  'axle': round(t['axle']), 'house': round(t['house']), 'first': t['legs'][0]})
+
+
+def fuel_rake(cars: str) -> str:
+    return dumps(energy.rake_lines(A.LOG, [c for c in cars]) if cars else [])
+
+
+def fuel_csv(axles: bool = True) -> str:
+    return dumps(energy.report_csv(A.LOG, A.MAP, bool(axles)))
