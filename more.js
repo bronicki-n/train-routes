@@ -301,6 +301,9 @@ function drawFuel() {
         <button class="btn ghost" id="fu_csv">Save as CSV</button></div></div>
     <div class="panel" id="fu_list"></div><div id="fu_trip"></div>
     <div class="panel"><h2>How long can these cars stand?</h2><div class="row" id="fu_cars" style="gap:6px;margin:8px 0"></div><div id="fu_rake"></div></div>
+    ${d.places.length ? `<details class="panel" id="fu_places"${FU.placesOpen ? ' open' : ''}><summary>Fueling places</summary><p class="muted">Tanks are filled only at checked places, on stops of over 3 hours. A place starts out checked when a yard is within 5 miles, or when it is an Amtrak fuel stop.</p>
+      <div class="checks">${[...d.places].sort((a, b) => a.auto - b.auto).map(p => `<label><input type="checkbox" style="flex:none" data-fuplace="${esc(p.place)}" ${p.on ? 'checked' : ''}><span style="flex:1;min-width:0">${esc(p.place)}<span class="${p.auto ? 'muted' : 'warn'}" style="display:block">${esc(p.why)} · ${p.stops} long stop${p.stops === 1 ? '' : 's'}${p.mine ? ' · changed by you' : ''}</span></span></label>`).join('')}</div>
+      ${d.places.some(p => p.mine) ? '<button class="btn ghost" id="fu_rule" style="margin-top:8px">Back to the 5-mile rule</button>' : ''}</details>` : ''}
     <details class="panel"><summary>Settings and rules</summary>${d.rules.map(x => `<p class="muted">${esc(x)}</p>`).join('')}
       <div class="form">${d.settings.map(([k, l, v]) => `<label class="w2">${esc(l)}<input data-fuset="${esc(k)}" inputmode="decimal" value="${esc(v)}"></label>`).join('')}</div>
       <div class="row" style="margin-top:10px"><button class="btn" id="fu_save">Save</button><button class="btn ghost" id="fu_reset">Back to the original figures</button></div></details>`;
@@ -319,6 +322,10 @@ function drawFuel() {
   $('#fu_cars').onclick = e => { const c = (e.target.closest('[data-fucar]') || {dataset: {}}).dataset.fucar; if (c) { FU.cars = FU.cars.includes(c) ? FU.cars.replace(c, '') : FU.cars + c; cars(); } }; cars();
   const save = async figures => { await edit('energy', {figures}, 'Saved.'); };
   $('#fu_save').onclick = () => { const f = {}; let bad = false; box.querySelectorAll('[data-fuset]').forEach(x => { const v = x.value.trim(); if (v === '' || isNaN(+v)) bad = true; f[x.dataset.fuset] = +v; }); if (bad) toast('Every figure has to be a number.', true); else save(f); };
+  if ($('#fu_places')) $('#fu_places').ontoggle = e => { FU.placesOpen = e.target.open; };
+  if ($('#fu_rule')) $('#fu_rule').onclick = () => edit('fuel_place', {reset: true}, 'Back to the 5-mile rule.');
+  box.onchange = e => { const x = e.target.closest('[data-fuplace]'); if (x) edit('fuel_place', {place: x.dataset.fuplace, on: x.checked}, `${x.dataset.fuplace}: ${x.checked ? 'fueled there' : 'no fueling there'}.`); };
+  FU.on = Object.fromEntries(d.places.map(p => [p.place, p.on]));
   $('#fu_reset').onclick = () => save(Object.fromEntries(d.settings.map(([k, , , def]) => [k, def])));
   if (FU.by === 'trips') { if (!d.rows.some(r => r.id === FU.trip)) FU.trip = d.worst; fuelTrip(false); }
 }
@@ -328,9 +335,9 @@ function fuelTrip(jump) {
     <p class="${t.verdict === 'ok' ? '' : 'err'}">${esc(t.why)}</p>
     <p class="muted">${t.gal.toFixed(1)} gallons of diesel, $${t.diesel_usd.toFixed(2)}, and ${t.kwh.toFixed(0)} kWh of charging, $${t.battery_usd.toFixed(2)}: <b>$${t.total.toFixed(2)}</b>. The axles gave the batteries ${num(t.axle)} kWh for free. House power drawn from shore, not counted: ${num(t.house)} kWh.</p>
     ${t.svg}<h3>Fueling</h3><div id="fu_f"></div><details style="margin-top:10px"><summary>Every stop (${t.stops.length})</summary><div id="fu_s"></div></details></div>`;
-  if (t.fuelling.length) grid($('#fu_f'), [['', r => r.word, {html: r => `<span class="${r.likely ? 'ok' : 'muted'}">${esc(r.word)}</span>`}], ['Place', r => r.place, {html: r => `${esc(r.place)}<div class="muted">${esc(r.when)}</div>`}], ['Cars', r => r.cars], ['Gallons', r => r.gal, {n: 1}], ['Cost', r => r.usd, {n: 1, html: r => '$' + r.usd.toFixed(2)}], ['Chance', r => r.how]], t.fuelling);
+  if (t.fuelling.length) grid($('#fu_f'), [['', r => r.word, {html: r => `<span class="${r.likely ? 'ok' : 'muted'}">${esc(r.word)}</span>`}], ['Fuel here', r => r.place, {html: r => `<label style="display:flex;gap:8px;align-items:flex-start">${r.place in FU.on ? `<input type="checkbox" style="flex:none;width:20px;height:20px" data-fuplace="${esc(r.place)}" ${FU.on[r.place] ? 'checked' : ''}>` : ''}<span>${esc(r.place)}<span class="muted" style="display:block">${esc(r.when)}</span></span></label>`}], ['Cars', r => r.cars], ['Gallons', r => r.gal, {n: 1, html: r => r.gal.toFixed(1) + (r.refused ? '<div class="muted">short of full</div>' : '')}], ['Cost', r => r.usd, {n: 1, html: r => r.refused ? '' : '$' + r.usd.toFixed(2)}]], t.fuelling);
   else $('#fu_f').innerHTML = '<p class="muted">No stop long enough to refuel, no Amtrak fuel stop, or no car that burns diesel.</p>';
-  grid($('#fu_s'), [['Stop', r => r.when, {html: r => `${esc(r.place)}<div class="muted">${esc(r.when)} · ${esc(r.stop)} · ${esc(r.cars)}</div>`}], ['Power', r => r.power], ['Battery used, kWh', r => r.battery, {n: 1}], ['Gallons', r => r.gal, {n: 1}], ['Charged, kWh', r => r.charged, {n: 1}], ['Batteries after', r => r.left_kwh, {n: 1}], ['Tanks after', r => r.left_gal, {n: 1}], ['Could stand', r => r.left]], t.stops);
+  grid($('#fu_s'), [['Stop', r => r.when, {html: r => `${esc(r.place)}<div class="muted">${esc(r.when)} · ${esc(r.stop)} · ${esc(r.cars)}</div>`}], ['Power', r => r.power], ['Battery used, kWh', r => r.battery, {n: 1}], ['Gallons burned, by car', r => r.gens ?? r.gal], ['Charged, kWh', r => r.charged, {n: 1}], ['Batteries after', r => r.left_kwh, {n: 1}], ['Tanks after', r => r.left_gal, {n: 1}], ['Could stand', r => r.left]], t.stops);
   if (jump) box.scrollIntoView({block: 'start', behavior: 'smooth'});
 }
 VIEWS.fuel = renderFuel;

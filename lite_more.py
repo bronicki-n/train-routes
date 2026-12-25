@@ -137,7 +137,14 @@ def _op_cost_rates(LOG, rates):
 
 
 def _op_energy(LOG, figures):
-    energy.save_settings(LOG, {k: float(v) for k, v in figures.items()})
+    energy.save_settings(LOG, {k: float(v) for k, v in figures.items()})      # 'tank_gal.C' is one car's
+
+
+def _op_fuel_place(LOG, place='', on=True, reset=False):
+    if reset:
+        energy.save_settings(LOG, {'fuel_places': {}})
+    else:
+        energy.set_fuel_place(LOG, A.MAP, place, bool(on))
 
 
 def _op_trip_name(LOG, trip, name=''):
@@ -361,7 +368,7 @@ def _op_family(LOG, do, view=0, name='', other='', kind='', me_first=True, key='
     return note
 
 
-OPS = {'energy': _op_energy, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -1099,8 +1106,10 @@ def fuel(axles: bool = True) -> str:
     return dumps({'can': True, 'headline': energy.headline(rows, bool(axles)), 'bad': any(t['verdict'] != 'ok' for t in rows),
                   'rows': [energy.trip_row(t) for t in reversed(rows)], 'months': energy.month_rows(rows),
                   'worst': max(rows, key=lambda x: (x['verdict'] != 'ok', x['total']))['id'] if rows else '',
+                  'places': energy.fuel_places(LOG, A.MAP) if hasattr(energy, 'fuel_places') else [],
                   'cars': LOG.config.get('cars', {}), 'rules': energy.rules_text(LOG),
-                  'settings': [[k, label, s[k], energy.DEFAULTS[k]] for k, label in energy.SETTINGS]})
+                  'settings': energy.setting_rows(LOG) if hasattr(energy, 'setting_rows')
+                  else [[k, label, s[k], energy.DEFAULTS[k]] for k, label in energy.SETTINGS]})
 
 
 def fuel_trip(trip_id: str, axles: bool = True, width: int = 900) -> str:
