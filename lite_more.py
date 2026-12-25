@@ -410,6 +410,14 @@ def _op_catering(LOG, new):
     catering.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
+def _op_catering_meal(LOG, key, on, mode='', usual=True):
+    catering.set_meal(LOG, key, bool(on), mode, bool(usual))
+
+
+def _op_catering_stop(LOG, code, on):
+    catering.set_stop(LOG, code, bool(on))
+
+
 def _op_catering_leg(LOG, legs, mode=None, staff=None):
     catering.set_leg(LOG, legs, mode, staff)
 
@@ -422,7 +430,7 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -789,6 +797,7 @@ def catering_all() -> str:
         return 'null'
     R = _rec()
     return dumps({'tiles': catering.tiles(A.LOG, R), 'rules': catering.RULES_TEXT, 'labels': catering.LABELS, 'first': catering.DEFAULTS, 'modes': catering.MODES, 'staff': catering.STAFF,
+                  'switches': getattr(catering, 'SWITCHES', []), 'meal_modes': getattr(catering, 'MEAL_MODES', {}), 'stops': R['catering'].get('stops', []),
                   'settings': {k: R['catering']['settings'][k] for k in catering.DEFAULTS}, 'rows': catering.trip_rows(A.LOG, R)})
 
 

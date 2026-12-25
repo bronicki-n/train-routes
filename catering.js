@@ -7,6 +7,8 @@ const bigTiles = a => `<div class="fu-tiles">${a.map(([w, v, s]) => `<div><span>
 
 document.head.insertAdjacentHTML('beforeend', `<style>
 .ct-l{border-top:1px solid var(--line);padding:9px 0;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}.ct-l>div{flex:1 1 250px;min-width:0}.ct-l small{display:block;color:var(--ink2);font-size:12.5px}
+.ct-m{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:3px 0 5px 14px}.ct-m label,.ct-s label{display:flex;gap:10px;align-items:center;flex:1 1 230px;min-width:0}.ct-m input,.ct-s input{width:22px;height:22px;min-height:0;flex:none}
+.ct-m select{flex:0 1 210px;min-width:0}.ct-m small{color:var(--ink2);flex:none;margin-left:auto}.ct-s label{padding:5px 0}.ct-s small{display:block;color:var(--ink2);font-size:12.5px}
 .ct-l select{flex:0 1 142px;min-width:0}.ct-l>b{flex:0 0 auto;margin-left:auto;text-align:right}.ct-l>b small{font-weight:400}
 #v-catering details.panel>summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 </style>`);
@@ -23,9 +25,15 @@ function drawCatering() {
   if (!rows.some(r => r.id === CT.trip)) CT.trip = (rows.find(r => r.total) || rows[0] || {}).id || '';
   box.innerHTML = `${bigTiles(d.tiles)}<p class="muted">${esc(d.rules)}</p>
     <details class="panel"${CT.open ? ' open' : ''} id="ct_r"><summary>Rates</summary><div class="form">${d.labels.map(([k, w]) => `<label>${esc(w)}<input data-ctr="${k}" inputmode="decimal" value="${d.settings[k]}"></label>`).join('')}</div>
+      ${(d.switches || []).map(([k, w]) => `<div class="ct-s"><label><input type="checkbox" data-ctw="${k}"${d.settings[k] ? ' checked' : ''}><span>${esc(w)}</span></label></div>`).join('')}
       <div class="row" style="margin-top:10px"><button class="btn" id="ct_rs">Save</button><button class="btn ghost" id="ct_rf">Back to the first figures</button></div></details>
+    ${(d.stops || []).length ? `<details class="panel" id="ct_st"${CT.stops ? ' open' : ''}><summary>Where cooks get on and off</summary><p class="muted">Stops of the scheduled Amtrak legs that are catered. Checked: cooks can get on or off there, in the hours under Rates. By itself a stop is checked when an airport with enough flights is near.</p>
+      <div class="rv-fares ct-s">${d.stops.map(z => `<label><input type="checkbox" data-ctz="${esc(z.code)}"${z.on ? ' checked' : ''}><span><b>${esc(z.name)}</b><small>${z.airport ? `${esc(z.airport)}, ${z.k.toLocaleString()} thousand boardings` : 'no airport near'} · ${esc(z.when.join(', '))}</small></span></label>`).join('')}</div></details>` : ''}
     <div class="row" style="margin:10px 0"><button class="btn ghost" id="ct_csv">Export figures</button></div><div class="panel wide" id="ct_t"></div><div id="ct_trip"></div>`;
   $('#ct_r').ontoggle = () => { CT.open = $('#ct_r').open; };
+  if ($('#ct_st')) $('#ct_st').ontoggle = () => { CT.stops = $('#ct_st').open; };
+  box.querySelectorAll('[data-ctz]').forEach(x => { x.onchange = () => edit('catering_stop', {code: x.dataset.ctz, on: x.checked}, 'Saved.'); });
+  box.querySelectorAll('[data-ctw]').forEach(x => { x.onchange = () => edit('catering', {new: {[x.dataset.ctw]: x.checked ? 1 : 0}}, 'Saved.'); });
   $('#ct_csv').onclick = () => giveFile('catering.csv', '\ufeff' + J('catering_csv'));
   $('#ct_rs').onclick = () => { const o = {}; let bad = false; box.querySelectorAll('[data-ctr]').forEach(x => { const v = x.value.replace(/[$,\s]/g, ''); if (v === '' || !(+v >= 0)) bad = true; o[x.dataset.ctr] = +v; });
     if (bad) toast('Every figure has to be a number, 0 or more.', true); else edit('catering', {new: o}, 'Saved.'); };
@@ -43,15 +51,19 @@ function cateringTrip(d, jump) {
     ${t.runs.map(r => `<p class="muted">${esc(r.text)}${r.assumed.length ? ' · <span class="warn">needs a room</span>' : ''}</p>`).join('')}
     <div class="row" style="gap:6px;margin:8px 0">${t.missing.length ? `<button class="btn" id="ct_add">Add the porters to ${t.missing.length} leg${t.missing.length === 1 ? '' : 's'}</button>` : ''}
       <label style="display:flex;gap:8px;align-items:center">Whole trip${pickSel('id="ct_all"', [['-', 'Fed by…'], ...modes], '-')}</label></div>
-    ${t.legs.filter(x => CT.all || !idle(x)).map(x => `<div class="ct-l"><div><b>${legLink(x.id)}</b> ${esc(x.date)} · ${esc(x.route)} · ${esc(x.time)}<small>${esc([x.meals, `${x.heads} aboard`, x.staff, x.hand ? 'set by hand' : x.auto && 'by the rules ' + x.auto].filter(Boolean).join(' · '))}</small></div>
+    ${t.legs.filter(x => CT.all || !idle(x)).map(x => `<div class="ct-l"><div><b>${legLink(x.id)}</b> ${esc(x.date)} · ${esc(x.route)} · ${esc(x.time)}<small>${esc([x.table ? '' : x.meals, `${x.heads} aboard`, x.staff, x.hand ? 'set by hand' : x.auto && 'by the rules ' + x.auto].filter(Boolean).join(' · '))}</small></div>
       ${pickSel(`data-ctm="${esc(x.id)}" aria-label="Fed by"`, modes, x.hand)}${pickSel(`data-cts="${esc(x.id)}" aria-label="Staff"`, staff.map(([k, w]) => [k, k ? w : 'Staff: automatic']), x.staff_hand)}
-      <b>${usd2(x.food + x.labor)}${x.back ? `<small>${usd2(x.back)} back</small>` : ''}</b></div>`).join('')}
+      <b>${usd2(x.food + x.labor)}${x.back ? `<small>${usd2(x.back)} back</small>` : ''}</b></div>${(x.table || []).map((m, i) => `<div class="ct-m"><label><input type="checkbox" data-ctc="${esc(x.id)}|${i}"${m.on ? ' checked' : ''}><span>${esc(m.text)}</span></label>
+        ${m.on ? pickSel(`data-ctd="${esc(x.id)}|${i}" aria-label="How this meal is fed"`, Object.entries(d.meal_modes).map(([k, w]) => [k, k ? w : `As the leg: ${x.mode === 'catered' ? 'catered' : 'home cooking'}`]), d.meal_modes[m.hand] ? m.hand : '') : ''}<small>${m.on ? (m.n ? `${m.n} × ${usd2(m.usd / m.n)}` : 'nobody to feed') : 'not counted'}</small></div>`).join('')}`).join('')}
     ${rest ? `<button class="btn ghost" id="ct_more" style="margin-top:8px">${CT.all ? 'Hide' : 'Show'} the ${rest} leg${rest === 1 ? '' : 's'} without a meal</button>` : ''}</div>`;
   if ($('#ct_add')) $('#ct_add').onclick = () => edit('porters', {legs: t.missing});
   if ($('#ct_more')) $('#ct_more').onclick = () => { CT.all = !CT.all; cateringTrip(d, false); };
   $('#ct_all').onchange = e => { if (e.target.value !== '-') edit('catering_leg', {legs: t.legs.map(x => x.id), mode: e.target.value}, 'Saved.'); };
   box.querySelectorAll('[data-ctm]').forEach(x => { x.onchange = () => edit('catering_leg', {legs: [x.dataset.ctm], mode: x.value}, 'Saved.'); });
   box.querySelectorAll('[data-cts]').forEach(x => { x.onchange = () => edit('catering_leg', {legs: [x.dataset.cts], staff: x.value}, 'Saved.'); });
+  const meal = k => { const [id, i] = k.split('|'); return t.legs.find(x => x.id === id).table[+i]; }, own = m => d.meal_modes[m.hand] ? m.hand : '';
+  box.querySelectorAll('[data-ctc]').forEach(x => { x.onchange = () => { const m = meal(x.dataset.ctc); edit('catering_meal', {key: m.key, on: x.checked, mode: own(m), usual: m.usual}, 'Saved.'); }; });
+  box.querySelectorAll('[data-ctd]').forEach(x => { x.onchange = () => { const m = meal(x.dataset.ctd); edit('catering_meal', {key: m.key, on: true, mode: x.value, usual: m.usual}, 'Saved.'); }; });
   if (jump) box.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 VIEWS.catering = renderCatering;
