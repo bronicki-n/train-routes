@@ -2144,6 +2144,7 @@ def room_usual(leg_id: str) -> str:
     reg = {}
     for p, u in us.items():
         reg.setdefault(f'{u["car"]} {u["room"]}', []).append(p)
+    sugg = LOG.room_suggestions(l)
     return dumps({'usual': {p: {k: u[k] for k in ('car', 'room', 'n', 'of')} for p, u in us.items()},
-                  'suggest': LOG.room_suggestions(l), 'regulars': reg,
+                  'suggest': sugg, 'groups': LOG.suggestion_groups(sugg) if hasattr(LOG, 'suggestion_groups') else None, 'regulars': reg,
                   'names': {c: LOG.car_name(c) for c in LOG.cars_of(l)}})
