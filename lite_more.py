@@ -1107,7 +1107,7 @@ def fuel(axles: bool = True) -> str:
                   'rows': [energy.trip_row(t) for t in reversed(rows)], 'months': energy.month_rows(rows),
                   'worst': max(rows, key=lambda x: (x['verdict'] != 'ok', x['total']))['id'] if rows else '',
                   'places': energy.fuel_places(LOG, A.MAP) if hasattr(energy, 'fuel_places') else [],
-                  'cars': LOG.config.get('cars', {}), 'rules': energy.rules_text(LOG),
+                  'house_paid': hasattr(energy, 'cost_text'), 'cars': LOG.config.get('cars', {}), 'rules': energy.rules_text(LOG),
                   'settings': energy.setting_rows(LOG) if hasattr(energy, 'setting_rows')
                   else [[k, label, s[k], energy.DEFAULTS[k]] for k, label in energy.SETTINGS]})
 
@@ -1120,7 +1120,7 @@ def fuel_trip(trip_id: str, axles: bool = True, width: int = 900) -> str:
     return dumps({**energy.trip_row(t), 'route': t['route'], 'from': energy.when(t['start']), 'to': energy.when(t['end']),
                   'why': energy.why(t), 'svg': energy.chart_svg(LOG, t, int(width)), 'fuelling': energy.fuel_rows(t),
                   'stops': energy.stop_rows(LOG, t), 'diesel_usd': t['diesel_usd'], 'battery_usd': t['battery_usd'],
-                  'axle': round(t['axle']), 'house': round(t['house']), 'first': t['legs'][0]})
+                  'cost': energy.cost_text(t) if hasattr(energy, 'cost_text') else '', 'axle': round(t['axle']), 'house': round(t['house']), 'first': t['legs'][0]})
 
 
 def fuel_rake(cars: str) -> str:

@@ -1594,9 +1594,12 @@ function renderInfo() {
 
 function renderTbox() {
   $('#v-tbox').innerHTML = `<div class="panel"><h2>Thread box</h2><div class="form">${field('Itinerary link', 'tb_itin', '', 'inputmode="url"', 'w4')}
-    ${field('Consist (e.g. RCF)', 'tb_consist', '')}${field('Room assignment link', 'tb_rooms', '', 'inputmode="url"', 'w2')}</div>
+    ${field('Consist (RCF) or leg (L111)', 'tb_consist', '')}${field('Miles to date, through', 'tb_date', '', 'inputmode="numeric" placeholder="MMDDYY"')}${field('Room assignment link', 'tb_rooms', '', 'inputmode="url"', 'w2')}</div>
     <div class="row" style="margin-top:10px"><button class="btn" id="tb_go">Make the box</button></div><p class="warn" id="tb_notes"></p><div id="tb_out"></div></div>`;
-  $('#tb_go').onclick = () => { const r = JSON.parse(api.thread_box($('#tb_itin').value, $('#tb_consist').value, $('#tb_rooms').value));
+  let offered = '';                                // a leg gives its own date, unless one was typed
+  $('#tb_consist').onchange = () => { const d = JSON.parse(api.thread_box_day($('#tb_consist').value)), x = $('#tb_date'); if ((d || offered) && ['', offered].includes(x.value)) x.value = offered = d; };
+  $('#tb_date').onblur = () => { $('#tb_date').value = normDate($('#tb_date').value); };
+  $('#tb_go').onclick = () => { $('#tb_date').value = normDate($('#tb_date').value); const r = JSON.parse(api.thread_box($('#tb_itin').value, $('#tb_consist').value, $('#tb_rooms').value, $('#tb_date').value));
     $('#tb_notes').textContent = (r.notes || []).join(' '); $('#tb_out').innerHTML = copyBox('tbtext', r.html); };
 }
 // ---------------------------------------------------------------- Problems: accept warnings (7 Dec 2026)

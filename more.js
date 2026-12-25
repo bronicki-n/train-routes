@@ -308,11 +308,11 @@ function drawFuel() {
       <div class="form">${d.settings.map(([k, l, v]) => `<label class="w2">${esc(l)}<input data-fuset="${esc(k)}" inputmode="decimal" value="${esc(v)}"></label>`).join('')}</div>
       <div class="row" style="margin-top:10px"><button class="btn" id="fu_save">Save</button><button class="btn ghost" id="fu_reset">Back to the original figures</button></div></details>`;
   if (FU.by === 'months') grid($('#fu_list'), [['Month', r => r.id, {html: r => esc(r.month)}], ['Trips', r => r.trips, {n: 1}], ['Gallons', r => r.gal, {n: 1, html: r => r.gal.toFixed(1)}], ['Charging, kWh', r => r.kwh, {n: 1, html: r => num(r.kwh)}],
-    ['Cost', r => r.total, {n: 1, html: r => '$' + r.total.toFixed(2)}], ['House power on shore, kWh (not in the cost)', r => r.house, {n: 1, html: r => num(r.house)}]], d.months);
+    ['Cost', r => r.total, {n: 1, html: r => '$' + r.total.toFixed(2)}], [d.house_paid ? 'Running on shore, kWh' : 'House power on shore, kWh (not in the cost)', r => r.house, {n: 1, html: r => num(r.house)}]], d.months);
   else { const cols = [['Trip', r => r.id, {html: r => `<button class="lnk" data-futrip="${esc(r.id)}" style="text-align:left">${esc(r.trip)}</button><div class="muted">${esc(r.date)} · ${esc(r.cars)}</div>`}], ['Energy', r => r.word, {html: verdict}],
-    ["L's 300 gal", r => r.big], ['Least in reserve', r => r.low, {n: 1, html: r => esc(r.low_text)}], ['Gallons', r => r.gal, {n: 1, html: r => r.gal.toFixed(1)}], ['Charging, kWh', r => r.kwh, {n: 1, html: r => r.kwh.toFixed(0)}],
+    ["L's 300 gal", r => r.big], ['Least in reserve', r => r.low, {n: 1, html: r => esc(r.low_text)}], ['Gallons', r => r.gal, {n: 1, html: r => r.gal.toFixed(1)}], ['Charging, kWh', r => r.kwh, {n: 1, html: r => r.kwh.toFixed(0)}], ['Running on shore, kWh', r => r.house ?? 0, {n: 1, html: r => r.house == null ? '' : num(r.house)}],
     ['Cost', r => r.total, {n: 1, html: r => '$' + r.total.toFixed(2)}], ['Likely fuel stops', r => r.fuel]];
-    grid($('#fu_list'), isDesk() ? cols : [cols[0], cols[1], cols[3], cols[6]], d.rows, {page: isDesk() ? 15 : 8}); }
+    grid($('#fu_list'), isDesk() ? cols : [cols[0], cols[1], cols[3], cols[7]], d.rows, {page: isDesk() ? 15 : 8}); }
   $('#fu_list').addEventListener('click', e => { const x = e.target.closest('[data-futrip]'); if (x) { FU.trip = x.dataset.futrip; fuelTrip(true); } });
   onSeg('fu_by', k => { FU.by = k; drawFuel(); });
   $('#fu_ax').onchange = e => { FU.axles = e.target.checked; drawFuel(); };
@@ -333,7 +333,7 @@ function fuelTrip(jump) {
   const t = J('fuel_trip', FU.trip, FU.axles, isDesk() ? 900 : 420), box = $('#fu_trip'); if (!t) { box.innerHTML = ''; return; }
   box.innerHTML = `<div class="panel"><h2>${esc(t.trip)}</h2><div class="muted">${esc(t.from)} to ${esc(t.to)} · ${esc(t.route)} · ${esc(t.cars)} <button class="lnk" data-leg="${esc(t.first)}">First leg</button></div>
     <p class="${t.verdict === 'ok' ? '' : 'err'}">${esc(t.why)}</p>
-    <p class="muted">${t.gal.toFixed(1)} gallons of diesel, $${t.diesel_usd.toFixed(2)}, and ${t.kwh.toFixed(0)} kWh of charging, $${t.battery_usd.toFixed(2)}: <b>$${t.total.toFixed(2)}</b>. The axles gave the batteries ${num(t.axle)} kWh for free. House power drawn from shore, not counted: ${num(t.house)} kWh.</p>
+    <p class="muted">${t.cost ? esc(t.cost) : `${t.gal.toFixed(1)} gallons of diesel, $${t.diesel_usd.toFixed(2)}, and ${t.kwh.toFixed(0)} kWh of charging, $${t.battery_usd.toFixed(2)}: <b>$${t.total.toFixed(2)}</b>. The axles gave the batteries ${num(t.axle)} kWh for free. House power drawn from shore, not counted: ${num(t.house)} kWh.`}</p>
     ${t.svg}<h3>Fueling</h3><div id="fu_f"></div><details style="margin-top:10px"><summary>Every stop (${t.stops.length})</summary><div id="fu_s"></div></details></div>`;
   if (t.fuelling.length) grid($('#fu_f'), [['', r => r.word, {html: r => `<span class="${r.likely ? 'ok' : 'muted'}">${esc(r.word)}</span>`}], ['Fuel here', r => r.place, {html: r => `<label style="display:flex;gap:8px;align-items:flex-start">${r.place in FU.on ? `<input type="checkbox" style="flex:none;width:20px;height:20px" data-fuplace="${esc(r.place)}" ${FU.on[r.place] ? 'checked' : ''}>` : ''}<span>${esc(r.place)}<span class="muted" style="display:block">${esc(r.when)}</span></span></label>`}], ['Cars', r => r.cars], ['Gallons', r => r.gal, {n: 1, html: r => r.gal.toFixed(1) + (r.refused ? '<div class="muted">short of full</div>' : '')}], ['Cost', r => r.usd, {n: 1, html: r => r.refused ? '' : '$' + r.usd.toFixed(2)}]], t.fuelling);
   else $('#fu_f').innerHTML = '<p class="muted">No stop long enough to refuel, no Amtrak fuel stop, or no car that burns diesel.</p>';

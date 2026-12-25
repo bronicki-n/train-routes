@@ -1162,10 +1162,20 @@ def info_post(i: int) -> str:
     return infopost.render(LOG, infopost.load_all(LOG)[int(i)])
 
 
-def thread_box(itinerary_url: str = '', consist: str = '', rooms_url: str = '') -> str:
+def thread_box(itinerary_url: str = '', consist: str = '', rooms_url: str = '', date: str = '') -> str:
     import threadbox
-    html, notes = threadbox.build(LOG, itinerary_url, consist, rooms_url)
+    if hasattr(threadbox, 'leg_day'):
+        html, notes = threadbox.build(LOG, itinerary_url, consist, rooms_url, date, MAP)
+    else:                                       # the Mac's code from before the date (24 Dec 2026)
+        html, notes = threadbox.build(LOG, itinerary_url, consist, rooms_url)
+        notes = notes + (['The date counts once the thread box update is applied on the Mac and sent.'] if date else [])
     return dumps({'html': html, 'notes': notes})
+
+
+def thread_box_day(consist: str = '') -> str:
+    """The date a consist given as a leg starts from: the day it arrived."""
+    import threadbox
+    return dumps(threadbox.leg_day(LOG, consist) if hasattr(threadbox, 'leg_day') else '')
 
 
 def pv_forms() -> str:
