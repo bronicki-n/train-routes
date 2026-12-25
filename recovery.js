@@ -5,6 +5,7 @@ const RV = {by: 'trips', gain: false, trip: '', q: '', open: {}, all: false, fro
 
 document.head.insertAdjacentHTML('beforeend', `<style>
 .rv-fares{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:6px 22px;margin:10px 0}
+.rv-g{grid-column:1/-1;margin:12px 0 0;font-size:16px}.rv-g small{color:var(--ink2);font-weight:400;font-size:13px;margin-left:6px}
 .rv-f{display:flex;gap:10px;align-items:center}.rv-f>span{flex:1;min-width:0}.rv-f b{display:block;font-weight:600;font-size:14.5px;line-height:1.25}.rv-f small{color:var(--ink2);font-size:12.5px}
 .rv-f input{width:92px;flex:none;text-align:right}.rv-f input.need{border-color:var(--gold);background:rgba(255,197,61,.14)}.rv-f select{flex:none;max-width:142px}
 .rv-w{border-top:1px solid var(--line);padding:8px 0}.rv-w label{display:flex;gap:10px;align-items:center;font-weight:600}.rv-w label input{width:22px;height:22px;min-height:0;flex:none}
@@ -25,11 +26,12 @@ function drawRecovery() {
   if (!d) { box.innerHTML = '<p class="muted">Recovery comes with the next update on the Mac: apply it in Publish, Sync, Code updates, then press Send.</p>'; return; }
   const money = v => v == null ? '—' : (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const pan = (k, title, body) => `<details class="panel" data-rvo="${k}"${RV.open[k] ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
-  const shown = RV.all || isDesk() ? d.pairs : d.pairs.slice(0, 12), opts = [['', ''], ...d.stations.map(([c, n]) => [c, `${n} (${c})`])];
+  const grouped = d.pairs.some(r => r.group), shown = RV.all || grouped || isDesk() ? d.pairs : d.pairs.slice(0, 12), opts = [['', ''], ...d.stations.map(([c, n]) => [c, `${n} (${c})`])];
+  const groupHead = g => { const mine = d.pairs.filter(r => r.group === g), need = mine.filter(r => r.fare == null).length; return `<h3 class="rv-g">${esc(g)}${need ? ` <small>${need} of ${mine.length} needed</small>` : ''}</h3>`; };
   box.innerHTML = `<div class="fu-tiles">${d.tiles.map(([w, v, s]) => `<div><span>${esc(w)}</span><b>${esc(v)}</b><span>${esc(s)}</span></div>`).join('')}</div>
     ${d.notes.map(n => `<p class="warn" style="margin:6px 0">${esc(n)}</p>`).join('')}
-    ${pan('fares', d.blank ? `Fares (${d.blank} needed)` : 'Fares', `<p class="muted">One fare a pair, good both ways, for one rider. The most used come first; an empty box is priced by the mile.</p>
-      <div class="rv-fares">${shown.map(r => `<label class="rv-f"><span><b>${esc(r.name)}</b><small>${r.riders ? `${r.riders} ticket${r.riders === 1 ? '' : 's'} · ${Math.round(r.miles).toLocaleString()} mi` : r.judy ? 'weighed against the car-miles' : 'not used yet'}${r.fare == null ? ` · ${money(r.guess)} for now` : ''}</small></span>
+    ${pan('fares', d.blank ? `Fares (${d.blank} needed)` : 'Fares', `<p class="muted">One fare a pair, good both ways, for one rider. The most used come first${grouped ? ' in each group' : ''}; an empty box is priced by the mile.</p>
+      <div class="rv-fares">${shown.map((r, i) => `${r.group && r.group !== (shown[i - 1] || {}).group ? groupHead(r.group) : ''}<label class="rv-f"><span><b>${esc(r.name)}</b><small>${r.riders ? `${r.riders} ticket${r.riders === 1 ? '' : 's'} · ${Math.round(r.miles).toLocaleString()} mi` : r.judy ? 'weighed against the car-miles' : 'not used yet'}${r.fare == null ? ` · ${money(r.guess)} for now` : ''}</small></span>
         <input data-rvf="${esc(r.a)}|${esc(r.b)}" inputmode="decimal" placeholder="$" class="${r.fare == null ? 'need' : ''}" value="${r.fare ?? ''}"></label>`).join('')}</div>
       ${shown.length < d.pairs.length ? `<button class="btn ghost" id="rv_more">Show all ${d.pairs.length}</button>` : ''}
       <h3 style="margin:12px 0 6px">Another pair</h3><div class="form"><label>From${pickSel('id="rv_a"', opts, RV.from)}</label><label>To${pickSel('id="rv_b"', opts, RV.to)}</label><label>Fare<input id="rv_n" inputmode="decimal" placeholder="$" value="${esc(RV.add)}"></label></div>

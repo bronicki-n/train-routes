@@ -732,15 +732,10 @@ def costs_csv(kind: str) -> str:
 
 
 # ------------------------------------------------------------------ Recovery: recovery.py's sums, tab and all
-_REC = {}
-
-
 def _rec():
-    """compute's answer, kept until a file of the log changes: the tab asks for it two or three times in a row."""
-    key = (id(A.LOG), id(A.MAP), tuple((e.name, e.stat().st_mtime_ns, e.stat().st_size) for e in sorted(os.scandir(A.ROOT), key=lambda e: e.name) if e.is_file()))
-    if _REC.get('key') != key:
-        _REC.update(key=key, got=recovery.compute(A.LOG, A.MAP))
-    return _REC['got']
+    if hasattr(recovery, 'current'):                       # keeps the answer until a file of the log changes
+        return recovery.current(A.LOG, A.MAP)
+    return recovery.compute(A.LOG, A.MAP)
 
 
 def recovery_all(by: str = 'trips') -> str:
