@@ -475,23 +475,16 @@ def _op_catering_stop(LOG, code, on):
     catering.set_stop(LOG, code, bool(on))
 
 
-def _rows(rows) -> dict:
-    """The Riders board's rows as they stand, for a riders.py that keeps their places (from 25 Dec 2026, evening, on)."""
-    return {'also': [tuple(x) for x in rows]} if rows and hasattr(riders, 'KEEPS_ROWS') else {}
+RIDE: dict = {}                         # what the Riders page shows (riders.new_state)
 
 
-def _op_riders_put(LOG, leg, names, legs, whole=False, rows=()):
-    if any(n.lower().startswith('porter') for n in names):
-        for i in legs:
+def _op_riders(LOG, what):
+    """A tap on the Riders page that changes the log."""
+    d, (w, _sep, rest) = riders.page(LOG, RIDE), what.partition('|')
+    if w in ('on', 'off', 'all', 'none') and d['people'][int(rest.split('|')[0])]['name'].lower().startswith('porter'):
+        for i in d['targets'] + rest.split('|')[-1].split(','):
             _known_leg(i)
-    return riders.put(LOG, leg, names, legs, bool(whole), A.MAP, **_rows(rows))['text']
-
-
-def _op_riders_take(LOG, names, legs):
-    if any(n.lower().startswith('porter') for n in names):
-        for i in legs:
-            _known_leg(i)
-    return riders.take(LOG, names, legs, A.MAP)['text']
+    return (riders.act(LOG, RIDE, what, A.MAP) or {}).get('text', '')
 
 
 def _op_ride_through(LOG, key, value):
@@ -510,7 +503,7 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'riders_put': _op_riders_put, 'riders_take': _op_riders_take, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -916,23 +909,27 @@ def trip_id(leg: str) -> str:
 
 
 def has_riders() -> str:
-    return dumps(riders is not None)
+    return dumps(getattr(riders, 'VERSION', 1) >= 2 if riders else False)
 
 
-def riders_page(state: str) -> str:
-    """The Riders section for {'leg', 'to', 'whole', 'names', 'legs'} (riders.js's RD), board and all."""
-    LOG, st = A.LOG, json.loads(state)
-    also = _rows(st.get('rows'))
-    d = riders.detail(LOG, st['leg'], st.get('to') or '', bool(st.get('whole')), **also)
-    names, want = [p['name'] for p in d['people'] if p['name'] in st['names']], set(st['legs'])
-    legs = [l.leg_id for l in LOG.legs if l.leg_id in want]
-    here, p = {x['id'] for x in d['legs']}, riders.plan(LOG, d['leg'], names, legs, d['whole'], **also)
-    away, on, n = [i for i in legs if i not in here], legs or [d['leg']], len(LOG.virtual_people(d['leg']))
-    return dumps({**{k: d[k] for k in ('leg', 'no', 'rooms', 'prev', 'next', 'trip', 'to', 'to_label', 'people')}, 'names': names, 'ticked': legs, 'css': riders.CSS, 'how': riders.HOW, 'board': riders.board_html(LOG, d, names, legs),
-                  'bar': riders.bar_html(d['rooms']), 'rooms_text': riders.rooms_text(d), 'count': f'{len(LOG.people(LOG.leg(d["leg"])))} passengers, {n} virtual{d["rooms"]["more"]}',
-                  'leg_ids': [x['id'] for x in d['legs']], 'live': [x['id'] for x in d['legs'] if x['live'] and x['id'] != d['leg']], 'after': riders.after(d), 'groups': [[g['id'], g['label']] for g in reversed(riders.groups(LOG))],
-                  'n': p['n'], 'button': riders.put_text(LOG, p, names, legs), 'off': riders.off_text(LOG, names, legs), 'clash': riders.clash_text(LOG, p), 'away': riders._where(LOG, away) if away else '',
-                  'on': riders._where(LOG, on), 'pack_legs': on, 'packages': [{**x, 'say': packages.say(x, len(on))} for x in packages.status(LOG, on)]})
+def riders_page(change: str = '{}') -> str:
+    """The Riders page, after {'leg': go to it, 'q', 'src', 'tap': one that changes only the page, 'undone': true}."""
+    LOG, c = A.LOG, json.loads(change)
+    if not RIDE:
+        RIDE.update(riders.new_state())
+    if c.get('leg'):
+        riders.show_leg(LOG, RIDE, c['leg'])
+    RIDE.update({k: c[k] for k in ('q', 'src') if k in c})
+    if c.get('undone'):
+        RIDE['added'] = {}
+    if c.get('tap'):
+        riders.act(LOG, RIDE, c['tap'], A.MAP)
+    d = riders.page(LOG, RIDE)
+    legs = {l.leg_id for l in LOG.legs}
+    return dumps({**{k: d[k] for k in ('trip', 'label', 'prev', 'next', 'leg', 'no', 'where')}, 'css': riders.CSS, 'js': riders.JS, 'how': riders.HOW, 'strip': riders.strip_html(d),
+                  'ticked': bool(d['ticked']), 'after': len(d['after']), 'many': sum(x['live'] for x in d['legs']) > 1, 'board': riders.board_html(LOG, d), 'chips': riders.chips_html(LOG, d), 'from': d['chips']['src'], 'q': RIDE['q'],
+                  'src_trip': '' if RIDE['src'] in legs else RIDE['src'], 'src_leg': RIDE['src'] if RIDE['src'] in legs else '', 'first': 'pack|0' if d['chips']['packs'] else 'add|0' if d['chips']['people'] else 'new' if d['chips']['new'] else '',
+                  'groups': [[g['id'], g['label'], g['legs'][0].leg_id] for g in reversed(riders.groups(LOG))]})
 
 
 def staffing_all() -> str:

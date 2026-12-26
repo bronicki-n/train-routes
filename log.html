@@ -320,8 +320,22 @@ async function gh(path, opts = {}) {
 }
 const b64 = s => { const bin = atob(s.replace(/\n/g, '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
 const wanted = p => p.startsWith('snapshot/') || (p.startsWith('studio/') && p.endsWith('.py')) || p === 'taken/log.json'
-  || (p.startsWith('outbox/') && p.endsWith('.json'));
+  || p === 'updates/manifest.json' || (p.startsWith('updates/') && p.endsWith('.py')) || (p.startsWith('outbox/') && p.endsWith('.json'));
 
+const WANTED = 2;                     // raise it when wanted() changes: the list kept on a device was made by it
+// Code changes the Mac hasn't applied yet run here at once (owner, 25 Dec 2026): each file of updates/ stands in for studio/'s, when all of them were made for
+// the studio/ that is there. Once one was changed on the Mac since, none is used, as they belong together
+function withUpdates(list, recs) {
+  META.ahead = 0;
+  const m = recs.get('updates/manifest.json'), at = new Map(list.map(e => [e.path, e])); if (!m || !at.has('updates/manifest.json')) return list;
+  try {
+    const files = Object.entries(JSON.parse(new TextDecoder().decode(m.data)).files || {}).filter(([n]) => n.endsWith('.py')), now = n => (at.get('studio/' + n) || {}).sha || null;
+    if (!files.every(([n, x]) => at.has('updates/' + n) && recs.has('updates/' + n) && [x.base || null, at.get('updates/' + n).sha].includes(now(n)))) return list;
+    const put = new Map(files.map(([n]) => ['studio/' + n, {path: 'studio/' + n, sha: at.get('updates/' + n).sha, from: 'updates/' + n}]));
+    META.ahead = files.filter(([n]) => now(n) !== at.get('updates/' + n).sha).length;
+    return [...list.filter(e => !put.has(e.path)), ...put.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
+  } catch (e) { console.warn('updates not used:', e); return list; }
+}
 async function update(quiet) {
   // newest copy from GitHub, only what changed; offline: the copy already on this device. Files and list are saved in
   // one go, so the copy on the device is always one whole version of the log
@@ -331,7 +345,7 @@ async function update(quiet) {
     say('Checking GitHub…', .08);
     const ref = await gh('/git/ref/heads/main');
     const old = await dbGet('meta', 'list'), head = await dbGet('meta', 'head');
-    if (old && head === ref.object.sha) list = old;
+    if (old && head === ref.object.sha && await dbGet('meta', 'wanted') === WANTED) list = old;
     else {
       const c = await gh('/git/commits/' + ref.object.sha);
       const tree = await gh('/git/trees/' + c.tree.sha + '?recursive=1');
@@ -343,8 +357,8 @@ async function update(quiet) {
       const keep = new Set(list.map(e => e.path)), db = await idb;
       await new Promise((ok, bad) => { const t = db.transaction(['files', 'meta'], 'readwrite'), F = t.objectStore('files'), M = t.objectStore('meta');
         for (const [e, data] of got) F.put({sha: e.sha, data}, e.path); for (const k of have.keys()) if (!keep.has(k)) F.delete(k);
-        M.put(list, 'list'); M.put(ref.object.sha, 'head'); t.oncomplete = ok; t.onerror = () => bad(t.error); });
-      if (got.length || have.size > keep.size) list.changed = got.map(g => g[0].path);
+        M.put(list, 'list'); M.put(ref.object.sha, 'head'); M.put(WANTED, 'wanted'); t.oncomplete = ok; t.onerror = () => bad(t.error); });
+      if (got.length || have.size > keep.size) list.changed = [...got.map(g => g[0].path), ...[...have.keys()].filter(k => !keep.has(k))];
     }
     await dbPut('meta', 'checked', new Date().toISOString());
     META.online = true;
@@ -393,7 +407,7 @@ function freeze(key) {
 }
 function putFiles(list, recs) {
   for (const e of list) {
-    const rec = recs.get(e.path); if (!rec) continue;
+    const rec = recs.get(e.from || e.path); if (!rec || e.path.startsWith('updates/')) continue;
     if (e.path === 'snapshot/rev.json') { META.rev = JSON.parse(new TextDecoder().decode(rec.data)); continue; }
     if (e.path === 'taken/log.json') { META.taken = new TextDecoder().decode(rec.data); continue; }
     if (e.path.startsWith('outbox/')) continue;
@@ -432,12 +446,12 @@ async function boot() {
   status('Loading your log…', .6);
   const recs = new Map(); { const [ks, vs] = await Promise.all([dbKeys('files'), dbAll('files')]); ks.forEach((k, i) => recs.set(k, vs[i])); }
   const lite = await Promise.all(['lite_api.py', 'lite_more.py'].map(async f => (await fetch(f)).text()));
-  const key = await engineKey(list, lite);
+  const run = withUpdates(list, recs), key = await engineKey(run, lite);
   if (saved) await startPython(key);
   const had = py; py = await PYLOAD; const thawed = !had && py._thawed === key;
   for (const d of ['/log/map_data', '/studio', '/lite', '/base']) py.FS.mkdirTree(d);
   for (const [f, data] of await mapReady) py.FS.writeFile('/log/map_data/' + f, data);
-  putFiles(list, recs);
+  putFiles(run, recs);
   py.FS.writeFile('/lite/lite_api.py', lite[0]); py.FS.writeFile('/lite/lite_more.py', lite[1]);
   status('Starting Log Studio…', .85);
   if (!thawed) {
@@ -484,7 +498,7 @@ const editing = () => document.querySelector('dialog[open]') || (WS.calc && WS.c
 async function takeIn(list) {
   if (!list || !list.changed) { status(upToDate(), 1); return; }
   if (editing()) { setTimeout(() => takeIn(list), 3000); return; }
-  if (list.changed.some(p => p.startsWith('studio/'))) { location.reload(); return; }
+  if (list.changed.some(p => p.startsWith('studio/') || p.startsWith('updates/'))) { location.reload(); return; }
   const recs = new Map(); for (const p of list.changed) recs.set(p, await dbGet('files', p));
   putFiles(list, recs); META.list = list; api.start('/log'); await refreshAll(); status(upToDate(), 1);
 }
@@ -1067,7 +1081,7 @@ function renderChanges() {
       <div>${esc(it.detail)}<div class="muted">${esc(STATUS[it.status] || it.status)} · ${esc(new Date(it.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}))}</div></div>
       <div>${it.unsent ? `<button class="btn ghost" data-act="discard" data-path="${esc(it.path)}">Discard</button>` : ''}</div></div>`).join('')
       : '<p>Nothing waiting: everything is in the log.</p>'}
-    </div>`;
+    ${META.ahead ? `<p class="muted">This app already runs ${META.ahead} code file${META.ahead === 1 ? '' : 's'} that the Mac has yet to apply (Publish → Sync → Code updates there).</p>` : ''}</div>`;
 }
 // ---------------------------------------------------------------- Rooms (the Mac's Rooms tab)
 let RLEG = localStorage.getItem('lite.rleg') || '';
