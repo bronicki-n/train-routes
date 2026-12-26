@@ -6,7 +6,7 @@ const RD = {done: null, put: {}, d: null};
 let CANRIDE = null;
 const canRiders = () => { if (CANRIDE === null && api) try { CANRIDE = !!J('has_riders'); } catch { return false; } return !!CANRIDE; };
 document.head.insertAdjacentHTML('beforeend', `<style>
-#v-riders{--rd-bg:var(--bg);--rd-row:42px;--rd-nm:212px;--rd-do:34px;--rd-dir:column;--rd-cp:8px 13px;--rd-ch:178px;--rd-sh:46px;--rd-bw:90px}body.desk #v-riders{--rd-bg:var(--plat);--rd-dir:row;--rd-row:30px;--rd-nm:290px;--rd-do:26px;--rd-h:64vh;--rd-cp:5px 12px;--rd-ch:112px;--rd-sh:34px;--rd-bw:150px}#v-riders .rd-b{margin:8px 0}
+#v-riders{--rd-bg:var(--bg);--rd-row:42px;--rd-nm:212px;--rd-do:34px;--rd-dir:column;--rd-cp:8px 13px;--rd-ch:178px;--rd-sh:46px;--rd-bw:90px;--rd-sg:31px}body.desk #v-riders{--rd-bg:var(--plat);--rd-dir:row;--rd-row:30px;--rd-nm:290px;--rd-do:26px;--rd-h:64vh;--rd-cp:5px 12px;--rd-ch:112px;--rd-sh:34px;--rd-bw:150px;--rd-sg:25px}#v-riders .rd-b{margin:8px 0}
 .rd-q{display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center;margin:4px 0}#v-riders button:disabled{opacity:.45}
 .rd-src{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.rd-src>div{min-width:0}#rd_q{width:100%;box-sizing:border-box}
 </style>`);
@@ -41,7 +41,7 @@ function rdBuild(box) {
       <div class="rd-q" style="margin-top:8px"><button type="button" class="lnk" id="rd_packs">Make or change a package…</button></div></div>
     <div class="panel"><div id="rd_strip"></div><div id="rd_board" class="rd-b rd-in"></div>
       <div class="rd-q"><span class="muted" id="rd_hand"></span>${l('hand|next', 'the next leg')}${l('hand|rest', 'the rest of the trip')}${l('hand|trip', 'the whole trip')}</div>
-      <p class="muted" id="rd_how"></p><button type="button" class="btn ghost" id="rd_toroom">Rooms on this leg</button></div>`;
+      <p class="muted" id="rd_how"></p><div class="row"><button type="button" class="btn ghost" id="rd_toroom">Rooms on this leg</button><button type="button" class="btn ghost" id="rd_way">On the way: who gets on or off…</button></div></div>`;
   box.addEventListener('rd', e => rdTap(e.detail), true);
   $('#rd_prev').onclick = () => drawRiders({leg: RD.d.prev}); $('#rd_next').onclick = () => drawRiders({leg: RD.d.next}); $('#rd_undo').onclick = rdUndo;
   box.querySelectorAll('[data-rdt]').forEach(b => { b.onclick = () => rdTap(b.dataset.rdt); });
@@ -74,7 +74,7 @@ function drawRiders(change = {}) {
   set('where', `Add to ${esc(d.where)}`); set('from', `From ${esc(d.no)} on`); set('of', esc(d.from ? `On ${d.from}, and not here yet:` : 'Tap to add, tap again to take back. V: virtual.'));
   if (set('chips', d.chips) && (change.q !== undefined || change.src !== undefined || change.leg)) $('#rd_chips').scrollTop = 0;
   set('strip', d.strip); set('hand', `Put everybody on ${esc(d.no)} on:`);
-  $('#rd_toroom').dataset.roomsof = d.leg; $('#rd_packs').dataset.packs = d.leg;
+  $('#rd_toroom').dataset.roomsof = d.leg; $('#rd_way').dataset.wayof = d.leg; $('#rd_way').hidden = !canWay('way'); $('#rd_packs').dataset.packs = d.leg;
   const t = k => $(`#v-riders [data-rdt="${k}"]`); t('whole').disabled = !d.ticked; t('hand|next').disabled = !d.after; t('hand|rest').disabled = d.after < 2; t('hand|trip').disabled = !d.many;
   set('board', d.board);
 }

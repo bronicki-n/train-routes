@@ -624,6 +624,7 @@ function openLeg(id) {
       <button class="btn ghost" data-act="studio" data-id="${esc(id)}">Waypoint studio${d.timing_n ? ` (${d.timing_n})` : ''}</button>
       ${canBulk() ? `<button class="btn ghost" data-bulk="${esc(id)}" title="Give several legs in a row the same consist">Cars on several legs…</button>` : ''}
       ${canPeople() ? `<button class="btn ghost" data-people="${esc(id)}">People on several legs…</button>` : ''}${canSync() ? `<button class="btn ghost" data-vsync="${esc(id)}">Sync virtual people…</button>` : ''}${canPack() ? `<button class="btn ghost" data-packs="${esc(id)}">Packages…</button>` : ''}
+      ${typeof canWay === 'function' && canWay('way') ? `<button class="btn ghost" data-wayof="${esc(id)}">On the way…</button>` : ''}
       <button class="btn ghost" data-act="delete" data-id="${esc(id)}">Delete</button></div>
     <div class="kv">${kv('Number before', wasNo(id, L.l_old))}${kv('Date', L.date)}${kv('Service', L.service)}${kv('From', L.origin)}${kv('To', L.dest)}${kv('Miles', L.miles)}${kv('Time', L.duration)}
       ${kv('Aboard', L.passengers)}${kv('Consist', L.consist)}${kv('Via', L.via)}${kv('Notes', L.footnotes)}${kv('Trip', d.trip ? d.trip.id + (d.trip.name ? ' · ' + d.trip.name : '') : '')}
@@ -949,7 +950,8 @@ function openLegForm(id, opts = {}) {      // opts: form (fields to start from),
     const r = JSON.parse(api.rec_leg(id || '', JSON.stringify(readForm()), id ? orig : '', prov));
     $('#formdlg').close();
     if (!(await record(r))) { status('Nothing changed.', null); return; }
-    const newId = id || (LEGS.find(l => l.new && !LEGDLG_IDS.has(l.id)) || {}).id;
+    let newId = id || (LEGS.find(l => l.new && !LEGDLG_IDS.has(l.id)) || {}).id;
+    if (!id && typeof wayNew === 'function') try { newId = await wayNew() || newId; } catch (e) { console.warn(e); }
     if (legShown() && id) openLeg(id); else if (newId) openLeg(newId);
   };
   quick($('#f_o_name'), () => TI.places); quick($('#f_d_name'), () => TI.places); quick($('#f_service'), () => TI.services);
@@ -1212,7 +1214,7 @@ function roomPlan() {
   const issues = p.issues.filter(i => !(cleanBox && i.stray)).map(i => `<div class="${i.level === 'error' ? 'err' : 'warn'}">${esc(i.message)}</div>`).join('');
   const cars = p.cars.map(c => `<div class="panel"><h2>${esc(c.name)} <span class="muted">${esc(c.code)}</span></h2>${c.layout ? `<p class="muted">${esc(c.layout[0].toUpperCase() + c.layout.slice(1))}</p>` : ''}<table><tbody>
     ${c.rooms.map(r => `<tr><td><b>${esc(r.room)}</b><div class="muted">${esc(r.kind)}${r.capacity ? ' · ' + r.capacity : ''}</div>${regulars(c.code, r.room)}</td>
-      <td>${r.off != null ? `<span class="chip">${esc(offText(r.off))}<button data-shutopen="${esc(c.code)}|${esc(r.room)}" aria-label="Open ${esc(r.room)} again" title="An ordinary room again">×</button></span>` : ''}${r.people.map(n => `<span class="chip">${esc(n)}</span>`).join('') || (r.off != null ? '' : '<span class="muted">empty</span>')}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td>
+      <td>${r.off != null ? `<span class="chip">${esc(offText(r.off))}<button data-shutopen="${esc(c.code)}|${esc(r.room)}" aria-label="Open ${esc(r.room)} again" title="An ordinary room again">×</button></span>` : ''}${r.people.map(n => `<span class="chip">${esc(n)}${(p.parts || {})[n] ? ` <span class="muted">${esc(p.parts[n])}</span>` : ''}</span>`).join('') || (r.off != null ? '' : '<span class="muted">empty</span>')}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td>
       <td class="n"><button class="btn ghost" ${r.off != null && !r.people.length ? 'data-shut' : 'data-setroom'}="${esc(c.code)}|${esc(r.room)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`).join('');
   $('#rplan').innerHTML = `<div class="panel"><h2>${esc(p.label)}${p.new ? '<span class="badge new">new</span>' : ''}</h2>
     <div class="muted">${esc(p.service)}</div>
@@ -2877,6 +2879,7 @@ document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.
 <script src="catering.js"></script>
 <script src="staffing.js"></script>
 <script src="riders.js"></script>
+<script src="way.js"></script>
 <script src="still.js"></script>
 <script src="finder.js"></script>
 </body>

@@ -475,8 +475,8 @@ openLeg = function (id) {
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-lx]'); if (!b) return; const id = b.dataset.lid, f = JSON.parse(api.leg_form(id)), k = b.dataset.lx, s = legNo(id);
-  if (k === 'next') { const [m, d, y] = f.date.split('.').map(Number), t = new Date(2000 + y, m - 1, d + (+f.d_day || 0)); openLegForm('', {title: `New leg, on from ${s}`, form: {date: `${pad(t.getMonth() + 1)}.${pad(t.getDate())}.${pad(t.getFullYear() % 100)}`, o_name: f.d_name, people: f.people, consist: f.consist}}); $('#f_service').focus(); }
-  if (k === 'copy') openLegForm('', {title: `New leg, a copy of ${s}`, form: {...f, date: '', asm_date: ''}});
+  if (k === 'next') { const [m, d, y] = f.date.split('.').map(Number), t = new Date(2000 + y, m - 1, d + (+f.d_day || 0)); openLegForm('', {title: `New leg, on from ${s}`, form: {date: `${pad(t.getMonth() + 1)}.${pad(t.getDate())}.${pad(t.getFullYear() % 100)}`, o_name: f.d_name, people: wyOnward(f.people), consist: f.consist}}); $('#f_service').focus(); }
+  if (k === 'copy') openLegForm('', {title: `New leg, a copy of ${s}`, form: {...f, people: wyPlain(f.people), date: '', asm_date: ''}});
   if (k === 'nav') { Object.assign(DS.nav, {o: f.o_name, d: f.d_name, via: f.via.split(';').map(x => x.replace(/\(.*?\)/g, '').trim()).filter(Boolean), steer: f.map_via.split(';').map(x => x.trim()).filter(Boolean).join('\n'), service: f.service}); dsave(); delete rendered.nav; show('nav'); navFind(); }
   if (k === 'consist') consistDlg(id);
   if (k === 'sand' && sbDo('copy_legs', JSON.stringify([id]))) { await sbKeep(); delete rendered.sandbox; toast(`Copied ${s} into the Sandbox scenario "${SBX.name}".`); }

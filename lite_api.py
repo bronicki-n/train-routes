@@ -181,7 +181,7 @@ def leg(leg_id: str) -> str:
     t = _trip_index().get(leg_id)
     return dumps({'leg': row, 'from': l.o.name, 'to': l.d.name, 'dep': _hm(l.o.time), 'arr': _hm(l.d.time),
                   'cost': c, 'rooms': rooms, 'threads': threads, 'new': leg_id in TENT, 'timing_n': len(l.timing_points),
-                  'pending': leg_id in PENDING['targets'], 'cars': _cars(l),
+                  'pending': leg_id in PENDING['targets'], 'cars': _cars(l), 'parts': {n: p.text for n, p in LOG.parts(l).items()} if hasattr(LOG, 'parts') else {},
                   'trip': {'id': t['id'], 'name': t.get('name') or ''} if t else None})
 
 
@@ -390,10 +390,16 @@ def leg_form(leg_id: str = '') -> str:
     return dumps({'date': l.date, 'service': l.service, 'o_name': o.name, 'o_time': _hhmm(o.time),
                   'o_day': (o.time or (0, 0, 0))[2], 'o_hold': hold(o.hold), 'o_suffix': o.suffix,
                   'd_name': d.name, 'd_time': _hhmm(d.time), 'd_day': (d.time or (0, 0, 0))[2], 'd_hold': hold(d.hold),
-                  'd_suffix': d.suffix, 'people': '; '.join(l.people) if l.passengers.strip().upper() != 'EMPTY' else '',
+                  'd_suffix': d.suffix, 'people': '; '.join(_with_part(l, p) for p in l.people) if l.passengers.strip().upper() != 'EMPTY' else '',
                   'miles': l.miles, 'duration': l.duration, 'consist': l.consist, 'footnotes': l.footnotes,
                   'asm_date': l.asm_date, 'block': l.block, 'via': l.via, 'map_via': l.map_via,
                   'hidden': bool(l.hidden), 'leg_type': getattr(l, 'type_set', '')})
+
+
+def _with_part(l, name: str) -> str:
+    """A passenger as the form writes him: 'A. Rider (from Town, ST)' when he gets on or off on the way (26 Dec 2026)."""
+    p = lk.parse_parts(l.passengers, LOG.aliases).get(name) if hasattr(lk, 'parse_parts') else None
+    return f'{name} ({lk.part_text(*p)})' if p else name
 
 
 def _place(name: str, time_s: str, day, hold_s: str, suffix: str):
@@ -412,8 +418,12 @@ def build_leg(form_json: str) -> str:
     origin = _place(f.get('o_name'), f.get('o_time'), f.get('o_day'), f.get('o_hold'), f.get('o_suffix')).render('origin')
     dest = _place(f.get('d_name'), f.get('d_time'), f.get('d_day'), f.get('d_hold'), f.get('d_suffix')).render('dest')
     names = [n.strip() for n in re.split(r'[;\n]', f.get('people') or '') if n.strip()]
+    parts = {}
+    if hasattr(lk, 'split_part'):
+        cut = [lk.split_part(n) for n in names]
+        names, parts = [n for n, _on, _off in cut], {LOG.aliases.get(n, n): (on, off) for n, on, off in cut if on or off}
     names = [LOG.aliases.get(n, n) for n in names]
-    manifest = lk.build_manifest(LOG.order_names(names)) if names else 'EMPTY'
+    manifest = (lk.build_manifest(LOG.order_names(names), parts) if parts else lk.build_manifest(LOG.order_names(names))) if names else 'EMPTY'
     row = {c: '' for c in lk.COLUMNS}
     row.update(date=(f.get('date') or '').strip(), service=(f.get('service') or '').strip(), origin=origin, dest=dest,
                passengers=manifest, miles=(f.get('miles') or '').strip(), duration=(f.get('duration') or '').strip(),
@@ -748,6 +758,7 @@ def room_plan(leg_id: str) -> str:
     lab = lambda x: f'{_no(x)} · {x.date} · {x.o.name} → {x.d.name}'
     return dumps({'id': leg_id, 'label': lab(l), 'service': l.service, 'new': leg_id in TENT,
                   'overnight': LOG.is_overnight(l),
+                  'parts': {n: LOG.part_word(l, n) for n in LOG.parts(l)} if hasattr(LOG, 'part_word') else {},
                   'people': LOG.people(l), 'virtual': by_name(LOG.virtual_people(leg_id)),
                   'aboard': [p for p in LOG.rooming_order(l) if p in set(LOG.aboard(l))] if hasattr(LOG, 'rooming_order')
                   else LOG.aboard(l), 'unassigned': by_name(chk['unassigned']), 'issues': chk['issues'],

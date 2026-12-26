@@ -41,6 +41,16 @@ try:
     import riders                       # people from leg to leg (25 Dec 2026, evening)
 except ImportError:
     riders = None
+try:
+    import merging                      # two legs made one, stops on the way (26 Dec 2026)
+    import onway
+    merging.ZIP = False
+except ImportError:
+    merging = onway = None
+try:
+    import roomplan                     # master room plans (26 Dec 2026)
+except ImportError:
+    roomplan = None
 import legsync
 import lite_api as A
 import logkit as lk
@@ -487,6 +497,31 @@ def _op_riders(LOG, what):
     return (riders.act(LOG, RIDE, what, A.MAP) or {}).get('text', '')
 
 
+WAY: dict = {'leg': ''}                 # the leg the "On the way" panel is of
+ROOMP: dict = {}                       # the master room plan on the page (roomplan.new_state)
+
+
+def _op_onway(LOG, leg, what):
+    """A tap on the panel; the leg it is of may be another one afterwards."""
+    res = onway.act(LOG, leg, what, A.MAP)
+    WAY['leg'] = res['leg']
+    return res['text']
+
+
+def _op_merge_new(LOG):
+    """Legs of one train made one, as Log Studio does it when a leg comes in."""
+    return ' '.join(f'One train, so one leg now: {merging.told(x)}' for x in merging.auto(LOG, fresh=True))
+
+
+def _op_room_plan(LOG):
+    return roomplan.apply(LOG, ROOMP['legs'], ROOMP['rooms'])['text']
+
+
+def _op_room_plan_keep(LOG):
+    roomplan.keep(LOG, ROOMP['legs'], ROOMP['rooms'])
+    return 'Plan saved. It isn\'t on any leg until you put it there.'
+
+
 def _op_ride_through(LOG, key, value):
     catering.set_ride(LOG, key, value)
 
@@ -503,7 +538,7 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'onway': _op_onway, 'merge_new': _op_merge_new, 'room_plan': _op_room_plan, 'room_plan_keep': _op_room_plan_keep, 'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -910,6 +945,41 @@ def trip_id(leg: str) -> str:
 
 def has_riders() -> str:
     return dumps(getattr(riders, 'VERSION', 1) >= 2 if riders else False)
+
+
+def has_onway() -> str:
+    return dumps({'way': bool(onway), 'plan': bool(roomplan)})
+
+
+def onway_page(leg: str, shut: str = '') -> str:
+    """The "On the way" panel of a leg. shut: why nothing can be changed from here now."""
+    if not any(l.leg_id == leg for l in A.LOG.legs):
+        return 'null'
+    l, d = A.LOG.leg(leg), onway.page(A.LOG, leg, A.MAP, shut)
+    return dumps({'html': d['html'], 'css': onway.CSS, 'js': riders.JS + onway.JS, 'title': f'{A.LOG.no(l)} · {l.date} · {l.o.name} → {l.d.name}'})
+
+
+def onway_leg() -> str:
+    return dumps(WAY['leg'])
+
+
+def can_merge_new() -> str:
+    """Whether any two legs wait to be made one by the rule."""
+    return dumps(bool(merging) and any(x['why'] == 'yes' for x in merging.pairs(A.LOG)))
+
+
+def room_plan_page(change: str = '{}') -> str:
+    """The master room plan, after {'leg': go to its trip, 'tap': one on the page}."""
+    LOG, c = A.LOG, json.loads(change)
+    if not ROOMP:
+        ROOMP.update(roomplan.new_state())
+    if c.get('leg') and riders.group_of(riders.groups(LOG), c['leg'])['id'] != ROOMP['trip']:
+        roomplan.show(LOG, ROOMP, c['leg'])
+    if c.get('tap'):
+        roomplan.act(LOG, ROOMP, c['tap'])
+    d = roomplan.page(LOG, ROOMP)
+    return dumps({**{k: d[k] for k in ('trip', 'label', 'left', 'go', 'kept', 'sum', 'said')}, 'css': roomplan.CSS, 'js': riders.JS, 'how': roomplan.HOW, 'some': bool(ROOMP['legs']) and any(ROOMP['rooms'].values()), 'any': bool(ROOMP['legs']),
+                  'legs': roomplan.legs_html(d), 'people': roomplan.people_html(d), 'rooms': roomplan.rooms_html(LOG, d), 'groups': [[g['id'], g['label'], g['legs'][0].leg_id] for g in reversed(riders.groups(LOG))]})
 
 
 def riders_page(change: str = '{}') -> str:
