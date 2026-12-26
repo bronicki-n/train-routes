@@ -233,7 +233,7 @@ body.desk .legsplit{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr)}bod
   <section id="v-cars" hidden></section><section id="v-boards" hidden></section><section id="v-layovers" hidden></section>
   <section id="v-records" hidden></section><section id="v-hooks" hidden></section><section id="v-info" hidden></section>
   <section id="v-tbox" hidden></section><section id="v-switches" hidden></section><section id="v-headers" hidden></section>
-  <section id="v-nav" hidden></section><section id="v-fuel" hidden></section><section id="v-recovery" hidden></section><section id="v-catering" hidden></section><section id="v-staffing" hidden></section><section id="v-roompics" hidden></section><section id="v-waypoints" hidden></section><section id="v-fleet" hidden></section>
+  <section id="v-nav" hidden></section><section id="v-fuel" hidden></section><section id="v-recovery" hidden></section><section id="v-catering" hidden></section><section id="v-staffing" hidden></section><section id="v-riders" hidden></section><section id="v-roompics" hidden></section><section id="v-waypoints" hidden></section><section id="v-fleet" hidden></section>
   <section id="v-links" hidden></section><section id="v-sandbox" hidden></section>
   <section id="v-changes" hidden></section><section id="v-studio" hidden></section>
   <section id="v-posts" hidden>
@@ -495,6 +495,7 @@ const rendered = {};
 const SUPER = [      // the Mac's sections; short: the name under the icon, and a tab's short name in Touch
   {id: 'home', label: 'Home', subs: [['home', 'Home']]},
   {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['studio', 'Waypoint studio', '', 'Studio'], ['switches', 'Short switches', '', 'Switches'], ['threads', 'Threads'], ['problems', 'Problems']]},
+  {id: 'riders', label: 'Riders', subs: [['riders', 'Riders']]},      // riders.js; once the Mac's code has riders.py
   {id: 'trips', label: 'Trip logistics', short: 'Trips', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['staffing', 'Staffing'], ['rooms', 'Rooms'], ['catering', 'Catering'], ['fuel', 'Fuel'], ['costs', 'Costs'], ['recovery', 'Recovery'], ['pv', 'PV forms']]},
   {id: 'pc', label: 'People & cars', short: 'People', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars'], ['fleet', 'Fleet', 'desk']]},
   {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['waypoints', 'Waypoints'], ['boards', 'Stations & routes', '', 'Stations'], ['flags', 'Fallen flags', '', 'Flags']]},
@@ -503,10 +504,11 @@ const SUPER = [      // the Mac's sections; short: the name under the icon, and 
   {id: 'sandbox', label: 'Sandbox', desk: true, subs: [['sandbox', 'Sandbox', 'desk']]},
 ];
 const ICONS = {home: '<path d="M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z"/>', log: '<path d="M6 3.500h12v17H6zM9 8h6M9 12h6M9 16h4"/>', trips: '<circle cx="6" cy="18.500" r="2.300"/><circle cx="18" cy="6" r="2.300"/><path d="M8.300 18.500H15a3.300 3.300 0 0 0 0-6.600H9a3.300 3.300 0 0 1 0-6.600h6.700"/>',
+  riders: '<circle cx="8" cy="8" r="3"/><path d="M2.500 19c.5-3.500 2.700-5.200 5.500-5.200 1.500 0 2.800.5 3.800 1.400M13 17.500h8M18 14.500l3 3-3 3"/>',
   pc: '<circle cx="12" cy="8" r="3.600"/><path d="M4.800 20c.6-4 3.500-6 7.200-6s6.600 2 7.200 6"/>', places: '<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.400"/>', stats: '<path d="M4 20h16M7 20v-6M12 20V5M17 20v-9"/>',
   publish: '<path d="M12 15V4M8 7.500L12 4l4 3.500M5 13v7h14v-7"/>', sandbox: '<path d="M4 8l8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/>'};
 const deskOn = () => document.body.classList.contains('desk');
-const supersNow = () => SUPER.filter(g => deskOn() || !g.desk), subsNow = g => g.subs.filter(x => deskOn() || x[2] !== 'desk');      // what this layout shows
+const supersNow = () => SUPER.filter(g => (deskOn() || !g.desk) && (g.id !== 'riders' || (typeof canRiders === 'function' && canRiders()))), subsNow = g => g.subs.filter(x => deskOn() || x[2] !== 'desk');      // what this layout shows
 const superOf = v => SUPER.find(g => g.subs.some(x => x[0] === v)) || SUPER[0];
 let CHANGES_N = 0;
 function drawNav(v) {
@@ -2746,7 +2748,7 @@ renderLegs = function () {
 let LEGQ = false;                             // typing in the search box redraws the list only, not the leg
 $('#q').oninput = () => { LEGQ = true; try { renderLegs(); } finally { LEGQ = false; } };
 const SHORTCUTS = [['?', 'These shortcuts'], ['/', 'Search or type in this tab'], ['n', 'New leg'], ['j / k', 'Next / previous leg'],
-  ['e', 'Edit the leg'], ['w', 'Waypoint studio for the leg'], ['r', 'Add a room on the leg'], ['m', 'Maps'], ['Option+1…8', 'A section'],
+  ['e', 'Edit the leg'], ['w', 'Waypoint studio for the leg'], ['r', 'Add a room on the leg'], ['m', 'Maps'], ['Option+1…9', 'A section'],
   ['Option+[ / ]', 'The tab before / after'], ['c', 'Commit'], ['⌘K or Ctrl+K', 'Find anything'], ['⌘S or Ctrl+S', 'Save (a form, the studio)'], ['⌘↵ or Ctrl+↵', 'Save a form'], ['Esc', 'Close or leave a box']];
 document.addEventListener('keydown', e => {
   if (!isDesk() || !api) return;
@@ -2859,6 +2861,7 @@ document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.
 <script src="recovery.js"></script>
 <script src="catering.js"></script>
 <script src="staffing.js"></script>
+<script src="riders.js"></script>
 <script src="finder.js"></script>
 </body>
 </html>
