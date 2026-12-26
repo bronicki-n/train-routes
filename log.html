@@ -798,6 +798,7 @@ async function updateCommit(state) {
 }
 async function refreshAll() {
   await applyPending();
+  if (typeof stillStart === 'function') stillStart();
   // redraw in place (owner, 7 Dec 2026): the page, and any list scrolled on its own, stay where they were
   const y = $('main').scrollTop, panes = [...document.querySelectorAll('main [id]')].filter(e => e.scrollTop > 0).map(e => [e.id, e.scrollTop]);
   for (const k in rendered) delete rendered[k];
@@ -2876,6 +2877,7 @@ document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.
 <script src="catering.js"></script>
 <script src="staffing.js"></script>
 <script src="riders.js"></script>
+<script src="still.js"></script>
 <script src="finder.js"></script>
 </body>
 </html>
