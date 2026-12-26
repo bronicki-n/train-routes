@@ -475,11 +475,16 @@ def _op_catering_stop(LOG, code, on):
     catering.set_stop(LOG, code, bool(on))
 
 
-def _op_riders_put(LOG, leg, names, legs, whole=False):
+def _rows(rows) -> dict:
+    """The Riders board's rows as they stand, for a riders.py that keeps their places (from 25 Dec 2026, evening, on)."""
+    return {'also': [tuple(x) for x in rows]} if rows and hasattr(riders, 'KEEPS_ROWS') else {}
+
+
+def _op_riders_put(LOG, leg, names, legs, whole=False, rows=()):
     if any(n.lower().startswith('porter') for n in names):
         for i in legs:
             _known_leg(i)
-    return riders.put(LOG, leg, names, legs, bool(whole), A.MAP)['text']
+    return riders.put(LOG, leg, names, legs, bool(whole), A.MAP, **_rows(rows))['text']
 
 
 def _op_riders_take(LOG, names, legs):
@@ -917,10 +922,11 @@ def has_riders() -> str:
 def riders_page(state: str) -> str:
     """The Riders section for {'leg', 'to', 'whole', 'names', 'legs'} (riders.js's RD), board and all."""
     LOG, st = A.LOG, json.loads(state)
-    d = riders.detail(LOG, st['leg'], st.get('to') or '', bool(st.get('whole')))
+    also = _rows(st.get('rows'))
+    d = riders.detail(LOG, st['leg'], st.get('to') or '', bool(st.get('whole')), **also)
     names, want = [p['name'] for p in d['people'] if p['name'] in st['names']], set(st['legs'])
     legs = [l.leg_id for l in LOG.legs if l.leg_id in want]
-    here, p = {x['id'] for x in d['legs']}, riders.plan(LOG, d['leg'], names, legs, d['whole'])
+    here, p = {x['id'] for x in d['legs']}, riders.plan(LOG, d['leg'], names, legs, d['whole'], **also)
     away, on, n = [i for i in legs if i not in here], legs or [d['leg']], len(LOG.virtual_people(d['leg']))
     return dumps({**{k: d[k] for k in ('leg', 'no', 'rooms', 'prev', 'next', 'trip', 'to', 'to_label', 'people')}, 'names': names, 'ticked': legs, 'css': riders.CSS, 'how': riders.HOW, 'board': riders.board_html(LOG, d, names, legs),
                   'bar': riders.bar_html(d['rooms']), 'rooms_text': riders.rooms_text(d), 'count': f'{len(LOG.people(LOG.leg(d["leg"])))} passengers, {n} virtual{d["rooms"]["more"]}',
