@@ -41,13 +41,15 @@ function drawStaffing() {
 }
 function staffTrip(d, jump) {
   const box = $('#sf_trip'), t = SF.trip && J('staffing_trip', SF.trip); if (!t) { box.innerHTML = ''; return; }
+  const canAw = t.people.some(p => p.awake_hand), aw = canAw && SF.mode === 'awake', hand = (p, l) => (p.awake_hand || []).includes(l);           // awake by hand
   const live = t.legs.filter(x => x.live).map(x => x.id), on = v => ['room', 'on', 'bed'].includes(v), nAdd = Object.values(t.add).reduce((a, x) => a + x.length, 0);
   const people = [...t.people, ...(SF.more[t.id] || []).filter(n => !t.people.some(p => p.name === n)).map(n => ({name: n, cells: {}, fixed: []}))], wide = $('.sf-b', box), left = wide ? wide.scrollLeft : 0;
   box.innerHTML = `<div class="panel"><h2>${esc(t.label)}</h2>
     <div class="row" style="gap:6px">${nAdd ? `<button class="btn" id="sf_add">Add the ${nAdd} missing</button>` : ''}${t.beds.length ? `<button class="btn ghost" data-roomsof="${esc(t.beds[0])}">Give rooms: ${esc(t.beds.slice(0, 5).map(legNo).join(', '))}</button>` : ''}</div>
+    ${canAw ? `<div class="row" style="gap:8px;align-items:center;margin:8px 0">A tap sets: <div class="seg" role="group" aria-label="What a tap sets"><button type="button" data-sfa="" aria-pressed="${!aw}">Aboard</button><button type="button" data-sfa="awake" aria-pressed="${aw}">Awake</button></div></div>` : ''}
     ${people.length ? `<div class="sf-b"><div class="sf-g" style="grid-template-columns:auto repeat(${t.legs.length},44px) auto"><span class="nm"></span>${t.legs.map(x => `<button type="button" class="hd" data-leg="${esc(x.id)}" title="${esc(`${x.date} · ${x.route} · ${x.time}${x.need ? ` · needs ${x.need}` : ''}`)}">${esc(x.no)}</button>`).join('')}<span></span>
-      ${people.map((p, i) => { const have = live.filter(l => on(p.cells[l]) && !p.fixed.includes(l)), lack = live.filter(l => !on(p.cells[l]));
-        return `<span class="nm">${esc(p.name)}</span>${t.legs.map(x => { const v = p.cells[x.id] || '', fix = p.fixed.includes(x.id), w = d.states[v] || 'not there'; return `<button type="button" class="sq ${v}" data-sfc="${i}|${esc(x.id)}" ${fix ? 'disabled' : ''} aria-label="${esc(`${p.name} on ${x.no}: ${w}`)}" title="${esc(`${p.name}, ${x.no}: ${w}${fix ? '. In the manifest: change it in the leg editor' : ''}`)}">${esc(d.marks[v] || '')}</button>`; }).join('')}
+      ${people.map((p, i) => { const have = live.filter(l => (aw ? hand(p, l) : on(p.cells[l]) || hand(p, l)) && !p.fixed.includes(l)), lack = live.filter(l => aw ? !hand(p, l) && !p.fixed.includes(l) : !on(p.cells[l]));
+        return `<span class="nm">${esc(p.name)}</span>${t.legs.map(x => { const v = p.cells[x.id] || '', fix = p.fixed.includes(x.id), w = `${d.states[v] || 'not there'}${hand(p, x.id) ? ', by hand' : ''}`; return `<button type="button" class="sq ${v}" data-sfc="${i}|${esc(x.id)}" ${fix ? 'disabled' : ''} aria-label="${esc(`${p.name} on ${x.no}: ${w}`)}" title="${esc(`${p.name}, ${x.no}: ${w}${fix ? '. In the manifest: change it in the leg editor' : ''}`)}">${esc(d.marks[v] || '')}</button>`; }).join('')}
         <span class="rv-l" style="margin:0;flex-wrap:nowrap">${lack.length ? `<button type="button" data-sfw="${i}|1">All</button>` : ''}${have.length ? `<button type="button" data-sfw="${i}|">None</button>` : ''}</span>`; }).join('')}</div></div>
       <div class="sf-k">${[['room', 'aboard'], ['bed', 'aboard, needs a room'], ['awake', 'awake, no room'], ['day', 'by day, no room'], ['gone', 'counted, not added yet']].map(([k, w]) => `<span><i class="sq ${k}">${esc(d.marks[k])}</i>${w}</span>`).join('')}</div>` : ''}
     <div class="row" style="gap:6px;margin-top:8px">${t.next.filter(n => !(SF.more[t.id] || []).includes(n)).map(n => `<button class="btn ghost" data-sfm="${esc(n)}">+ ${esc(n)}</button>`).join('')}${canPack() && live.length ? `<button class="btn ghost" data-packs="${esc(live[0])}" data-whole="1">Packages…</button>` : ''}</div>
@@ -59,8 +61,9 @@ function staffTrip(d, jump) {
       ${pickSel(`data-cts="${esc(x.id)}" aria-label="Staff"`, Object.entries(d.staff).map(([k, w]) => [k, k ? w : 'Staff: automatic']), x.staff_hand)}<b>${x.labor ? usd2(x.labor) : ''}</b></div>`).join('')}</div>`;
   if ($('.sf-b', box)) $('.sf-b', box).scrollLeft = left;
   if ($('#sf_add')) $('#sf_add').onclick = () => edit('staff_missing', {add: t.add});
-  box.querySelectorAll('[data-sfc]').forEach(x => { x.onclick = async () => { const [i, l] = x.dataset.sfc.split('|'), p = people[+i]; x.disabled = true; if (!await edit('staff_on', {legs: [l], names: [p.name], on: !on(p.cells[l])})) x.disabled = false; }; });
-  box.querySelectorAll('[data-sfw]').forEach(x => { x.onclick = () => { const [i, y] = x.dataset.sfw.split('|'), p = people[+i]; x.disabled = true; edit('staff_on', {legs: y ? live : live.filter(l => on(p.cells[l]) && !p.fixed.includes(l)), names: [p.name], on: !!y}); }; });
+  box.querySelectorAll('[data-sfc]').forEach(x => { x.onclick = async () => { const [i, l] = x.dataset.sfc.split('|'), p = people[+i]; x.disabled = true; if (!await edit(aw ? 'staff_awake' : 'staff_on', {legs: [l], names: [p.name], on: aw ? !hand(p, l) : !on(p.cells[l])})) x.disabled = false; }; });
+  box.querySelectorAll('[data-sfa]').forEach(x => { x.onclick = () => { SF.mode = x.dataset.sfa; staffTrip(d, false); }; });
+  box.querySelectorAll('[data-sfw]').forEach(x => { x.onclick = () => { const [i, y] = x.dataset.sfw.split('|'), p = people[+i]; x.disabled = true; edit(aw ? 'staff_awake' : 'staff_on', {legs: y ? live : live.filter(l => (aw ? hand(p, l) : on(p.cells[l]) || hand(p, l)) && !p.fixed.includes(l)), names: [p.name], on: !!y}); }; });
   box.querySelectorAll('[data-rt]').forEach(x => { x.onclick = () => { const [i, v] = x.dataset.rt.split('|'), g = t.gaps[+i]; if ((v === 'through') !== g.through) edit('ride_through', {key: g.key, value: (v === 'through') === g.auto ? '' : v}, 'Saved.'); }; });
   box.querySelectorAll('[data-sfm]').forEach(x => { x.onclick = () => { (SF.more[t.id] = SF.more[t.id] || []).push(x.dataset.sfm); staffTrip(d, false); }; });
   box.querySelectorAll('[data-cts]').forEach(x => { x.onchange = () => edit('catering_leg', {legs: [x.dataset.cts], staff: x.value}, 'Saved.'); });
@@ -68,6 +71,10 @@ function staffTrip(d, jump) {
 }
 VIEWS.staffing = renderStaffing;
 const canStaff = () => !!J('has_staffing');
+document.addEventListener('click', e => {                          // Rooms: awake, or a room needed after all
+  const b = e.target.closest('[data-awake]'); if (!b || b.disabled) return;
+  b.disabled = true; edit('staff_awake', {legs: [RLEG], names: [b.dataset.awake], on: !!b.dataset.on}).then(ok => { if (!ok) b.disabled = false; });
+});
 document.addEventListener('click', e => {                          // "Staffing" buttons elsewhere: that leg's trip
   const b = e.target.closest('[data-staffof]'); if (!b) return;
   SF.trip = J('trip_id', b.dataset.staffof) || SF.trip; delete rendered.staffing; show('staffing');

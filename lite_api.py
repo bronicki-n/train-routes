@@ -761,7 +761,7 @@ def room_plan(leg_id: str) -> str:
                   'parts': {n: LOG.part_word(l, n) for n in LOG.parts(l)} if hasattr(LOG, 'part_word') else {},
                   'people': LOG.people(l), 'virtual': by_name(LOG.virtual_people(leg_id)),
                   'aboard': [p for p in LOG.rooming_order(l) if p in set(LOG.aboard(l))] if hasattr(LOG, 'rooming_order')
-                  else LOG.aboard(l), 'unassigned': by_name(chk['unassigned']), 'issues': chk['issues'],
+                  else LOG.aboard(l), 'unassigned': by_name(chk['unassigned']), 'awake': by_name(chk['awake']) if 'awake' in chk else None, 'issues': chk['issues'],
                   'assigned': {p: [c, rm] for p, (c, rm) in chk['assigned'].items()}, 'cars': cars,
                   'previous': {'id': prev.leg_id, 'label': lab(prev),
                                'left_out': LOG.room_copy_left_out(prev.leg_id, leg_id)} if prev else None,
