@@ -246,9 +246,9 @@ function deskPeople() {
       <div class="panel"><h2>Closest pairs</h2>${table(['Pair', ''], d.pairs.map(([a, b, n]) => [`${esc(a)} and ${esc(b)}`, n]), [1])}</div></div>`;
     onSeg('pp_mode', k => { PP.mode = k; deskPeople(); }); return;
   }
-  const all = J('cast'), cur = localStorage.getItem('lite.person') || (all[0] || {}).name;
-  $('#pp_body').innerHTML = `<div class="split"><div><input id="pp_q" type="search" placeholder="Find someone" value="${esc(PP.q)}" style="width:100%;margin-bottom:8px"><div class="panel" id="pp_list" style="max-height:calc(100vh - 260px);overflow:auto"></div></div><div id="personview"></div></div>`;
-  const draw = () => { const q = PP.q.toLowerCase(); $('#pp_list').innerHTML = table(['#', 'Person', 'Miles', 'Legs'], all.filter(p => !q || (p.name + ' ' + p.shown).toLowerCase().includes(q)).map(p => [p.rank || '', `<a href="#" data-person="${esc(p.name)}">${esc(p.shown)}</a>`, p.miles == null ? '' : num(p.miles), p.legs || '']), [2, 3]); };
+  const vm = vpMap(), all = J('cast').map(p => p.miles == null && vm.has(p.name) ? {...p, miles: vm.get(p.name).miles, legs: vm.get(p.name).legs, virtual: true} : p), cur = localStorage.getItem('lite.person') || (all[0] || {}).name;
+  $('#pp_body').innerHTML = `<div class="split"><div><input id="pp_q" type="search" placeholder="Find someone" value="${esc(PP.q)}" style="width:100%;margin-bottom:8px"><div style="margin-bottom:8px">${vpButton()}</div><div class="panel" id="pp_list" style="max-height:calc(100vh - 260px);overflow:auto"></div></div><div id="personview"></div></div>`;
+  const draw = () => { const q = PP.q.toLowerCase(); $('#pp_list').innerHTML = table(['#', 'Person', 'Miles', 'Legs'], all.filter(p => !q || (p.name + ' ' + p.shown).toLowerCase().includes(q)).map(p => [p.rank || (p.virtual ? '<span class="muted" title="Virtual">V</span>' : ''), `<a href="#" data-person="${esc(p.name)}">${esc(p.shown)}</a>`, p.miles == null ? '' : num(p.miles), p.legs || '']), [2, 3]); };
   $('#pp_q').oninput = e => { PP.q = e.target.value; draw(); }; draw(); if (cur) deskPerson(cur);
 }
 function deskPerson(name) {

@@ -184,9 +184,9 @@ tripView = function (id) {
 const PQ = {q: ''};
 touchOr('people', () => {
   const b = JSON.parse(api.people_board()), cur = localStorage.getItem('lite.person') || '';
-  $('#v-people').innerHTML = `${search('pe_q', 'Name', PQ.q)}<div class="split"><div id="pe_l"></div><div id="personview"><div class="empty">Pick a person.</div></div></div>`;
-  const on = new Set(b.map(r => r.name)), rest = (TI ? TI.people : []).map(p => p[0]).filter(n => !on.has(n)).map(n => ({name: n}));
-  const list = () => { PQ.q = $('#pe_q').value; const q = PQ.q.toLowerCase().split(/\s+/).filter(Boolean); rowsIn($('#pe_l'), [...b, ...rest].filter(r => q.every(w => r.name.toLowerCase().includes(w))), r => `<button class="item" data-pe="${esc(r.name)}" aria-current="${r.name === localStorage.getItem('lite.person')}">${face(r.name)}<span class="t"><b>${esc(r.name)}</b><span class="s">${r.legs ? manyOf(r.legs, 'leg') : 'not on a leg'}</span></span><span class="r s">${r.miles ? num(r.miles) + ' mi' : ''}</span></button>`, 40, pictures); };
+  $('#v-people').innerHTML = `${search('pe_q', 'Name', PQ.q)}<div class="row" style="margin:0 0 8px">${vpButton()}</div><div class="split"><div id="pe_l"></div><div id="personview"><div class="empty">Pick a person.</div></div></div>`;
+  const vm = vpMap(), on = new Set(b.map(r => r.name)), rest = (TI ? TI.people : []).map(p => p[0]).filter(n => !on.has(n)).map(n => ({...(vm.get(n) || {name: n}), virtual: vm.has(n)})).sort((x, y) => (y.miles || 0) - (x.miles || 0));
+  const list = () => { PQ.q = $('#pe_q').value; const q = PQ.q.toLowerCase().split(/\s+/).filter(Boolean); rowsIn($('#pe_l'), [...b, ...rest].filter(r => q.every(w => r.name.toLowerCase().includes(w))), r => `<button class="item" data-pe="${esc(r.name)}" aria-current="${r.name === localStorage.getItem('lite.person')}">${face(r.name)}<span class="t"><b>${esc(r.name)}</b><span class="s">${r.legs ? manyOf(r.legs, 'leg') + (r.virtual ? ', virtual' : '') : 'not on a leg'}</span></span><span class="r s">${r.miles ? num(r.miles) + ' mi' : ''}</span></button>`, 40, pictures); };
   list(); typing('#pe_q', list); $('#pe_l').onclick = e => { const x = e.target.closest('[data-pe]'); if (x) { personView(x.dataset.pe); } };
   if (cur && (!narrow() || paneOpen('people'))) touchPerson(cur);
 });

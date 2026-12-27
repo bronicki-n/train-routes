@@ -51,6 +51,10 @@ try:
     import roomplan                     # master room plans (26 Dec 2026)
 except ImportError:
     roomplan = None
+try:
+    import virtuals                     # virtual people's miles, and made real (27 Dec 2026)
+except ImportError:
+    virtuals = None
 import legsync
 import lite_api as A
 import logkit as lk
@@ -464,6 +468,11 @@ def _op_staff_on(LOG, legs, names, on):
     return staffing.said(LOG, legs, names, bool(on), staffing.set_on(LOG, legs, names, bool(on), A.MAP))
 
 
+def _op_make_real(LOG, who):
+    """Virtual people made passengers: {name: [leg ids] or null for all of theirs} (27 Dec 2026)."""
+    return virtuals.said(LOG, LOG.make_real(who))
+
+
 def _op_staff_awake(LOG, legs, names, on):
     """Awake by hand: aboard, no room needed (26 Dec 2026)."""
     for i in legs if on else []:
@@ -545,7 +554,7 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'staff_awake': _op_staff_awake, 'onway': _op_onway, 'merge_new': _op_merge_new, 'room_plan': _op_room_plan, 'room_plan_keep': _op_room_plan_keep, 'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'make_real': _op_make_real, 'staff_awake': _op_staff_awake, 'onway': _op_onway, 'merge_new': _op_merge_new, 'room_plan': _op_room_plan, 'room_plan_keep': _op_room_plan_keep, 'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -1143,6 +1152,15 @@ def person_more(name: str) -> str:
                   'timeline': tl, 'car_miles': [[LOG.car_name(c), round(m)] for c, m in p['car_miles']], 'places': p['places'][:15],
                   'last_seen': p['last_seen'], 'rooms': [[LOG.car_name(c), r, n] for c, r, n in rooms['rooms']] if rooms else [],
                   'beds': LOG.berth_text(LOG.berth_habits().get(e['name'], {})) if hasattr(LOG, 'berth_habits') else '', 'rare': rare})
+
+
+def virtual_rows() -> str:
+    """Everybody virtual with their miles; null while the engine has no virtuals.py."""
+    return dumps({'rows': virtuals.rows(A.LOG), 'about': virtuals.ABOUT}) if virtuals else 'null'
+
+
+def virtual_legs(name: str) -> str:
+    return dumps(virtuals.legs(A.LOG, name) if virtuals else [])
 
 
 def cast() -> str:
