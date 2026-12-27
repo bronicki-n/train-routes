@@ -489,6 +489,7 @@ lite_api.start('/log')
   fillScopes(); fillPeriods();
   show(localStorage.getItem('lite.view') || 'home');
   updateCommit();
+  if (typeof warmUp === 'function') warmUp();
   if (localStorage.getItem('lite.commit') === 'wanted') flush();      // a Commit that didn't get through last time
   if (fresh) { status((META.rev ? `Log ${META.rev.rev}, ` : '') + 'looking for news', 1); takeIn(await fresh); }
 }
@@ -548,13 +549,21 @@ document.addEventListener('keydown', e => {      // the Mac's keys: Option+1..7 
 function show(v) {
   if (!supersNow().some(g => subsNow(g).some(x => x[0] === v))) v = SUPER.some(g => g.subs.some(x => x[0] === v)) ? subsNow(superOf(v))[0]?.[0] || 'home' : 'home';
   const was = localStorage.getItem('lite.view'), M = $('main'), sec = $('#v-' + v);
-  if (was && !$('#v-' + was).hidden) SCROLL[was] = M.scrollTop;                      // each tab keeps its place
+  if (was && $('#v-' + was) && !$('#v-' + was).hidden) SCROLL[was] = M.scrollTop;                      // each tab keeps its place
   localStorage.setItem('lite.last.' + superOf(v).id, v);
   for (const s of document.querySelectorAll('main > section')) s.hidden = s !== sec;
   localStorage.setItem('lite.view', v);
   if (typeof paneBar === 'function') paneBar();
   drawNav(v);
-  if (!rendered[v]) { rendered[v] = true; VIEWS[v](); }
+  if (!rendered[v]) {
+    rendered[v] = true; if ($('#viewerr')) $('#viewerr').remove();
+    try { VIEWS[v](); }
+    catch (e) {                                       // say so, and draw it again at the next press, instead of a page that stays blank (27 Dec 2026)
+      delete rendered[v]; console.error(e);
+      let p = $('#viewerr'); if (!p) { p = document.createElement('p'); p.id = 'viewerr'; p.className = 'err'; }
+      p.textContent = 'This page could not be drawn: ' + String(e.message || e).trim().split('\n').pop(); sec.prepend(p);
+    }
+  }
   M.scrollTop = SCROLL[v] || 0;
 }
 const SCROLL = {};

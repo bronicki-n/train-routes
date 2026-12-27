@@ -19,7 +19,7 @@ const stopLists = stops => [[true, 'They can'], [false, 'They can’t']].map(([o
 // ---------------------------------------------------------------- Catering
 function renderCatering() {
   const box = $('#v-catering'); if (!box.innerHTML) box.innerHTML = '<p class="muted">Working it out…</p>';
-  later(drawCatering);
+  slowly('catering', drawCatering);
 }
 function drawCatering() {
   const box = $('#v-catering'), d = J('catering_all'), top = window.scrollY;

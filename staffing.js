@@ -13,7 +13,7 @@ body.desk .sq{height:30px}.sq.room,.sq.on{background:#2e7d5b;color:#fff;border-c
 
 function renderStaffing() {
   const box = $('#v-staffing'); if (!box.innerHTML) box.innerHTML = '<p class="muted">Working it out…</p>';
-  later(drawStaffing);
+  slowly('staffing', drawStaffing);
 }
 const sfFields = (d, which) => d.labels.filter(x => x[0] === which).map(([w, head, ls]) => `<h3 style="margin:12px 0 4px">${esc(head)}</h3><div class="form">${ls.map(([k, t]) => `<label>${esc(t)}<input data-sfr="${w}|${k}" inputmode="decimal" value="${d.now[w][k]}"></label>`).join('')}</div>`).join('');
 function drawStaffing() {
@@ -63,7 +63,12 @@ function staffTrip(d, jump) {
   if ($('.sf-b', box)) $('.sf-b', box).scrollLeft = left;
   if ($('#sf_dead')) $('#sf_dead').onclick = () => { $('#sf_dead').disabled = true; edit('staff_missing', {add: t.dead}); };
   if ($('#sf_add')) $('#sf_add').onclick = () => edit('staff_missing', {add: t.add});
-  box.querySelectorAll('[data-sfc]').forEach(x => { x.onclick = async () => { const [i, l] = x.dataset.sfc.split('|'), p = people[+i]; x.disabled = true; if (!await edit(aw ? 'staff_awake' : 'staff_on', {legs: [l], names: [p.name], on: aw ? !hand(p, l) : !on(p.cells[l])})) x.disabled = false; }; });
+  box.querySelectorAll('[data-sfc]').forEach(x => { x.onclick = async () => { const [i, l] = x.dataset.sfc.split('|'), p = people[+i], yes = aw ? !hand(p, l) : !on(p.cells[l]), was = [p.awake_hand, p.cells[l], x.className, x.textContent];
+    const as = k => { x.className = `sq ${k}`; x.textContent = d.marks[k] || ''; p.cells[l] = k; };                                          // the square at once; the rest of the page once the taps stop
+    if (aw) p.awake_hand = yes ? [...(p.awake_hand || []), l] : (p.awake_hand || []).filter(z => z !== l);
+    as(yes ? (aw ? 'awake' : 'on') : aw ? 'on' : ''); x.disabled = true;
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    if (!await edit(aw ? 'staff_awake' : 'staff_on', {legs: [l], names: [p.name], on: yes})) { [p.awake_hand, p.cells[l], x.className, x.textContent] = was; } x.disabled = false; }; });
   box.querySelectorAll('[data-sfa]').forEach(x => { x.onclick = () => { SF.mode = x.dataset.sfa; staffTrip(d, false); }; });
   box.querySelectorAll('[data-sfw]').forEach(x => { x.onclick = () => { const [i, y] = x.dataset.sfw.split('|'), p = people[+i]; x.disabled = true; edit(aw ? 'staff_awake' : 'staff_on', {legs: y ? live : live.filter(l => (aw ? hand(p, l) : on(p.cells[l]) || hand(p, l)) && !p.fixed.includes(l)), names: [p.name], on: !!y}); }; });
   box.querySelectorAll('[data-rt]').forEach(x => { x.onclick = () => { const [i, v] = x.dataset.rt.split('|'), g = t.gaps[+i]; if ((v === 'through') !== g.through) edit('ride_through', {key: g.key, value: (v === 'through') === g.auto ? '' : v}, 'Saved.'); }; });

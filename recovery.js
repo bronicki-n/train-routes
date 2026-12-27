@@ -19,7 +19,7 @@ tr:has(.rv-up)>td{background:rgba(61,220,151,.18)}.rv-l button.up{background:rgb
 
 function renderRecovery() {
   const box = $('#v-recovery'); if (!box.innerHTML) box.innerHTML = '<p class="muted">Working it out…</p>';
-  later(drawRecovery);
+  slowly('recovery', drawRecovery);
 }
 function drawRecovery() {
   const box = $('#v-recovery'), d = J('recovery_all', RV.by), top = window.scrollY;

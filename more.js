@@ -7,6 +7,23 @@ const DS = Object.assign({nav: {o: '', d: '', via: [], steer: '', service: '', a
   JSON.parse(localStorage.getItem('lite.desk') || '{}'));
 const dsave = () => localStorage.setItem('lite.desk', JSON.stringify(DS));
 const later = f => setTimeout(f, 25);                      // let the page draw "Working…" before Python takes over
+// While Python works no tap is answered. So a page that takes seconds is drawn again only once the taps have stopped, and not at all if another tab
+// is open by then: it is drawn at the next visit (27 Dec 2026: Publish seemed stuck after awake marks on Staffing)
+let LASTTAP = 0; const SLOWT = {};
+for (const k of ['pointerdown', 'keydown', 'wheel', 'touchmove']) document.addEventListener(k, () => { LASTTAP = Date.now(); }, {capture: true, passive: true});
+function slowly(v, draw) {
+  const first = !$('#v-' + v).querySelector('.panel'), go = () => {
+    if ($('#v-' + v).hidden) { delete rendered[v]; return; }
+    const wait = first ? 0 : 1300 - (Date.now() - LASTTAP); if (wait > 0) SLOWT[v] = setTimeout(go, wait); else draw();
+  };
+  clearTimeout(SLOWT[v]); SLOWT[v] = setTimeout(go, first ? 60 : 300);
+}
+let WARMT = 0;
+function warmUp() {                                         // the legs' routes, one at a time while nothing is touched: the slow half of those pages
+  clearTimeout(WARMT);
+  const step = () => { if (Date.now() - LASTTAP > 2500 && !document.hidden) { try { if (!api.warm || !api.warm()) return; } catch { return; } } WARMT = setTimeout(step, 150); };
+  WARMT = setTimeout(step, 3000);
+}
 const J = (fn, ...a) => JSON.parse(more[fn](...a));
 const segs = (id, opts, cur) => `<div class="seg" id="${id}" role="group">${opts.map(([k, l]) => `<button data-k="${esc(k)}" aria-pressed="${k === cur}">${esc(l)}</button>`).join('')}</div>`;
 const pickSel = (attrs, opts, cur) => `<select ${attrs}>${opts.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(cur ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;

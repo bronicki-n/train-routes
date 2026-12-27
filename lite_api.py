@@ -75,13 +75,80 @@ def start(root: str = '', keep_flags: bool = False) -> str:
         for a in keep:
             if old.__dict__.get(a) is not None:
                 MAP.__dict__[a] = old.__dict__[a]
+        if keep_flags:                     # whose track each leg ran on goes by the flags as well; each answer carries its own signature
+            keep_own = old.__dict__.get('_own_cache')
+            if keep_own:
+                MAP.__dict__['_own_cache'] = keep_own
+        if old.__dict__.get('_mpm') is not None:
+            MAP.__dict__['_mpm'] = old.__dict__['_mpm']
     MAP._geocode = lambda name: None          # offline: known places only
+    _keep_traces(MAP)
     try:
         MAP.publish_aliases()
     except Exception:
         pass
     _COSTS = None
     return dumps({'legs': len(LOG.legs), 'threads': len(LOG.threads)})
+
+
+# An edit starts the engine again, and tracing every leg over the rail network anew took seconds in which no tap was
+# answered (27 Dec 2026: Staffing, after each awake mark). A trace goes by where the leg runs and how it is steered, all
+# in the key, so the ones worked out stay for as long as the page is open.
+_TRACES = {}
+_WARM = []
+
+
+def _keep_traces(m) -> None:
+    trace = getattr(m, '_trace', None)
+    if trace is None:
+        return
+
+    def key(leg, p):
+        return repr((sorted((k, v) for k, v in p.items()), bool(leg.train_numbers) and m.log.operator_of(leg) == 'Amtrak', m.marks_for(leg)))
+
+    def kept(leg, p, with_edges=False):
+        try:
+            k = (id(m.load_net()), with_edges, key(leg, p))
+        except Exception:
+            return trace(leg, p, with_edges)
+        if k not in _TRACES:
+            if len(_TRACES) > 900:
+                _TRACES.clear()
+            _TRACES[k] = trace(leg, p, with_edges)
+        t = _TRACES[k]
+        return {**t, 'line': [list(x) for x in t['line']], 'far': list(t['far']), 'edges': list(t['edges'])}
+    m._trace = kept
+    clock = getattr(m, 'clock_along', None)
+    if clock is None:
+        return
+    spots = hash(repr(sorted(m.places.items())))
+
+    def clocked(leg):
+        try:
+            r = m.route(leg, lookup=False) or {}
+            k = ('clock', spots, repr((r.get('sig'), len(r.get('line') or []), r.get('miles'), leg.origin, leg.dest, leg.date, leg.timing, leg.via, leg.service,
+                                       leg.dep, leg.arr)), bool(m.speeds()))
+        except Exception:
+            return clock(leg)
+        if k not in _TRACES:
+            _TRACES[k] = clock(leg)
+        return _TRACES[k]
+    m.clock_along = clocked
+
+
+def warm(n: int = 1) -> bool:
+    """Traces one more leg while nothing else is going on; False once all are done. The page asks again and again when idle."""
+    if LOG is None or MAP is None:
+        return False
+    done = set(_WARM)
+    todo = [l for l in reversed(LOG.legs) if l.leg_id not in done]
+    for l in todo[:n]:
+        _WARM.append(l.leg_id)
+        try:
+            MAP.clock_along(l)
+        except Exception:
+            pass
+    return len(todo) > n
 
 
 def costs():
