@@ -34,7 +34,7 @@ function wyNewIds(records) {
   let t = JSON.stringify(records); made.forEach((id, n) => { t = t.split(id).join(`${settings().device}-${Math.floor(Date.now() / 1000) + n}`); }); return JSON.parse(t);
 }
 const wyDo = (S, op, args, after) => { S.line = S.line.then(() => new Promise(ok => requestAnimationFrame(() => setTimeout(async () => {
-  try { const r = JSON.parse(more.apply(op, JSON.stringify(args))); if (r.error) toast(r.error, true); else { if (r.records.length) S.done = await record(wyNewIds(r.records)); if (r.note) toast(r.note); } after(!r.error); }
+  try { const r = JSON.parse(more.apply(op, JSON.stringify(args))); if (r.error) toast(r.error, true); else { if (r.records.length) { const recs = wyNewIds(r.records), p = record(recs); actNamed(recs, r.note); S.done = await p; } if (r.note) toast(r.note); } after(!r.error); }
   catch (e) { toast(String(e.message || e), true); after(false); } finally { ok(); } }, 0)))); };
 
 // ---------------------------------------------------------------- On the way

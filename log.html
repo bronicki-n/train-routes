@@ -183,7 +183,7 @@ body.desk .legsplit{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr)}bod
   <button class="lay" id="jumpbtn" hidden title="Find a leg, person, thread, place or tab (⌘K or Ctrl+K)">Find ⌘K</button>
   <div id="bar"><i></i></div>
 </header>
-<div id="cbar" hidden role="status"><span id="cmsg"></span><button class="commit" id="commit" disabled>Commit</button></div>
+<div id="cbar" hidden role="status"><button type="button" id="cmsg" title="See them, or discard some"></button><button class="commit" id="commit" disabled>Commit</button></div>
 <nav id="subtabs" role="tablist" aria-label="Tabs" hidden></nav>
 <div id="backbar" hidden><button id="back">‹ Back</button></div>
 <nav id="tabs" role="tablist" aria-label="Sections" hidden></nav>
@@ -783,6 +783,11 @@ function nowIso() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` +
     `${o >= 0 ? '+' : '-'}${pad(Math.floor(Math.abs(o) / 60))}:${pad(Math.abs(o) % 60)}`;
 }
+const ACTS = (() => { try { return JSON.parse(localStorage.getItem('lite.acts') || '{}'); } catch { return {}; } })();
+function actNamed(recs, note) {                     // what an action was, in the engine's words, for the list of changes (by when it was made)
+  const t = recs[0] && recs[0].made; if (!t || !note) return; ACTS[t] = note; const old = Object.keys(ACTS).sort().slice(0, -60); for (const k of old) delete ACTS[k];
+  try { localStorage.setItem('lite.acts', JSON.stringify(ACTS)); } catch { }
+}
 async function record(r) {
   const list = Array.isArray(r) ? r : (r ? [r] : []);
   if (!list.length) return false;
@@ -1078,20 +1083,25 @@ document.addEventListener('click', async e => {
     const prune = nRooms ? confirm(`${id} has ${nRooms} room assignment${nRooms === 1 ? '' : 's'}. Also prune its room assignments?`) : false;
     closePane(); CURLEG = ''; $('#legbody').innerHTML = ''; await record(JSON.parse(api.rec_leg_delete(id, prune)));
   }
-  if (b.dataset.act === 'discard' && confirm('Discard this change? It has not been sent.')) {
-    await dbDel('queue', b.dataset.path); await refreshAll();
+  if (b.dataset.act === 'discard' || b.dataset.act === 'discardall') {
+    const all = b.dataset.act === 'discardall', have = await dbKeys('queue'), paths = all ? have : b.dataset.path.split('|').filter(p => have.includes(p)), n = paths.length;
+    if (!n) { await refreshAll(); toast('Already committed.', true); return; }
+    if (confirm(`Discard ${all ? 'everything not committed: ' : ''}${n === 1 ? 'this change' : `${all ? '' : 'these '}${n} changes`}? This can't be undone.`)) { for (const p of paths) await dbDel('queue', p); await refreshAll(); toast('Discarded.'); }
   }
 });
 
 function renderChanges() {
   const STATUS = {ready: 'Goes in cleanly: GitHub takes it in', decide: 'Clashes with an edit on the Mac: the Mac will ask', waiting: 'Waits for another change',
     done: 'Already in the log', gone: 'Its row is gone from the log', invalid: 'Unreadable'};
-  const items = PENDING.map(it => ({...it, unsent: QUEUED.has(it.path)}));
+  const items = PENDING.map(it => ({...it, unsent: QUEUED.has(it.path)})), acts = [], line = it => esc(it.detail);
+  for (const it of items) { const a = acts[acts.length - 1]; if (a && a.unsent && it.unsent && a.made === it.made) a.items.push(it); else acts.push({made: it.made, unsent: it.unsent, status: it.status, items: [it]}); }      // one action's changes stand together
+  const mine = items.filter(it => it.unsent).length, many = n => `${n} change${n === 1 ? '' : 's'}`;
   $('#v-changes').innerHTML = `<div class="panel"><h2>Changes not taken in yet</h2>
     <p class="muted">Not committed: still only on this device; the Commit button at the top sends them all. Committed: GitHub takes them in, usually within a minute, Mac on or not; one that clashes with an edit made on the Mac waits for the Mac (Publish → Sync there).</p>
-    ${items.length ? items.map(it => `<div class="change"><span class="badge ${it.unsent ? 'pend' : 'new'}">${it.unsent ? 'Not committed' : 'Committed'}</span>
-      <div>${esc(it.detail)}<div class="muted">${esc(STATUS[it.status] || it.status)} · ${esc(new Date(it.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}))}</div></div>
-      <div>${it.unsent ? `<button class="btn ghost" data-act="discard" data-path="${esc(it.path)}">Discard</button>` : ''}</div></div>`).join('')
+    ${mine ? `<div class="row" style="margin:0 0 8px"><button class="btn ghost" data-act="discardall">Discard all ${mine > 1 ? mine : ''} not committed</button></div>` : ''}
+    ${items.length ? acts.map(it => `<div class="change"><span class="badge ${it.unsent ? 'pend' : 'new'}">${it.unsent ? 'Not committed' : 'Committed'}</span>
+      <div>${it.items.length > 1 ? `<details><summary>${it.unsent && ACTS[it.made] ? `<span>${esc(ACTS[it.made])} <span class="muted">(${many(it.items.length)})</span></span>` : `${many(it.items.length)} made at once: ${esc(it.items[0].detail.length > 60 ? it.items[0].detail.slice(0, 60).trim() : it.items[0].detail)}…`}</summary>${it.items.map(x => `<div class="muted">${line(x)}</div>`).join('')}</details>` : line(it.items[0])}<div class="muted">${esc(STATUS[it.status] || it.status)} · ${esc(new Date(it.made).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}))}</div></div>
+      <div>${it.unsent ? `<button class="btn ghost" data-act="discard" data-path="${esc(it.items.map(x => x.path).join('|'))}">Discard</button>` : ''}</div></div>`).join('')
       : '<p>Nothing waiting: everything is in the log.</p>'}
     ${META.ahead ? `<p class="muted">This app already runs ${META.ahead} code file${META.ahead === 1 ? '' : 's'} that the Mac has yet to apply (Publish → Sync → Code updates there).</p>` : ''}</div>`;
 }
@@ -2804,6 +2814,7 @@ document.addEventListener('keydown', e => {
   else if (CURLEG && e.key === 'w') { WS.lid = CURLEG; localStorage.setItem('lite.ws', CURLEG); delete rendered.studio; show('studio'); }
 });
 $('#commit').onclick = () => flush();
+$('#cmsg').onclick = () => jumpTo('changes');
 // ---------------------------------------------------------------- Legs: filters (owner, 7 Dec 2026)
 // Narrow the list by series (legs, Barn shuttles, switches), consist (exactly, or with a car), time aboard, from / to
 // (either way if wanted) and operator; with the search box on top. Kept on the device.
