@@ -894,7 +894,7 @@ def recovery_all(by: str = 'trips') -> str:
     R, cs = _rec(), A.costs()
     return dumps({'tiles': recovery.tiles(recovery.totals(A.LOG, R, cs)), 'notes': R['notes'], 'pairs': R['pairs'], 'blank': R['blank'],
                   'people': [{**p, 'word': recovery.ROLES[p['role']]} for p in R['people'] if p['role'] != 'pet'], 'rules': recovery.RULES,
-                  'settings': {k: R['settings'][k] for k in recovery.DEFAULTS}, 'labels': [x for x in recovery.LABELS if not staffing or x[0] not in staffing.GUARD_KEYS], 'first': recovery.DEFAULTS, 'parts': recovery.PARTS, 'exports': recovery.EXPORTS,
+                  'settings': {k: R['settings'][k] for k in recovery.DEFAULTS}, 'labels': [x for x in recovery.LABELS if not staffing or x[0] not in staffing.GUARD_KEYS], 'first': recovery.DEFAULTS, 'parts': recovery.PARTS, 'per': getattr(recovery, 'PER', []), 'exports': recovery.EXPORTS,
                   'who_pays': getattr(recovery, 'WHO_PAYS', ''), 'spots': R.get('spots', []), 'areas': R['settings'].get('areas', {}),
                   'lodging': {'source': recovery.lodging.SOURCE, 'choices': recovery.lodging.choices()} if hasattr(recovery, 'lodging') else None,
                   'rows': recovery.report(A.LOG, R, by, cs), 'stations': [[c, z['name']] for c, z in sorted(recovery.stations(A.LOG).items(), key=lambda x: x[1]['name'])]})
@@ -903,7 +903,7 @@ def recovery_all(by: str = 'trips') -> str:
 def recovery_trip(trip_id: str) -> str:
     R = _rec()
     d = recovery.trip_detail(A.LOG, R, trip_id, A.costs())
-    return dumps({**d, 'choices': R['settings']['stops']} if d else None)
+    return dumps({**d, 'choices': R['settings']['stops'], 'per_line': recovery.per_line(d['sum']) if hasattr(recovery, 'per_line') else ''} if d else None)
 
 
 def guards_short() -> str:
@@ -1050,7 +1050,7 @@ def top_line(by: str = 'trips') -> str:
     if not hasattr(recovery, 'top_tiles'):
         return 'null'
     R, cs = _rec(), A.costs()
-    return dumps({'tiles': recovery.top_tiles(recovery.totals(A.LOG, R, cs)), 'cols': recovery.TOP, 'rows': recovery.report(A.LOG, R, by, cs)})
+    return dumps({'tiles': recovery.top_tiles(recovery.totals(A.LOG, R, cs)), 'cols': recovery.TOP, 'per': getattr(recovery, 'PER', []), 'rows': recovery.report(A.LOG, R, by, cs)})
 
 
 def top_csv(by: str) -> str:

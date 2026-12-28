@@ -13,6 +13,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .rv-l button[aria-pressed=true]{background:var(--green,#2e7d5b);border-color:transparent;color:#fff}
 .rv-j{border-top:1px solid var(--line);padding:9px 0}.rv-j .r{display:flex;gap:12px;justify-content:space-between}.rv-j .r b:last-child{white-space:nowrap}.rv-j p{margin:3px 0 0;font-size:13.5px}
 tr:has(.rv-up)>td{background:rgba(61,220,151,.18)}.rv-l button.up{background:rgba(61,220,151,.18);border-color:#3ddc97;color:inherit}
+body:not(.desk) .per-t td.n{font-size:13px;letter-spacing:-.01em}body:not(.desk) .per-t :is(th,td){padding-left:3px;padding-right:3px}body:not(.desk) .per-t :is(th,td):first-child{padding-left:0}body:not(.desk) .per-t th{font-size:12.5px}
 .rv-key{display:flex;gap:9px;align-items:center;margin:0 0 8px}.rv-key i{width:16px;height:16px;border-radius:4px;background:rgba(61,220,151,.25);border:1px solid #3ddc97;flex:none}.rv-key input,.rv-f input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none}
 #v-recovery details.panel>summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 </style>`);
@@ -45,13 +46,14 @@ function drawRecovery() {
     <div class="row" style="margin:12px 0 8px">${segs('rv_by', ['trips', 'months', 'functions', 'legs'].map(k => [k, d.exports[k]]), RV.by)}
       ${pickSel('id="rv_x" aria-label="Export figures"', [['', 'Export figures…'], ...Object.entries(d.exports)], '')}</div>
     <label class="rv-key"><i></i><span id="rv_gn"></span><input type="checkbox" id="rv_g"${RV.gain ? ' checked' : ''}>Show only these</label>
-    <div class="panel wide" id="rv_t"></div><div id="rv_trip"></div>`;
+    <div class="panel wide per-t" id="rv_t"></div><div id="rv_trip"></div>`;
   box.querySelectorAll('[data-rvo]').forEach(x => x.addEventListener('toggle', () => { RV.open[x.dataset.rvo] = x.open; }));
   const up = d.rows.filter(r => r.net < 0); $('#rv_gn').textContent = `${up.length} of ${d.rows.length} turn a profit`; $('#rv_g').onchange = e => { RV.gain = e.target.checked; drawRecovery(); };
   const base = RV.gain ? up : d.rows, rows = ['trips', 'legs'].includes(RV.by) ? [...base].reverse() : base, m = k => r => money(r[k]), n = k => r => r[k] ? money(r[k]) : '';
   const first = [d.exports[RV.by].slice(3).replace(/^./, c => c.toUpperCase()), r => r.label, {html: r => RV.by === 'trips' ? `<button class="lnk" data-rvt="${esc(r.id)}">${esc(r.label)}</button>` : RV.by === 'legs' ? legLink(r.id) + `<div class="muted">${esc(r.route)}</div>` : esc(r.label)}];
-  const back = ['Comes back', r => r.recovered, {n: 1, html: r => r.net < 0 ? `<b class="rv-up">${money(r.recovered)}</b>` : money(r.recovered)}], net = ['Left to pay', r => r.net, {n: 1, html: m('net')}], cost = ['Cost', r => r.cost, {n: 1, html: m('cost')}];
-  grid($('#rv_t'), isDesk() ? [first, cost, ...d.parts.map(([k, w]) => [w, r => r[k], {n: 1, html: n(k)}]), back, net] : [first, cost, back], rows, {page: isDesk() ? 15 : 10});
+  { const h = first[2].html; first[2].html = r => h(r) + perMiles(r); }
+  const back = ['Comes back', r => r.recovered, {n: 1, html: r => (r.net < 0 ? `<b class="rv-up">${money(r.recovered)}</b>` : money(r.recovered)) + perSub(r, 'recovered')}], net = ['Left to pay', r => r.net, {n: 1, html: r => money(r.net) + perSub(r, 'net')}], cost = ['Cost', r => r.cost, {n: 1, html: r => money(r.cost) + perSub(r, 'cost')}];
+  grid($('#rv_t'), isDesk() ? [first, cost, ...d.parts.map(([k, w]) => [w, r => r[k], {n: 1, html: n(k)}]), back, net, ...perCols(d.per || [])] : [first, cost, back, net], rows, {page: isDesk() ? 15 : 10});
   onSeg('rv_by', k => { RV.by = k; drawRecovery(); });
   $('#rv_x').onchange = e => { const k = e.target.value; e.target.value = ''; if (k) giveFile(`cost_recovery_${d.exports[k].toLowerCase().replace(/ /g, '_')}.csv`, '\ufeff' + J('recovery_csv', k)); };
   if ($('#rv_more')) $('#rv_more').onclick = () => { RV.all = true; drawRecovery(); };
@@ -79,7 +81,7 @@ function recoveryTrip(jump) {
   const box = $('#rv_trip'), d = RV.trip && J('recovery_trip', RV.trip); if (!d) { box.innerHTML = ''; return; }
   const usd = v => '$' + v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}), t = d.sum;
   const words = [['fares', 'fares'], ['rooms', 'rooms'], ['meals', 'meals'], ['cars', 'Senate, by the car-mile'], ['campaign', 'campaign']].filter(([k]) => t[k]).map(([k, w]) => `${w} ${usd(t[k])}`).join(' · ');
-  box.innerHTML = `<div class="panel"><h2>${esc(d.label)}</h2><p>Cost ${usd(t.cost)} · comes back <b>${usd(t.recovered)}</b>${words ? `<br><span class="muted">${esc(words)}</span>` : ''}</p>
+  box.innerHTML = `<div class="panel"><h2>${esc(d.label)}</h2><p>Cost ${usd(t.cost)} · comes back <b>${usd(t.recovered)}</b>${words ? `<br><span class="muted">${esc(words)}</span>` : ''}${d.per_line ? `<br><span class="muted">${esc(d.per_line)}</span>` : ''}</p>
     ${d.runs.map(r => `<p class="muted">Campaign, ${esc(r.text)}: ${r.hours.toFixed(1)} hours, paid as ${r.paid_h}: ${usd(r.usd)}.</p>`).join('')}
     ${d.legs && d.legs.length && d.legs[0].gain != null ? `<h3 style="margin:14px 0 4px">Legs</h3><div class="rv-l" style="margin-left:0">${d.legs.map(x => `<button type="button" data-leg="${esc(x.id)}" class="${x.gain > 0 ? 'up' : ''}" title="${esc(x.route)}: cost ${usd(x.cost)}, comes back ${usd(x.total)}">${esc(x.no)} ${x.gain > 0 ? '+' : '−'}${usd(Math.abs(x.gain))}</button>`).join('')}</div>` : ''}
     ${d.journeys.length ? `<h3 style="margin:14px 0 4px">Fares</h3>${d.journeys.map(j => `<div class="rv-j"><div class="r"><b>${esc(j.route)}</b><b>${j.n} × ${usd(j.usd)}</b></div>

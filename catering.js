@@ -3,6 +3,10 @@
 'use strict';
 const CT = {trip: '', open: false, all: false, by: 'trips'};
 const usd2 = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+// by the mile (27 Dec 2026): columns of their own on a big screen, a small line under each figure on a phone
+const perCols = per => (isDesk() ? per : []).map(([k, w]) => [w, r => r[k], {n: 1, html: r => r[k] == null ? '' : k === 'miles' ? num(r[k]) : usd2(r[k])}]);
+const perSub = (r, k) => (!isDesk() && r[`${k}_mi`] != null ? `<div class="muted" style="font-weight:400">${usd2(r[`${k}_mi`])}/mi</div>` : '');
+const perMiles = r => (!isDesk() && r.miles != null ? `<div class="muted">${num(r.miles)} mi</div>` : '');
 const bigTiles = a => `<div class="fu-tiles">${a.map(([w, v, s]) => `<div><span>${esc(w)}</span><b>${esc(v)}</b><span>${esc(s)}</span></div>`).join('')}</div>`;
 
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -76,11 +80,11 @@ VIEWS.catering = renderCatering;
 function topLine() {
   const box = $('#v-costs'), d = J('top_line', CT.by); if (!d || !box) return;
   if ($('#co_top')) $('#co_top').remove();
-  const word = {trips: 'Trip', months: 'Month', functions: 'Function'}[CT.by], cell = k => r => (r[k] || k === 'cost' || k === 'net') ? (k === 'net' && r.net < 0 ? `<b class="rv-up">${usd2(r.net)}</b>` : usd2(r[k])) : '';
-  box.insertAdjacentHTML('afterbegin', `<div id="co_top">${bigTiles(d.tiles)}<div class="row" style="margin:12px 0 8px">${segs('co_by', [['trips', 'By trip'], ['months', 'By month'], ['functions', 'By function']], CT.by)}<button class="btn ghost" id="co_topcsv">Save as CSV</button></div>
-    <div class="panel wide" id="co_topt"></div><p class="muted">Power is on Fuel, labor on Staffing, food on Catering, and what comes back on Recovery. Green: more comes back than it cost.</p><h2 style="margin:18px 0 8px">Moving the cars</h2></div>`);
-  const rows = CT.by === 'trips' ? [...d.rows].reverse() : d.rows, cols = isDesk() ? d.cols : d.cols.filter(([k]) => ['cost', 'recovered', 'net'].includes(k));
-  grid($('#co_topt'), [[word, r => r.label], ...cols.map(([k, w]) => [w, r => r[k], {n: 1, html: cell(k)}])], rows, {page: isDesk() ? 15 : 8});
+  const word = {trips: 'Trip', months: 'Month', functions: 'Function', legs: 'Leg'}[CT.by], cell = k => r => (r[k] || k === 'cost' || k === 'net') ? (k === 'net' && r.net < 0 ? `<b class="rv-up">${usd2(r.net)}</b>` : usd2(r[k])) + perSub(r, k) : '';
+  box.insertAdjacentHTML('afterbegin', `<div id="co_top">${bigTiles(d.tiles)}<div class="row" style="margin:12px 0 8px">${segs('co_by', [['trips', 'By trip'], ['months', 'By month'], ['functions', 'By function'], ['legs', 'By leg']], CT.by)}<button class="btn ghost" id="co_topcsv">Save as CSV</button></div>
+    <div class="panel wide per-t" id="co_topt"></div><p class="muted">Power is on Fuel, labor on Staffing, food on Catering, and what comes back on Recovery. Green: more comes back than it cost.</p><h2 style="margin:18px 0 8px">Moving the cars</h2></div>`);
+  const rows = ['trips', 'legs'].includes(CT.by) ? [...d.rows].reverse() : d.rows, cols = isDesk() ? d.cols : d.cols.filter(([k]) => ['cost', 'recovered', 'net'].includes(k));
+  grid($('#co_topt'), [[word, r => r.label, {html: r => (CT.by === 'legs' ? `${legLink(r.id)}<div class="muted">${esc(r.date)} · ${esc(r.route)}</div>` : esc(r.label)) + perMiles(r)}], ...cols.map(([k, w]) => [w, r => r[k], {n: 1, html: cell(k)}]), ...perCols(d.per || [])], rows, {page: isDesk() ? 15 : 8});
   onSeg('co_by', k => { CT.by = k; topLine(); });
   $('#co_topcsv').onclick = () => giveFile(`top_line_by_${word.toLowerCase()}.csv`, '\ufeff' + J('top_csv', CT.by));
 }
