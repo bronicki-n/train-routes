@@ -1135,6 +1135,14 @@ def roster() -> str:
 
 
 # ------------------------------------------------------------------ People, whole
+def person_rides(name: str) -> str:
+    """Who somebody rode most with, ranked: {'rows': [...], 'about'}; null while the engine has no ranking."""
+    e = A.LOG.person_entourage(name)
+    if 'ranked' not in e:
+        return 'null'
+    return dumps({'rows': [{**r, 'share': lk.share_text(r['share'])} for r in e['ranked']], 'about': A.LOG.ENTOURAGE})
+
+
 def person_more(name: str) -> str:
     LOG = A.LOG
     e = LOG.person_entourage(name)

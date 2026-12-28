@@ -191,10 +191,10 @@ touchOr('people', () => {
   if (cur && (!narrow() || paneOpen('people'))) touchPerson(cur);
 });
 function touchPerson(name) {
-  localStorage.setItem('lite.person', name); const p = JSON.parse(api.person(name)), r = p.row || {}, last = p.legs[p.legs.length - 1];
+  localStorage.setItem('lite.person', name); const p = JSON.parse(api.person(name)), r = p.row || {}, last = p.legs[p.legs.length - 1], rode = p.legs.length ? ridesWith(name) : '';
   $('#personview').innerHTML = `<div class="bar">${face(name, 'big')}<div><h2 class="ttl">${esc(name)}</h2><span class="s">${r.rank ? `No. ${r.rank} by miles` : 'Not a passenger on any leg'}</span></div></div>
     ${kvs([['Miles', r.miles ? num(r.miles) : ''], ['Legs', p.legs.length || ''], ['Trips', r.trips ? num(r.trips) : ''], ['Last seen', last ? `${esc(last.to)}, ${esc(last.date)}` : ''], ['Threads', p.threads.length || '']])}
-    ${p.legs.length ? mapBox('personmap') : ''}${p.legs.length ? `<h3>Legs, newest first</h3><div id="pe_legs"></div>` : ''}
+    ${p.legs.length ? mapBox('personmap') : ''}${rode ? `<h3>Rode most with</h3>${rode}` : ''}${p.legs.length ? `<h3>Legs, newest first</h3><div id="pe_legs"></div>` : ''}
     ${p.threads.length ? `<h3>Threads, newest first</h3>${p.threads.slice().reverse().map(t => `<button class="item" data-thr="${esc(t.id)}"><span class="t">${esc(t.title || t.id)}<br><span class="s">${esc([t.date, t.status].filter(Boolean).join(' · '))}</span></span></button>`).join('')}` : ''}`;
   if (p.legs.length) { const legs = p.legs.slice().reverse(), draw = n => { $('#pe_legs').innerHTML = legs.slice(0, n).map(legItem).join('') + (legs.length > n ? `<button class="btn ghost" id="pe_more" style="margin-top:8px">All ${legs.length}</button>` : ''); if ($('#pe_more')) $('#pe_more').onclick = () => draw(1e4); }; draw(8); drawMap('#personmap', () => api.map_svg('person:' + name, mini(), '')); }
   pictures($('#personview')); if ($('#pe_l')) mark($('#pe_l'), `[data-pe="${CSS.escape(name)}"]`);
