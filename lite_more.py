@@ -55,6 +55,10 @@ try:
     import virtuals                     # virtual people's miles, and made real (27 Dec 2026)
 except ImportError:
     virtuals = None
+try:
+    import orgchart                     # who holds which job, and the eight bodyguards (27 Dec 2026)
+except ImportError:
+    orgchart = None
 import legsync
 import lite_api as A
 import logkit as lk
@@ -468,6 +472,19 @@ def _op_staff_on(LOG, legs, names, on):
     return staffing.said(LOG, legs, names, bool(on), staffing.set_on(LOG, legs, names, bool(on), A.MAP))
 
 
+def _op_org(LOG, what):
+    """A change on the org chart's page (orgchart.act)."""
+    return orgchart.act(LOG, what)
+
+
+def has_org() -> str:
+    return dumps(bool(orgchart))
+
+
+def org_page() -> str:
+    return dumps({'parts': orgchart.page(A.LOG), 'css': orgchart.CSS, 'js': orgchart.JS, 'head': orgchart.TURN_HEAD})
+
+
 def _op_rename_person(LOG, old, new):
     """A name changed everywhere at once, real or virtual (27 Dec 2026)."""
     r = LOG.rename_person(old, new)
@@ -568,7 +585,7 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'rename_person': _op_rename_person, 'make_real': _op_make_real, 'staff_awake': _op_staff_awake, 'onway': _op_onway, 'merge_new': _op_merge_new, 'room_plan': _op_room_plan, 'room_plan_keep': _op_room_plan_keep, 'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+OPS = {'org': _op_org, 'rename_person': _op_rename_person, 'make_real': _op_make_real, 'staff_awake': _op_staff_awake, 'onway': _op_onway, 'merge_new': _op_merge_new, 'room_plan': _op_room_plan, 'room_plan_keep': _op_room_plan_keep, 'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,

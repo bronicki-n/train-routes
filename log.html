@@ -229,7 +229,7 @@ body.desk .legsplit{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr)}bod
   </section>
   <section id="v-costs" hidden></section>
   <section id="v-threads" hidden></section><section id="v-problems" hidden></section><section id="v-trips" hidden></section>
-  <section id="v-pv" hidden></section><section id="v-people" hidden></section><section id="v-family" hidden></section>
+  <section id="v-pv" hidden></section><section id="v-people" hidden></section><section id="v-org" hidden></section><section id="v-family" hidden></section>
   <section id="v-cars" hidden></section><section id="v-boards" hidden></section><section id="v-layovers" hidden></section>
   <section id="v-records" hidden></section><section id="v-hooks" hidden></section><section id="v-info" hidden></section>
   <section id="v-tbox" hidden></section><section id="v-switches" hidden></section><section id="v-headers" hidden></section>
@@ -512,7 +512,7 @@ const SUPER = [      // the Mac's sections; short: the name under the icon, and 
   {id: 'log', label: 'Log', subs: [['legs', 'Legs'], ['studio', 'Waypoint studio', '', 'Studio'], ['switches', 'Short switches', '', 'Switches'], ['threads', 'Threads'], ['problems', 'Problems']]},
   {id: 'riders', label: 'Riders', subs: [['riders', 'Riders']]},      // riders.js; once the Mac's code has riders.py
   {id: 'trips', label: 'Trip logistics', short: 'Trips', subs: [['trips', 'Trips'], ['nav', 'Navigator'], ['staffing', 'Staffing'], ['rooms', 'Rooms'], ['catering', 'Catering'], ['fuel', 'Fuel'], ['costs', 'Costs'], ['recovery', 'Recovery'], ['pv', 'PV forms']]},
-  {id: 'pc', label: 'People & cars', short: 'People', subs: [['people', 'People'], ['family', 'Family'], ['cars', 'Cars'], ['fleet', 'Fleet', 'desk']]},
+  {id: 'pc', label: 'People & cars', short: 'People', subs: [['people', 'People'], ['org', 'Org chart'], ['family', 'Family'], ['cars', 'Cars'], ['fleet', 'Fleet', 'desk']]},
   {id: 'places', label: 'Places', subs: [['map', 'Maps'], ['waypoints', 'Waypoints'], ['boards', 'Stations & routes', '', 'Stations'], ['flags', 'Fallen flags', '', 'Flags']]},
   {id: 'stats', label: 'Stats', subs: [['layovers', 'Layovers & leaderboard', '', 'Leaderboard'], ['records', 'Records'], ['hooks', 'Hooks & yearbook', '', 'Hooks']]},
   {id: 'publish', label: 'Publish', subs: [['posts', 'Tracker'], ['info', 'Info posts', '', 'Info'], ['headers', 'Post headers', '', 'Headers'], ['roompics', 'Room graphics', '', 'Graphics'], ['tbox', 'Thread box', '', 'Box'], ['links', 'Links', 'desk'], ['changes', 'Sync']]},
@@ -523,7 +523,7 @@ const ICONS = {home: '<path d="M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z"/>', log: 
   pc: '<circle cx="12" cy="8" r="3.600"/><path d="M4.800 20c.6-4 3.500-6 7.200-6s6.600 2 7.200 6"/>', places: '<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.400"/>', stats: '<path d="M4 20h16M7 20v-6M12 20V5M17 20v-9"/>',
   publish: '<path d="M12 15V4M8 7.500L12 4l4 3.500M5 13v7h14v-7"/>', sandbox: '<path d="M4 8l8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/>'};
 const deskOn = () => document.body.classList.contains('desk');
-const supersNow = () => SUPER.filter(g => (deskOn() || !g.desk) && (g.id !== 'riders' || (typeof canRiders === 'function' && canRiders()))), subsNow = g => g.subs.filter(x => deskOn() || x[2] !== 'desk');      // what this layout shows
+const supersNow = () => SUPER.filter(g => (deskOn() || !g.desk) && (g.id !== 'riders' || (typeof canRiders === 'function' && canRiders()))), subsNow = g => g.subs.filter(x => (deskOn() || x[2] !== 'desk') && (x[0] !== 'org' || (typeof canOrg === 'function' && canOrg())));      // what this layout shows
 const superOf = v => SUPER.find(g => g.subs.some(x => x[0] === v)) || SUPER[0];
 let CHANGES_N = 0;
 function drawNav(v) {
@@ -2902,6 +2902,7 @@ document.addEventListener('DOMContentLoaded', () => boot().catch(e => { console.
 <script src="riders.js"></script>
 <script src="way.js"></script>
 <script src="virtuals.js"></script>
+<script src="orgchart.js"></script>
 <script src="still.js"></script>
 <script src="finder.js"></script>
 </body>
