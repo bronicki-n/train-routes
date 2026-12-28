@@ -5,7 +5,9 @@
 const WY = {leg: '', put: {}, done: null, line: Promise.resolve()}, MP = {put: {}, done: null, line: Promise.resolve(), d: null};
 let CANWAY = null;
 const canWay = k => { if (CANWAY === null && api) try { CANWAY = J('has_onway'); } catch { return false; } return !!(CANWAY && CANWAY[k]); };
-const wyShut = () => META.ahead ? 'The Mac has to apply its waiting code updates first (Publish, Sync, Code updates): until then it couldn\'t read what is changed here.' : '';
+// Only a Mac without merging.py couldn't read what is changed here. It used to be shut while any update at all waited, so every new one shut it again (27 Dec 2026)
+const wyCan = () => !META.macHas || META.macHas.has('merging.py');
+const wyShut = () => wyCan() ? '' : 'The Mac has to apply its waiting code updates first (Publish, Sync, Code updates): until then it couldn\'t read what is changed here.';
 // Passengers as a leg's form writes them, for another leg: nobody who got off on the way (onward), and without where they got on
 const wyPlain = s => s.split(';').map(x => x.trim().replace(/ \((?:from|to) [^()]+\)$/, '')).filter(Boolean).join('; ');
 const wyOnward = s => wyPlain(s.split(';').filter(x => !/\((?:from .+ )?to [^()]+\)\s*$/.test(x)).join(';'));
@@ -49,7 +51,7 @@ $('#wy_undo').onclick = async () => { await wyUndo(WY); if (!LEGS.some(l => l.id
 $('#wy_close').onclick = () => $('#wydlg').close();
 $('#wydlg').addEventListener('close', () => { if ((localStorage.getItem('lite.view') || '') === 'legs' && legShown() && LEGS.some(l => l.id === WY.leg)) openLeg(WY.leg); if (typeof RD !== 'undefined' && $('#rd_board') && !$('#v-riders').hidden) drawRiders(); });
 async function wayNew() {            // a leg was added: one leg with the one before or after, when they are one train. Returns the leg they are, if so
-  if (META.ahead || !canWay('way') || !J('can_merge_new')) return '';
+  if (!wyCan() || !canWay('way') || !J('can_merge_new')) return '';
   const r = JSON.parse(more.apply('merge_new', '{}')); if (r.error || !r.records.length) return '';
   await record(r.records); toast(r.note); return J('onway_leg');
 }
