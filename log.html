@@ -681,9 +681,9 @@ function fillScopes() {          // what the map can show: all, a month, a trip,
   SCOPES = [['all', 'All months', ['all'], 9]].concat(
     sc.months.map(m => [m.value, m.label, [m.value], 3]), sc.trips.map(t => [t.value, t.label, [t.label.split(' · ')[0]], 2]),
     (TI ? TI.people : []).map(p => ['person:' + p[0], p[0] + ' (everywhere they went)', [], 1]));
-  if (!SCOPES.find(x => x[0] === MAPST.scope)) MAPST.scope = 'all';
+  if (!SCOPES.find(x => x[0] === MAPST.scope) && !/^(find|person):/.test(MAPST.scope)) MAPST.scope = 'all';       // find: a search in the finder (finder.py)
   const cur = SCOPES.find(x => x[0] === MAPST.scope);
-  if ($('#scope')) $('#scope').value = MAPST.scope === 'all' ? '' : cur[1];
+  if ($('#scope')) $('#scope').value = MAPST.scope === 'all' ? '' : cur ? cur[1] : MAPST.scope;
 }
 function setScope(v) { MAPST.scope = v; MAPST.view = null; mSave(); const it = SCOPES.find(x => x[0] === v); if ($('#scope')) $('#scope').value = v === 'all' ? '' : (it ? it[1] : v); renderMap(); }
 
