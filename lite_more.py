@@ -585,7 +585,11 @@ def _op_recovery(LOG, new):
     recovery.save_settings(LOG, {k: float(v) for k, v in new.items()})
 
 
-OPS = {'org': _op_org, 'rename_person': _op_rename_person, 'make_real': _op_make_real, 'staff_awake': _op_staff_awake, 'onway': _op_onway, 'merge_new': _op_merge_new, 'room_plan': _op_room_plan, 'room_plan_keep': _op_room_plan_keep, 'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
+def _op_thread_miles(LOG, miles):
+    return LOG.set_thread_miles(miles)
+
+
+OPS = {'org': _op_org, 'thread_miles': _op_thread_miles, 'rename_person': _op_rename_person, 'make_real': _op_make_real, 'staff_awake': _op_staff_awake, 'onway': _op_onway, 'merge_new': _op_merge_new, 'room_plan': _op_room_plan, 'room_plan_keep': _op_room_plan_keep, 'riders': _op_riders, 'ride_through': _op_ride_through, 'package_add': _op_package_add, 'package_off': _op_package_off, 'package_save': _op_package_save, 'package_delete': _op_package_delete, 'staff_on': _op_staff_on, 'staff_missing': _op_staff_missing, 'staff_rates': _op_staff_rates, 'porters_set': _op_porters_set, 'virtual_sync': _op_virtual_sync, 'fare_area': _op_fare_area, 'guards': _op_guards, 'porters': _op_porters, 'catering': _op_catering, 'catering_leg': _op_catering_leg, 'catering_meal': _op_catering_meal, 'catering_stop': _op_catering_stop, 'trip_join': _op_trip_join, 'fares': _op_fares, 'pays': _op_pays, 'payer': _op_payer, 'fare_stop': _op_fare_stop, 'recovery': _op_recovery, 'energy': _op_energy, 'fuel_place': _op_fuel_place, 'layover': _op_layover, 'cost_class': _op_cost_class, 'cost_function': _op_cost_function,
        'cost_rates': _op_cost_rates, 'trip_name': _op_trip_name, 'link': _op_link, 'link_delete': _op_link_delete,
        'maint': _op_maint, 'maint_delete': _op_maint_delete, 'hook': _op_hook, 'hook_settings': _op_hook_settings,
        'pv_contact': _op_pv_contact, 'pv_car': _op_pv_car, 'pv_settings': _op_pv_settings, 'place': _op_place,
@@ -1171,7 +1175,7 @@ def person_rides(name: str) -> str:
     e = A.LOG.person_entourage(name)
     if 'ranked' not in e:
         return 'null'
-    return dumps({'rows': [{**r, 'share': lk.share_text(r['share']) if r['legs'] else ''} for r in e['ranked']], 'about': A.LOG.ENTOURAGE})
+    return dumps({'rows': [{**r, 'share': lk.share_text(r['share']) if r['legs'] else ''} for r in e['ranked']], 'about': A.LOG.ENTOURAGE, 'thread': getattr(A.LOG, 'thread_miles', None)})
 
 
 def person_more(name: str) -> str:

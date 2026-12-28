@@ -95,12 +95,18 @@ function grid(box, cols, rows, o = {}) {
   draw();
 }
 // Who somebody rode most with (27 Dec 2026): the engine ranks; a dozen first, the rest under one tap. '' while the engine has no ranking
-function ridesWith(name) {
+function ridesWith(name, inside = false) {
   const d = more && more.person_rides ? J('person_rides', name) : null; if (!d) return '';
+  if (!inside) return `<div data-close="${esc(name)}">${ridesWith(name, true)}</div>${d.thread == null ? '' : `<label class="inrow muted" style="display:flex;gap:8px;align-items:center">A thread counts as <input data-thrmi inputmode="numeric" value="${d.thread}" style="width:90px"> miles</label>`}`;
   if (!d.rows.length) return '<p class="muted">Nobody yet.</p>';
   const row = r => [r.rank, `<a href="#" data-person="${esc(r.name)}">${esc(r.name)}</a><div class="muted">${[r.legs ? manyR(r.legs, 'leg') : '', r.threads ? manyR(r.threads, 'thread') : ''].filter(Boolean).join(' · ')}</div>`, r.legs ? num(r.miles) : '–', esc(r.share) || '–', `<b>${r.index}</b>`], t = a => table(['', 'Person', 'Miles', 'Of theirs', 'Index'], a.map(row), [2, 3, 4]);
   return `${t(d.rows.slice(0, 12))}${d.rows.length > 12 ? `<details><summary>${d.rows.length - 12} more</summary>${t(d.rows.slice(12))}</details>` : ''}<p class="muted">${esc(d.about)}</p>`;
 }
+const THRMI = {line: Promise.resolve()};
+document.addEventListener('change', e => {              // what a thread counts for: only the list above the box is drawn again
+  const x = e.target.closest('[data-thrmi]'); if (!x) return;
+  wyDo(THRMI, 'thread_miles', {miles: x.value}, () => { const l = x.closest('label').previousElementSibling, open = !!l.querySelector('details[open]'), d = J('person_rides', l.dataset.close); l.innerHTML = ridesWith(l.dataset.close, true); if (open && l.querySelector('details')) l.querySelector('details').open = true; x.value = d.thread; });
+});
 function dialog(html) {
   const b = $('#formbody'); b.oninput = b.onclick = b.onchange = null; b.innerHTML = html;
   if (!$('#formdlg').open) $('#formdlg').showModal();
