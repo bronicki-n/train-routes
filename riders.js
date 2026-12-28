@@ -1,4 +1,4 @@
-/* Log Editor's Riders section (beside Log), 25 Dec 2026: people and packages onto a trip, a tap each. The work, the board, the chips and what a tap means are the
+/* Log Editor's Riders tab (in Log), 25 Dec 2026: people and packages onto a trip, a tap each. The work, the board, the chips and what a tap means are the
    engine's (riders.py), in the owner's private repository and shared with the Mac; here is only the page around them. What stays on the page is built once and a tap
    changes only the parts that differ (`set`), so nothing jumps. */
 'use strict';
