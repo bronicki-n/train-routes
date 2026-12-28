@@ -1552,6 +1552,7 @@ def fuel_trip(trip_id: str, axles: bool = True, width: int = 900) -> str:
                   'why': energy.why(t), 'draw': energy.draw_svg(LOG, t, int(width)) if hasattr(energy, 'draw_svg') else '',
                   'svg': '' if hasattr(energy, 'draw_svg') else energy.chart_svg(LOG, t, int(width)), 'names': {c: LOG.car_name(c) for c in t['cars']}, 'fuelling': energy.fuel_rows(t),
                   'tiles': energy.cost_tiles(LOG, t) if hasattr(energy, 'cost_tiles') else [], 'exports': getattr(energy, 'EXPORTS', {}),
+                  'carbon': energy.carbon_tiles(t) if hasattr(energy, 'carbon_tiles') else [], 'carbon_text': energy.carbon_text(LOG) if hasattr(energy, 'carbon_text') else '',
                   'legs': energy.leg_rows(LOG, t) if hasattr(energy, 'leg_rows') else [], 'stops': energy.stop_rows(LOG, t), 'diesel_usd': t['diesel_usd'], 'battery_usd': t['battery_usd'],
                   'cost': energy.cost_text(t) if hasattr(energy, 'cost_text') else '', 'axle': round(t['axle']), 'house': round(t['house']), 'first': t['legs'][0]})
 
