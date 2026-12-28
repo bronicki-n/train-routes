@@ -1171,7 +1171,7 @@ def person_rides(name: str) -> str:
     e = A.LOG.person_entourage(name)
     if 'ranked' not in e:
         return 'null'
-    return dumps({'rows': [{**r, 'share': lk.share_text(r['share'])} for r in e['ranked']], 'about': A.LOG.ENTOURAGE})
+    return dumps({'rows': [{**r, 'share': lk.share_text(r['share']) if r['legs'] else ''} for r in e['ranked']], 'about': A.LOG.ENTOURAGE})
 
 
 def person_more(name: str) -> str:

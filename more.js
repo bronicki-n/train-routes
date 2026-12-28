@@ -98,7 +98,7 @@ function grid(box, cols, rows, o = {}) {
 function ridesWith(name) {
   const d = more && more.person_rides ? J('person_rides', name) : null; if (!d) return '';
   if (!d.rows.length) return '<p class="muted">Nobody yet.</p>';
-  const row = r => [r.rank, `<a href="#" data-person="${esc(r.name)}">${esc(r.name)}</a><div class="muted">${manyR(r.legs, 'leg')}</div>`, num(r.miles), esc(r.share), `<b>${r.index}</b>`], t = a => table(['', 'Person', 'Miles', 'Of theirs', 'Index'], a.map(row), [2, 3, 4]);
+  const row = r => [r.rank, `<a href="#" data-person="${esc(r.name)}">${esc(r.name)}</a><div class="muted">${[r.legs ? manyR(r.legs, 'leg') : '', r.threads ? manyR(r.threads, 'thread') : ''].filter(Boolean).join(' · ')}</div>`, r.legs ? num(r.miles) : '–', esc(r.share) || '–', `<b>${r.index}</b>`], t = a => table(['', 'Person', 'Miles', 'Of theirs', 'Index'], a.map(row), [2, 3, 4]);
   return `${t(d.rows.slice(0, 12))}${d.rows.length > 12 ? `<details><summary>${d.rows.length - 12} more</summary>${t(d.rows.slice(12))}</details>` : ''}<p class="muted">${esc(d.about)}</p>`;
 }
 function dialog(html) {
