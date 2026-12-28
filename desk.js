@@ -87,11 +87,11 @@ const _tripView = tripView;
 tripView = function (id) { if (isDesk()) deskTrip(id); else _tripView(id); };
 function deskTrip(id) {
   localStorage.setItem('lite.trip', id);
-  const t = JSON.parse(api.trip(id)); if (!t || !$('#tripview')) return;
+  const t = JSON.parse(api.trip(id)); if (!t || !$('#tripview')) return; const px = paxOf(t);
   $('#tripview').innerHTML = `<div class="panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t.id)}${t.name ? ' · ' + esc(t.name) : ''}</h2>
       <div class="row"><input id="tr_name" value="${esc(t.name)}" placeholder="Name this trip" style="width:240px"><button class="btn" id="tr_save">${t.name ? 'Rename' : 'Name it'}</button></div></div>
-    <p class="muted">${esc(t.first)} – ${esc(t.last)} · ${num(t.miles)} mi · ${money(t.total)}${t.status ? ' · ' + esc(t.status) : ''}</p><p>${esc(t.people)}</p>${tripPeople(t)}<div id="tr_more">${working('Working out track and layovers…')}</div>
-    ${table(['Leg', 'Date', 'Route', 'Miles', 'Cost'], t.legs.map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}</div>`, esc(l.miles), money(l.cost)]), [3, 4])}</div>
+    <p class="muted">${esc(t.first)} – ${esc(t.last)} · ${num(t.miles)} mi · ${px == null ? '' : num(px) + ' pax-miles · '}${money(t.total)}${t.status ? ' · ' + esc(t.status) : ''}</p><p>${esc(t.people)}</p>${tripPeople(t)}<div id="tr_more">${working('Working out track and layovers…')}</div>
+    ${table(['Leg', 'Date', 'Route', 'Miles', ...(px == null ? [] : ['Pax-miles']), 'Cost'], t.legs.map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}</div>`, esc(l.miles), ...(px == null ? [] : [num(l.pax)]), money(l.cost)]), [3, 4, 5])}</div>
     <div class="row" style="margin-bottom:6px"><button class="btn ghost" id="tr_png">Save the map</button><button class="btn ghost" id="tr_big">Open in Maps</button></div><div class="map" id="tripmap">${working('Drawing…')}</div>`;
   $('#tr_save').onclick = async () => { const v = val('#tr_name').trim(); if (v !== t.name) await edit('trip_name', {trip: id, name: v}, v ? 'Trip named.' : 'Name taken off.'); };
   $('#tr_name').onkeydown = e => { if (e.key === 'Enter') $('#tr_save').click(); };

@@ -1275,7 +1275,7 @@ def trip(trip_id: str) -> str:
                   'people': LOG.show_manifest(t['people']) if t['people'] else '',
                   'cars': ' + '.join(LOG.car_name(c) for c in t['cars']),
                   'legs': [{'id': l.leg_id, 'date': l.date, 'service': l.service, 'from': l.o.name, 'to': l.d.name,
-                            'dep': _hm(l.o.time), 'arr': _hm(l.d.time), 'miles': l.miles,
+                            'dep': _hm(l.o.time), 'arr': _hm(l.d.time), 'miles': l.miles, 'pax': round(LOG.pax_miles(l)) if hasattr(LOG, 'pax_miles') else None,
                             'cost': cost.get(l.leg_id)} for l in t['legs']],
                   'total': sum(cost.get(l.leg_id) or 0 for l in t['legs'])})
 

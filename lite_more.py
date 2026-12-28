@@ -1527,6 +1527,11 @@ def sb_records(name: str, ids_json: str, prov: str) -> str:
 
 
 # ------------------------------------------------------------------ Fuel (energy.py, as the Mac's Trip logistics > Fuel)
+def _pax(rows):
+    """The pounds a pax-mile as text: numbers go over with two decimals."""
+    return [{**r, 'co2_pax': '' if r['co2_pax'] is None else f'{r["co2_pax"]:.3f}'} if 'co2_pax' in r else r for r in rows]
+
+
 def fuel(axles: bool = True) -> str:
     if energy is None:
         return dumps({'can': False})
@@ -1534,7 +1539,7 @@ def fuel(axles: bool = True) -> str:
     rows = energy.trips(LOG, A.MAP, bool(axles))
     s = energy.settings(LOG)
     return dumps({'can': True, 'headline': energy.headline(rows, bool(axles)), 'bad': any(t['verdict'] != 'ok' for t in rows),
-                  'rows': [energy.trip_row(t) for t in reversed(rows)], 'months': energy.month_rows(rows),
+                  'rows': _pax(energy.trip_row(t) for t in reversed(rows)), 'months': _pax(energy.month_rows(rows)),
                   'worst': max(rows, key=lambda x: (x['verdict'] != 'ok', x['total']))['id'] if rows else '',
                   'places': energy.fuel_places(LOG, A.MAP) if hasattr(energy, 'fuel_places') else [],
                   'fuel_rule': energy.fuel_rule(LOG) if hasattr(energy, 'fuel_rule') else '',
@@ -1553,7 +1558,7 @@ def fuel_trip(trip_id: str, axles: bool = True, width: int = 900) -> str:
                   'svg': '' if hasattr(energy, 'draw_svg') else energy.chart_svg(LOG, t, int(width)), 'names': {c: LOG.car_name(c) for c in t['cars']}, 'fuelling': energy.fuel_rows(t),
                   'tiles': energy.cost_tiles(LOG, t) if hasattr(energy, 'cost_tiles') else [], 'exports': getattr(energy, 'EXPORTS', {}),
                   'carbon': energy.carbon_tiles(t) if hasattr(energy, 'carbon_tiles') else [], 'carbon_text': energy.carbon_text(LOG) if hasattr(energy, 'carbon_text') else '',
-                  'legs': energy.leg_rows(LOG, t) if hasattr(energy, 'leg_rows') else [], 'stops': energy.stop_rows(LOG, t), 'diesel_usd': t['diesel_usd'], 'battery_usd': t['battery_usd'],
+                  'legs': _pax(energy.leg_rows(LOG, t)) if hasattr(energy, 'leg_rows') else [], 'stops': energy.stop_rows(LOG, t), 'diesel_usd': t['diesel_usd'], 'battery_usd': t['battery_usd'],
                   'cost': energy.cost_text(t) if hasattr(energy, 'cost_text') else '', 'axle': round(t['axle']), 'house': round(t['house']), 'first': t['legs'][0]})
 
 

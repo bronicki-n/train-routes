@@ -174,9 +174,9 @@ touchOr('trips', () => {
 });
 const tripWas = tripView;
 tripView = function (id) {
-  if (isDesk()) return tripWas(id); localStorage.setItem('lite.trip', id); const t = JSON.parse(api.trip(id)); if (!t) return;
-  $('#tripview').innerHTML = `<h2 class="ttl">${esc(t.name || t.id)}</h2><p class="s">${esc(t.id)} · ${esc(t.first)} – ${esc(t.last)}${t.status ? ' · ' + esc(t.status) : ''}</p>${kvs([['Miles', num(t.miles)], ['Cost', money(t.total)], ['Cars', esc(t.cars)], ['Aboard', esc(t.people)]])}${tripPeople(t)}
-    ${mapBox('tripmap')}<h3>${manyOf(t.legs.length, 'leg')}</h3>${t.legs.map(legItem).join('')}`;
+  if (isDesk()) return tripWas(id); localStorage.setItem('lite.trip', id); const t = JSON.parse(api.trip(id)); if (!t) return; const px = paxOf(t);
+  $('#tripview').innerHTML = `<h2 class="ttl">${esc(t.name || t.id)}</h2><p class="s">${esc(t.id)} · ${esc(t.first)} – ${esc(t.last)}${t.status ? ' · ' + esc(t.status) : ''}</p>${kvs([['Miles', num(t.miles)], ['Pax-miles', px == null ? '' : num(px)], ['Cost', money(t.total)], ['Cars', esc(t.cars)], ['Aboard', esc(t.people)]])}${tripPeople(t)}
+    ${mapBox('tripmap')}<h3>${manyOf(t.legs.length, 'leg')}</h3>${t.legs.map(legItem).join('')}${px == null ? '' : `<details style="margin-top:10px"><summary>Pax-miles by leg</summary>${table(['Leg', 'Miles', 'Pax-miles'], t.legs.map(l => [`${legLink(l.id)}<div class="muted">${esc(l.from)} → ${esc(l.to)}</div>`, esc(l.miles), num(l.pax)]), [1, 2])}</details>`}`;
   drawMap('#tripmap', () => api.map_svg(t.scope, mini(), ''));
 };
 
