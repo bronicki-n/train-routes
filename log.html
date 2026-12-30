@@ -889,8 +889,10 @@ function field(label, id, val, extra = '', cls = '') {
   return `<label class="${cls}">${esc(label)}<input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
 }
 function daySel(id, v) {
-  return `<label>Day<select id="${id}">${[0, 1, 2, 3].map(n => `<option value="${n}" ${+v === n ? 'selected' : ''}>${n ? '+' + n : 'same day'}</option>`).join('')}</select></label>`;
+  return `<label>Day<select id="${id}">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${+v === n ? 'selected' : ''}>${n ? '+' + n : 'same day'}</option>`).join('')}</select></label>`;
 }
+let SPEEDS = [];             // [name, mph]: Red ball, Slow order; empty until the engine can time a leg by speed (30 Dec 2026)
+const speedBtns = () => SPEEDS.map(([n, v]) => `<button type="button" class="btn ghost" data-mph="${v}">${esc(n)} ${v}</button>`).join('');
 let LEG_TYPES = [];          // Scheduled, Special, Switch: once the Mac's log has the column (22 Dec 2026)
 function legFormHtml(f, title) {
   return `<h2>${esc(title)}</h2><div class="form">
@@ -904,6 +906,8 @@ function legFormHtml(f, title) {
     <label>Miles<input id="f_miles" value="${esc(f.miles)}" inputmode="decimal"></label>
     <label>&nbsp;<button class="btn ghost" id="f_route" type="button">Route the miles</button></label>
     <label>&nbsp;<button class="btn ghost" id="f_tt" type="button">Trains and running times</button></label><div id="f_ttbox" class="w4" style="grid-column:1/-1"></div>
+    ${SPEEDS.length ? `${field('Speed (average mph)', 'f_speed', f.speed || '', 'autocomplete="off"')}<div class="row" id="f_speeds" style="align-self:end;grid-column:span 2">${speedBtns()}</div>
+      <p class="muted" id="f_speed_note" style="grid-column:1/-1;margin:0;min-height:1.4em"></p>` : ''}
     ${field('Duration', 'f_duration', f.duration)}${field('Consist (e.g. FC)', 'f_consist', f.consist)}
     ${field('Footnotes', 'f_footnotes', f.footnotes)}
     <details class="w4" style="grid-column:1/-1"><summary class="muted">More: via, steering, train times, assembly date, hidden</summary><div class="form" style="margin-top:8px">
@@ -926,10 +930,25 @@ function readForm() {
 }
 function openLegForm(id, opts = {}) {      // opts: form (fields to start from), title, save (instead of the log: Sandbox)
   LEG_TYPES = Object.entries(JSON.parse(api.leg_types()));
+  SPEEDS = api.speed_presets ? Object.entries(JSON.parse(api.speed_presets())) : [];
   const orig = opts.form || opts.save ? '' : api.leg_form(id || ''), f = {...JSON.parse(orig || api.leg_form('')), ...(opts.form || {})};
   let durTyped = !!id, auto = null;
   $('#formbody').innerHTML = legFormHtml(f, opts.title || (id ? `Edit ${id}` : 'New leg'));
+  // Times from a speed (owner, 30 Dec 2026): a departure, miles and an average mph give the arrival and duration, until one is typed by hand
+  const mph = () => SPEEDS.length ? $('#f_speed').value.trim() : '', dropSpeed = () => { if (SPEEDS.length) $('#f_speed').value = ''; };
+  const atSpeed = () => {
+    if (!SPEEDS.length) return;
+    const r = mph() ? JSON.parse(api.at_speed(JSON.stringify({...readForm(), speed: mph()}))) : null;
+    if (r && !r.why) { $('#f_d_time').value = r.d_time; $('#f_d_day').value = r.d_day; $('#f_d_hold').value = ''; $('#f_duration').value = r.duration; durTyped = false; }
+    $('#f_speed_note').textContent = !r ? 'With a departure, a speed fills in the arrival and the duration.' : r.why ? r.why[0].toUpperCase() + r.why.slice(1) + '.' : `Arrives ${r.d_time}${r.d_day ? ' +' + r.d_day : ''}, ${r.duration}. Follows the speed until you type an arrival or a duration.`;
+  };
+  const speedMiles = () => {                 // a speed with no miles yet: the usual ones, else routed
+    if (!mph() || $('#f_miles').value || !$('#f_o_name').value.trim() || !$('#f_d_name').value.trim()) return;
+    const b = JSON.parse(api.build_leg(JSON.stringify(readForm())));
+    if (b.auto.miles) $('#f_miles').value = b.auto.miles; else $('#f_route').click();
+  };
   const check = () => {
+    atSpeed();
     const b = JSON.parse(api.build_leg(JSON.stringify(readForm())));
     if (!durTyped && b.auto.duration) $('#f_duration').value = b.auto.duration;
     if (!$('#f_miles').value && b.auto.miles) $('#f_miles').placeholder = b.auto.miles + ' (usual)';
@@ -940,7 +959,12 @@ function openLegForm(id, opts = {}) {      // opts: form (fields to start from),
     if (auto) auto.touch();
     return b;
   };
-  $('#formbody').oninput = e => { if (e.target.id === 'f_duration') durTyped = !!e.target.value; check(); };
+  let spT = 0;
+  $('#formbody').oninput = e => { const k = e.target.id; if (k === 'f_duration') durTyped = !!e.target.value;
+    if (['f_duration', 'f_d_time', 'f_d_day', 'f_d_hold'].includes(k)) dropSpeed();
+    if (k === 'f_speed') { clearTimeout(spT); spT = setTimeout(() => { if ($('#f_speed')) { speedMiles(); check(); } }, 600); }
+    check(); };
+  if ($('#f_speeds')) $('#f_speeds').onclick = e => { const b = e.target.closest('[data-mph]'); if (!b) return; $('#f_speed').value = b.dataset.mph; speedMiles(); check(); if (auto) $('#f_speed').dispatchEvent(new Event('change', {bubbles: true})); };
   if ($('#f_types')) $('#f_types').onclick = e => {
     const b = e.target.closest('[data-legtype]'); if (!b) return;
     $('#f_leg_type').value = b.dataset.legtype;
@@ -971,7 +995,7 @@ function openLegForm(id, opts = {}) {      // opts: form (fields to start from),
   quick($('#f_o_name'), () => TI.places); quick($('#f_d_name'), () => TI.places); quick($('#f_service'), () => TI.services);
   quick($('#f_people'), () => TI.people, {multi: true});
   $('#f_date').addEventListener('blur', () => { $('#f_date').value = normDate($('#f_date').value); check(); });
-  $('#formdlg').showModal(); const b0 = check();
+  $('#formdlg').showModal(); if (f.speed) speedMiles(); const b0 = check();
   if (id) durTyped = f.duration !== b0.auto.duration;          // a duration that is just the clock's follows the times
   if (id && !opts.save && !opts.form && api.rec_leg_auto) auto = legAutosave(id, orig, check);
   if (!id) $('#f_date').focus();

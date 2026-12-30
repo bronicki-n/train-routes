@@ -714,6 +714,23 @@ def nav_find(q_json: str) -> str:
     return dumps({'rows': rows, 'status': status, 'asked': q.get('asked') or []})
 
 
+def nav_times(q_json: str) -> str:
+    """{'times': {row key: [running time, arrival]}, 'why'}: every route at the Navigator's Speed, leaving at its Leaves."""
+    q = json.loads(q_json)
+    dep_t, sp_t = (q.get('dep') or '').strip(), (q.get('speed') or '').strip()
+    dep, mph = A._parse_hhmm(dep_t), lk.parse_speed(sp_t, A.LOG.speed_presets())
+    why = [t for t, bad in (('Leaves is a time like 1430', dep_t and not dep), ('Speed is a number of mph', sp_t and not mph)) if bad]
+    out = {}
+    if mph and NAV['q']:
+        a, b = lk.station_tz(NAV['q']['o']), lk.station_tz(NAV['q']['d'])
+        for key, r in _nav_routes().items():
+            if r['ok']:
+                t = lk.run_at_speed(A._last_date(), ((dep or (0, 0))[0], (dep or (0, 0))[1], 0), round(r['miles'], 1), mph, a, b)
+                h, m, day = t['arr']
+                out[key] = [lk.fmt_duration(t['minutes']), f'{h:02d}{m:02d}' + (f' +{day}' if day else '') if dep else '']
+    return dumps({'times': out, 'why': '; '.join(why)})
+
+
 def nav_draw(spec_json: str) -> str:
     """{svg, detail}: the ticked routes on one map, the picked one on top, and that route's details."""
     s = json.loads(spec_json)

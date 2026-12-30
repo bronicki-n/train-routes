@@ -130,6 +130,8 @@ function renderNav() {
         <label class="w2">Service (an Amtrak number follows its stops)<input id="nv_svc" value="${esc(n.service)}" autocomplete="off"></label></div><div class="steer" id="nv_sn"></div></details>
       <div class="row" style="margin-top:12px"><button class="btn" id="nv_go">Find routes</button><button class="btn ghost" id="nv_swap">Swap ends</button><button class="btn ghost" id="nv_addvia">+ Via point</button>
         <button class="btn ghost" id="nv_tt">Trains and running times</button><button class="btn ghost" id="nv_clear">Clear</button></div>
+      ${navSpeeds() ? `<div class="row" style="margin-top:10px"><label style="display:flex;align-items:center;gap:8px">Leaves (HHMM)<input id="nv_dep" value="${esc(n.dep || '')}" inputmode="numeric" autocomplete="off" style="width:110px"></label>
+        <label style="display:flex;align-items:center;gap:8px">Speed (average mph)<input id="nv_mph" value="${esc(n.speed || '')}" autocomplete="off" style="width:130px"></label><div class="row" id="nv_speeds">${speedBtns()}</div><span class="muted" id="nv_mphnote"></span></div>` : ''}
       <p class="muted" id="nv_status" style="margin:10px 0 0">${esc(NV.status)}</p></div>
     <div id="nv_out"></div>`;
   const keep = () => { n.o = val('#nv_o').trim(); n.d = val('#nv_d').trim(); n.steer = val('#nv_steer'); n.service = val('#nv_svc').trim();
@@ -141,6 +143,8 @@ function renderNav() {
   };
   const steer = () => { $('#nv_sn').innerHTML = J('nav_steer', val('#nv_steer')).map(([ok, t]) => `<div class="${ok ? 'ok' : 'warn'}">${ok ? '✓' : '⚠'} ${esc(t)}</div>`).join(''); };
   vias(); if (n.steer) steer();
+  if ($('#nv_dep')) { for (const [id, k] of [['nv_dep', 'dep'], ['nv_mph', 'speed']]) $('#' + id).oninput = e => { n[k] = e.target.value.trim(); dsave(); navClock(); };
+    $('#nv_speeds').onclick = e => { const b = e.target.closest('[data-mph]'); if (b) { $('#nv_mph').value = n.speed = b.dataset.mph; dsave(); navClock(); } }; }
   quick($('#nv_o'), () => TI.places); quick($('#nv_d'), () => TI.places); quick($('#nv_svc'), () => TI.services);
   let st = 0;
   $('#nv_steer').oninput = () => { clearTimeout(st); st = setTimeout(steer, 400); };
@@ -154,6 +158,13 @@ function renderNav() {
     later(() => { NV.tt = J('timetable', JSON.stringify(n)); if (!$('#nv_status')) return; $('#nv_status').textContent = NV.status; navOut(); $('#nv_ttp').scrollIntoView({block: 'nearest'}); }); };
   for (const id of ['#nv_o', '#nv_d', '#nv_svc']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') setTimeout(() => { keep(); if (n.o && n.d) navFind(); }, 0); });
   if (NV.rows.length || NV.tt) navOut();
+}
+const navSpeeds = () => (SPEEDS = api.speed_presets ? Object.entries(JSON.parse(api.speed_presets())) : []).length;
+// Every route at the speed typed (30 Dec 2026): only those cells change. [running time, arrival] by row
+function navClock() {
+  if (!$('#nv_mph')) return;
+  const r = J('nav_times', JSON.stringify(DS.nav)); $('#nv_mphnote').textContent = r.why;
+  document.querySelectorAll('[data-own]').forEach(x => { const t = r.times[x.dataset.own]; x.textContent = !t ? x.dataset.line || '' : isDesk() ? t[0] + (t[1] ? `, arr. ${t[1]}` : '') : `${t[0].replace(/ hrs?/, 'h').replace(/ mins?/, 'm')}${t[1] ? ' → ' + t[1] : ''}`; });
 }
 function navFind(ask) {
   const n = DS.nav;
@@ -181,9 +192,9 @@ function navOut() {
   const n = DS.nav, ok = NV.rows.filter(r => r.ok), shown = ok.filter(r => r.good || !n.only || n.asked.includes(r.mark)), under = ok.filter(r => !shown.includes(r)), no = NV.rows.filter(r => !r.ok);
   const short = r => r.label.replace(/^Within | rights$/g, '');
   const row = r => `<tr data-row="${esc(r.key)}" class="${r.key === NV.top ? 'on' : ''}"><td><input type="checkbox" data-non="${esc(r.key)}" ${NV.on.has(r.key) ? 'checked' : ''} aria-label="On the map" ${tick}></td>
-      <td style="min-width:190px"><span class="swatch" style="background:${esc(r.colour === '#1b1b1b' ? '#e8e8e8' : r.colour)}"></span> <b>${esc(r.label)}</b>${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td><td class="n">${r.miles.toLocaleString('en-US')} mi</td><td style="min-width:90px">${esc(r.time)}</td><td class="n">${esc(r.extra)}</td>
+      <td style="min-width:190px"><span class="swatch" style="background:${esc(r.colour === '#1b1b1b' ? '#e8e8e8' : r.colour)}"></span> <b>${esc(r.label)}</b>${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td><td class="n">${r.miles.toLocaleString('en-US')} mi</td><td style="min-width:90px">${esc(r.time)}</td>${SPEEDS.length ? `<td data-own="${esc(r.key)}" style="min-width:190px;white-space:nowrap"></td>` : ''}<td class="n">${esc(r.extra)}</td>
       <td class="n">${r.pct == null ? '' : r.pct.toFixed(1) + '%'}</td><td style="min-width:220px">${esc(r.owners)}${r.lines && isDesk() ? `<div class="muted">${esc(r.lines)}</div>` : ''}</td></tr>`;
-  $('#nv_out').innerHTML = `${NV.rows.length ? `<div class="panel"><div class="wide"><table><thead><tr><th></th><th>Route</th><th class="n">Miles</th><th>At line speed</th><th class="n">vs shortest</th><th class="n">Own rights</th><th>Whose track, in order (mi)</th></tr></thead><tbody id="nv_rows">${shown.map(row).join('')}</tbody></table></div>
+  $('#nv_out').innerHTML = `${NV.rows.length ? `<div class="panel"><div class="wide"><table><thead><tr><th></th><th>Route</th><th class="n">Miles</th><th>At line speed</th>${SPEEDS.length ? '<th>At your speed</th>' : ''}<th class="n">vs shortest</th><th class="n">Own rights</th><th>Whose track, in order (mi)</th></tr></thead><tbody id="nv_rows">${shown.map(row).join('')}</tbody></table></div>
       ${under.length ? `<p class="muted">Under 95% on their own rights: ${under.map(r => `${esc(short(r))} ${r.pct}%`).join(', ')}</p>` : ''}${no.length ? `<p class="muted">No route: ${no.map(r => `${esc(short(r))} (${esc(r.note)})`).join('; ')}</p>` : ''}
       <div class="row"><label class="row muted"><input type="checkbox" id="nv_only" ${n.only ? 'checked' : ''} ${tick}> Only 95%+ on own rights</label>
         <input id="nv_mark" placeholder="Try a railroad or fallen flag: CSX, MILW…" style="width:300px" autocomplete="off"></div></div>
@@ -201,7 +212,7 @@ function navOut() {
     $('#nv_in').onclick = () => zoomAt($('#nv_map'), null, .5); $('#nv_zo').onclick = () => zoomAt($('#nv_map'), null, 2);
     $('#nv_fit').onclick = () => { NV.view = null; navMap(); };
     $('#nv_png').onclick = () => svgPng(NV.svg, `Route ${n.o} to ${n.d}`.replace(/[^\w -]+/g, '') + '.png');
-    $('#nv_leg').onclick = navLeg;
+    $('#nv_leg').onclick = navLeg; navClock();
     $('#nv_map').innerHTML = working('Drawing…'); later(navMap);
   }
   if (NV.tt) navTimes();
@@ -210,7 +221,7 @@ function navOut() {
 function navLeg() {
   const n = DS.nav; const r = NV.rows.find(x => x.key === NV.top) || {}, steer = n.steer.split(/[;\n]+/).map(x => x.trim()).filter(Boolean);
       if (r.steer && !steer.some(x => x.toLowerCase() === r.steer.toLowerCase())) steer.push(r.steer);
-      openLegForm('', {title: 'New leg from the Navigator', form: {o_name: placeOf(n.o), d_name: placeOf(n.d), via: n.via.filter(Boolean).map(placeOf).join('; '), map_via: steer.join('; '), service: n.service, miles: r.miles ? String(Math.round(r.miles)) : ''}}); 
+      openLegForm('', {title: 'New leg from the Navigator', form: {o_name: placeOf(n.o), d_name: placeOf(n.d), via: n.via.filter(Boolean).map(placeOf).join('; '), map_via: steer.join('; '), service: n.service, miles: r.miles ? String(Math.round(r.miles)) : '', o_time: SPEEDS.length ? n.dep || '' : '', speed: SPEEDS.length ? n.speed || '' : ''}}); 
 }
 function navTimes() {
   const n = DS.nav;
@@ -248,10 +259,10 @@ function formTimetable(check) {
     if (!$('#f_ttbox')) return;
     $('#f_tt').textContent = 'Trains and running times'; $('#f_ttbox').innerHTML = ttHtml(t, 'Use', 'Use');
     const set = (k, v) => { $('#f_' + k).value = v; };
-    ttWire($('#f_ttbox'), t, x => { set('service', x.service); set('o_time', x.dep); set('d_time', x.arr); set('d_day', x.plus || 0); if (x.miles) set('miles', x.miles); set('duration', x.time); check(); toast(`Filled in from ${x.label}.`); },
+    ttWire($('#f_ttbox'), t, x => { set('service', x.service); set('o_time', x.dep); set('d_time', x.arr); set('d_day', x.plus || 0); if (x.miles) set('miles', x.miles); set('duration', x.time); if ($('#f_speed')) $('#f_speed').value = ''; check(); toast(`Filled in from ${x.label}.`); },
       x => { set('miles', x.miles); if (x.steer && !val('#f_map_via').toLowerCase().includes(x.steer.toLowerCase())) set('map_via', [val('#f_map_via'), x.steer].filter(Boolean).join('; '));
         const dep = val('#f_o_time').replace(':', ''); let how = ' Fill in the departure and use it again to get the arrival.';
-        if (/^\d{4}$/.test(dep) && x.minutes) { const s = +dep.slice(0, 2) * 60 + +dep.slice(2) + x.minutes; set('d_time', pad(Math.floor(s / 60) % 24) + pad(s % 60)); set('d_day', Math.min(3, Math.floor(s / 1440))); set('duration', x.pace); how = ' The arrival is at your log\'s usual pace; correct it if the time zone changes.'; }
+        if (/^\d{4}$/.test(dep) && x.minutes) { const s = +dep.slice(0, 2) * 60 + +dep.slice(2) + x.minutes; set('d_time', pad(Math.floor(s / 60) % 24) + pad(s % 60)); set('d_day', Math.min(3, Math.floor(s / 1440))); set('duration', x.pace); if ($('#f_speed')) $('#f_speed').value = ''; how = ' The arrival is at your log\'s usual pace; correct it if the time zone changes.'; }
         check(); toast('Filled in the routing.' + how); });
   });
 }

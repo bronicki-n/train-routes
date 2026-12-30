@@ -551,6 +551,43 @@ def leg_types() -> str:
     return dumps(lk.LEG_TYPES if 'leg_type' in lk.COLUMNS else {})
 
 
+def speed_presets() -> str:
+    """{'Red ball': 65, 'Slow order': 25}: average speeds with a name; {} until the Mac's code can time a leg by speed (30 Dec 2026)."""
+    return dumps(LOG.speed_presets() if hasattr(lk, 'run_at_speed') else {})
+
+
+def at_speed(form_json: str) -> str:
+    """The arrival and duration the form's Speed box gives, as the Mac's: {'d_time', 'd_day', 'duration'} or {'why'}. Without a date yet
+    the clocks are taken as on the log's last day; it is worked out again when the date is typed."""
+    f = json.loads(form_json)
+    mph = lk.parse_speed(f.get('speed'), LOG.speed_presets())
+    if not mph:
+        return dumps({'why': 'a speed is a number of mph'})
+    dep, o, d = _parse_hhmm(f.get('o_time') or ''), (f.get('o_name') or '').strip(), (f.get('d_name') or '').strip()
+    miles = lk._num((f.get('miles') or '').replace(',', ''))
+    need = [t for t, ok in (('a departure', dep), ('both ends', o and d), ('the miles', miles)) if not ok]
+    if need:
+        return dumps({'why': 'the speed needs ' + ' and '.join(need)})
+    try:
+        date = lk.fmt_date(lk.parse_date((f.get('date') or '').strip()))
+    except Exception:
+        date = _last_date()
+    left = _place(o, f.get('o_time'), f.get('o_day'), f.get('o_hold'), '')
+    r = lk.run_at_speed(date, left.hold or left.time, miles, mph, lk.station_tz(o), lk.station_tz(d))
+    h, m, day = r['arr']
+    if day > lk.SPEED_DAYS:
+        return dumps({'why': f'at {mph:g} mph it takes {lk.fmt_duration(r["minutes"])}, more than {lk.SPEED_DAYS} days'})
+    # the car's own time starts at Departs, which can be before the train's {HHMM}
+    leg = lk.Leg(leg_id='X000', **{**{c: '' for c in lk.COLUMNS if c != 'leg_id'}, 'date': date, 'origin': left.render('origin'),
+                                   'dest': lk.Place(d, (h, m, day)).render('dest')})
+    return dumps({'d_time': f'{h:02d}{m:02d}', 'd_day': day, 'duration': lk.fmt_duration(lk.elapsed_minutes(leg)), 'why': ''})
+
+
+def _last_date() -> str:
+    last = LOG.legs[-1] if LOG.legs else None
+    return lk.fmt_date(date.today()) if last is None else lk.fmt_date(last.arr.date()) if last.arr else last.date
+
+
 def route_miles(form_json: str) -> str:
     """Miles over the rail network for the form's ends and steering, as the Mac's map routes it."""
     b = json.loads(build_leg(form_json))
