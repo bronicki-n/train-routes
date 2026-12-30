@@ -1,6 +1,6 @@
 /* Log Editor, the Desktop layout's half (22 Dec 2026): the tabs and tools the Mac has and Lite didn't (Fleet, Sandbox,
    Links, Find) and the full Costs, Trips, Layovers, Cars, People, Family, PV forms, Hooks, Tracker and Consist details. The
-   Touch layout keeps its own simpler tabs. Loaded after more.js; the work is done by lite_more.py. No log data, no Log
+   Touch layout keeps its own simpler tabs, but has the Sandbox (30 Dec 2026). Loaded after more.js; the work is done by lite_more.py. No log data, no Log
    Studio code. */
 'use strict';
 
@@ -499,18 +499,23 @@ function consistDlg(id) {
 }
 
 // ================================================================ Sandbox: legs in a vacuum, on this device only
-const SBX = {name: DS.sb || '', mode: 'kind', view: null};
+const SBX = {name: DS.sb || '', mode: 'kind', view: null, svg: ''};
 const sbKeep = () => dbPut('meta', 'sandbox', more.sb_dump());
 function sbDo(what, arg = '') {
   try { if (!SBX.name) SBX.name = J('sb_view', '', 'kind', '').name; SBX.name = more.sb_do(SBX.name, what, arg); DS.sb = SBX.name; dsave(); return true; }
   catch (e) { toast(String(e.message).split('\n').filter(Boolean).pop().replace(/^\w+Error: /, ''), true); return false; }
 }
+const sbLook = () => J('sb_view', SBX.name, SBX.mode, SBX.view ? JSON.stringify(SBX.view) : '');
+function sbMap() { if ($('#sb_map')) $('#sb_map').innerHTML = SBX.svg = sbLook().svg; }      // another colouring or view: only the map is drawn again
 function renderSandbox() {
-  const d = J('sb_view', SBX.name, SBX.mode, SBX.view ? JSON.stringify(SBX.view) : ''); SBX.name = d.name; const s = d.stats, left = d.legs.filter(l => !l.added);
-  $('#v-sandbox').innerHTML = `<div class="row" style="margin-bottom:10px">${pickSel('id="sb_s" aria-label="Scenario"', d.names.map(n => [n, n]), d.name)}<button class="btn ghost" data-sb="new">New</button><button class="btn ghost" data-sb="copy">Duplicate</button><button class="btn ghost" data-sb="rename">Rename</button><button class="btn ghost" data-sb="delete">Delete</button><span style="flex:1"></span>
-      <button class="btn" data-sb="leg">+ Leg</button>${left.length ? `<button class="btn ghost" data-sb="promote">Add ${left.length > 1 ? `all ${left.length}` : 'it'} to the log</button>` : ''}</div>
+  const d = sbLook(); SBX.name = d.name; SBX.svg = d.svg; const s = d.stats, left = d.legs.filter(l => !l.added), box = $('#v-sandbox');
+  const side = box.querySelector('.split>:last-child'), at = side ? side.scrollTop : 0, open = !!box.querySelector('details[open]');
+  const names = pickSel('id="sb_s" aria-label="Scenario"' + (isDesk() ? '' : ' style="flex:1;min-width:0"'), d.names.map(n => [n, n]), d.name), all = left.length ? `<button class="btn ghost" data-sb="promote">Add ${left.length > 1 ? `all ${left.length}` : 'it'} to the log</button>` : '';
+  const acts = '<button class="btn ghost" data-sb="new">New</button><button class="btn ghost" data-sb="copy">Duplicate</button><button class="btn ghost" data-sb="rename">Rename</button><button class="btn ghost" data-sb="delete">Delete</button>', add = '<button class="btn" data-sb="leg">+ Leg</button>';
+  box.innerHTML = `${isDesk() ? `<div class="row" style="margin-bottom:10px">${names}${acts}<span style="flex:1"></span>${add}${all}</div>`
+      : `<div class="bar">${names}${add}</div><details${open ? ' open' : ''}><summary>This scenario: new, rename, add to the log</summary><div class="row" style="margin:4px 0 8px">${acts}${all}</div></details>`}
     <p class="muted">Try legs out without touching the log. Scenarios stay on this device: they aren't sent to the Mac, and the Mac's own scenarios don't come here.</p>
-    <div class="split" style="grid-template-columns:minmax(340px,1fr) minmax(0,1.3fr)"><div>${d.legs.map(l => `<div class="card" style="margin-bottom:8px"><div class="row" style="justify-content:space-between"><b style="color:var(--gold)">${esc(l.id)}</b><span class="muted">${esc(l.date)} · ${esc(l.dep)}–${esc(l.arr)}</span></div><b>${esc(l.from)} → ${esc(l.to)}</b><div>${esc(l.service)}</div>
+    <div class="split"${isDesk() ? ' style="grid-template-columns:minmax(340px,1fr) minmax(0,1.3fr)"' : ''}><div>${d.legs.map(l => `<div class="card" style="margin-bottom:8px"><div class="row" style="justify-content:space-between"><b style="color:var(--gold)">${esc(l.id)}</b><span class="muted">${esc(l.date)} · ${esc(l.dep)}–${esc(l.arr)}</span></div><b>${esc(l.from)} → ${esc(l.to)}</b><div>${esc(l.service)}</div>
         <div class="muted">${esc(l.miles)} mi · ${esc(l.time)} · ${esc(l.cars)} · ${esc(l.people)}</div><div class="muted">${money(l.cost)} · ${esc(l.kind)}${l.basis ? ' · ' + esc(l.basis) : ''}</div>
         <div class="row" style="margin-top:6px"><button class="btn ghost" data-sbe="${esc(l.id)}">Edit</button><button class="btn ghost" data-sbx="${esc(l.id)}">Delete</button>${l.added ? '<span class="ok">Added to the log</span>' : `<button class="btn ghost" data-sbp="${esc(l.id)}">Add to the log</button>`}</div></div>`).join('') || '<p class="muted">No legs yet. Add one, or open a real leg and choose To the Sandbox.</p>'}</div>
       <div>${d.legs.length ? `${tiles([['Miles', num(s.miles)], ['Moving', esc(s.moving)], ['Start to end', esc(s.span)], ['Average', s.mph ? s.mph.toFixed(1) + ' mph' : '—'], ['Cost', money(d.totals.total)]])}
@@ -518,7 +523,8 @@ function renderSandbox() {
         <div class="grid2" style="margin-top:12px"><div class="panel"><h2>Whose track</h2>${table(['', 'Miles'], s.owners.map(([n, m]) => [esc(n), num(m)]), [1])}</div><div class="panel"><h2>Operators</h2>${table(['', 'Legs', 'Miles'], s.operators.map(o => [esc(o.operator), o.legs, num(o.miles)]), [1, 2])}<p class="muted">Aboard: ${esc(s.people.join(', ') || 'nobody')}</p></div></div>` : ''}</div></div>`;
   const after = async () => { await sbKeep(); renderSandbox(); };
   $('#sb_s').onchange = e => { SBX.name = DS.sb = e.target.value; SBX.view = null; dsave(); renderSandbox(); };
-  if (d.legs.length) { onSeg('sb_m', k => { SBX.mode = k; renderSandbox(); }); $('#sb_fit').onclick = () => { SBX.view = null; renderSandbox(); }; $('#sb_png').onclick = () => svgPng(d.svg, `Sandbox ${d.name}.png`); }
+  if (d.legs.length) { onSeg('sb_m', k => { SBX.mode = k; for (const x of $('#sb_m').children) x.setAttribute('aria-pressed', x.dataset.k === k); sbMap(); }); $('#sb_fit').onclick = () => { SBX.view = null; sbMap(); }; $('#sb_png').onclick = () => svgPng(SBX.svg, `Sandbox ${d.name}.png`); }
+  if (at) box.querySelector('.split>:last-child').scrollTop = at;
   const legForm = id => openLegForm('', {title: id ? `Sandbox ${id}` : 'New sandbox leg', form: id ? JSON.parse(more.sb_leg(d.name, id)) : {}, save: async f => { more.sb_save(d.name, id || '', f); SBX.view = null; await after(); }});
   const promote = async ids => {
     if (!confirm(`Add ${ids.length} leg${ids.length === 1 ? '' : 's'} to the real log? ${ids.length === 1 ? 'It goes' : 'They go'} in with your next Commit.`)) return;
@@ -534,8 +540,8 @@ function renderSandbox() {
     if (k.sb === 'delete' && confirm(`Delete the scenario "${d.name}" and its ${d.legs.length} leg${d.legs.length === 1 ? '' : 's'} from this device? This can't be undone.`) && sbDo('delete')) { SBX.view = null; await after(); }
   };
 }
-ZOOM.sand = v => { SBX.view = v; renderSandbox(); };
-VIEWS.sandbox = renderSandbox;
+ZOOM.sand = v => { SBX.view = v; sbMap(); };
+VIEWS.sandbox = () => { $('#v-sandbox').innerHTML = working('Drawing the scenario…'); later(renderSandbox); };
 
 // ================================================================ Find anything (⌘K), as the Mac's
 document.body.insertAdjacentHTML('beforeend', '<dialog id="jumpdlg" aria-label="Find anything"><input id="jumpq" type="search" placeholder="A leg, person, thread, trip, car, station or tab" autocomplete="off" style="width:100%"><div id="jumplist" role="listbox" style="margin-top:8px;max-height:56vh;overflow:auto"></div><p class="muted" style="margin:8px 0 0">Start with L: T: P: C: or S: for only legs, threads, people, cars or stations; &gt; for tabs.</p></dialog>');
