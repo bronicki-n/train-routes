@@ -36,6 +36,14 @@ function parsePlace(text) {
   const l = all[all.length - 1]; p.suffix = text.slice(l.index + l[0].length).trimEnd();
   return p;
 }
+/* A waypoint may wear a mask: "Mannheim, IL as O'Hare Airport (1756)". name is where it is, shown what the log calls it. */
+const MASK = /^(.*?\S)\s+as\s+(\S.*)$/;
+const unmask = t => { const m = MASK.exec(String(t || '').trim()); return m ? m[1].replace(/,+$/, '') : t || ''; };
+function parseWay(text) {
+  const p = parsePlace(text), m = MASK.exec(p.name);
+  if (m) { p.name = m[1].replace(/,+$/, ''); p.shown = m[2].trim(); } else if (/^\s*as\s+\S/.test(p.suffix)) { p.shown = p.suffix.trim().slice(2).trim(); p.suffix = ''; }
+  return p;
+}
 const trainNumbers = service => service.trim().startsWith('No.') ? [...service.matchAll(/No\.\s*(\d+)\b/g)].map(m => m[1]) : [];
 /* The hidden map steering, one item a line or ;-separated */
 function parseSteer(text) {
@@ -120,7 +128,7 @@ class Ref {
   futurePoint(text) { return this.future.get((text.toLowerCase().match(/[a-z0-9&]+/g) || []).join(' ')) || null; }
   /* [lon, lat, what it is] for a place name, or null: this app never looks a new name up on the internet */
   place(name) {
-    const p = this.places[name]; if (p && p.source === 'manual') return [p.lon, p.lat, 'manual'];
+    name = unmask(name); const p = this.places[name]; if (p && p.source === 'manual') return [p.lon, p.lat, 'manual'];
     const st = this.station(name); if (st && st.lat && st.lon) return [+st.lon, +st.lat, 'Amtrak ' + st.code];
     const c = this.commuter(name); if (c) return [c.lon, c.lat, `${this.ref.agencies[c.agency] || c.agency} ${c.name}`];
     const y = this.yardKey(name); if (y) { const v = this.ref.yards[y]; return [v[0], v[1], 'NARN yard ' + titleCase(y.split('|')[0])]; }
@@ -128,7 +136,7 @@ class Ref {
   }
   /* The same, for anything steering takes: "lat, lon" and Amtrak codes too */
   point(text) {
-    const m = COORD.exec(text); if (m) { let lat = +m[1], lon = +m[2]; if (lon > 0 && lat < 0) [lat, lon] = [lon, lat]; return [lon, lat, 'coordinates']; }
+    text = unmask(text); const m = COORD.exec(text); if (m) { let lat = +m[1], lon = +m[2]; if (lon > 0 && lat < 0) [lat, lon] = [lon, lat]; return [lon, lat, 'coordinates']; }
     const code = text.trim(); if (/^(?:[A-Z]{3}|[a-z]{3})$/.test(code)) { const r = this.byCode.get(code.toUpperCase()); if (r && r.lat) return [+r.lon, +r.lat, 'Amtrak ' + r.code]; }
     return this.futurePoint(text) || this.place(text);
   }
@@ -140,6 +148,21 @@ class Ref {
     for (const p of text.trim().split(/\s*(?:,|&|\/|\band\b)\s*/)) { if (!p) continue; if (this.marks.has(p.toUpperCase())) out.add(p.toUpperCase()); else if (p.toLowerCase() in this.opLower) this.opLower[p.toLowerCase()].forEach(x => out.add(x)); else if (p.toUpperCase() === 'CSX') out.add('CSXT'); else return null; }
     return out.size ? out : null;
   }
+  /* 'MILW', 'Milwaukee Road', 'flag UP', 'GN and NP' -> fallen flags (c. 1950 owners); null if any part is unknown */
+  flagCodes(text) {
+    if (!this.flagBy) { this.flagBy = new Map(); for (const [c, n] of this.ref.flags || []) for (const k of [n, n.replace(/\s*\(.*?\)/g, ''), c]) this.flagBy.set(k.trim().toLowerCase(), c); }
+    const t = text.trim().replace(/^(?:fallen\s+)?flag(?:\s*:\s*|\s+)/i, ''), one = x => this.flagBy.get(x.trim().replace(/^the\s+/i, '').toLowerCase());
+    if (one(t)) return new Set([one(t)]);
+    const got = t.split(/\s*(?:,|\/|\s&\s|\band\b)\s*/).filter(x => x.trim()).map(one); return got.length && got.every(Boolean) ? new Set(got) : null;
+  }
+  /* What 'prefer X' means: {marks} or {flags}. Today's railroads come first; 'flag X' is always the flag. */
+  preferOf(text) {
+    if (/^(?:fallen\s+)?flag(?:\s*:|\s)/i.test(text.trim())) return {flags: this.flagCodes(text)};
+    const marks = this.railroad(text); return marks ? {marks} : {flags: this.flagCodes(text)};
+  }
+  flagName(c) { return (this._fn ??= new Map((this.ref.flags || []).map(f => [f[0], f[1]]))).get(c) || c; }
+  flagTitle(c) { const n = this.flagName(c); return n.includes(c) ? n : `${n} (${c})`; }
+  flagSteer(c) { return this.railroad(c) ? `prefer flag ${c}` : `prefer ${c}`; }
   operator(service) {
     const s = service.trim(); let n;
     if (s.startsWith('No.') || s.toLowerCase().startsWith('amtrak')) n = 'Amtrak'; else n = s.split('/')[0].split(OP_SPLIT)[0].trim() || s;
@@ -151,7 +174,8 @@ class Ref {
     if (/^[A-Z]{3}$/.test(raw) && (this.byCode.get(raw) || {}).tz) return this.byCode.get(raw).tz;
     const st = this.station(name); if (st && st.tz) return st.tz;
     for (const [k, v] of Object.entries(this.config.station_tz || {})) if (raw.toLowerCase().includes(k.toLowerCase())) return v;
-    const all = [...raw.matchAll(/,\s*([A-Z]{2})\b/g)]; return all.length ? this.ref.stateTz[all[all.length - 1][1]] || 'America/New_York' : 'America/New_York';
+    const all = [...raw.matchAll(/,\s*([A-Z]{2})\b/g)]; if (all.length) return this.ref.stateTz[all[all.length - 1][1]] || 'America/New_York';
+    const p = this.places[raw]; return p && p.lat != null && p.lon != null ? this.tz(`${p.lat}, ${p.lon}`) : 'America/New_York';      // no state written: where the map has it
   }
   colours(keys) { const spare = [...this.ref.spareColours], out = {}; for (const k of keys) out[k] = this.ref.railColours[k] || spare.shift() || '#8a8a8a'; return out; }
   trainName(t, logged = {}) {
@@ -171,4 +195,4 @@ function parseDate(t) {
   t = String(t || '').trim(); let m = /^(\d{1,2})[./](\d{1,2})[./](\d{2}|\d{4})$/.exec(t); if (m) return [m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[1], +m[2]];
   m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t); return m ? [+m[1], +m[2], +m[3]] : null;
 }
-if (typeof module !== 'undefined') Object.assign(globalThis, {hav, Ref, parsePlace, parseSteer, trainNumbers, lineTokens, titleCase, fmtDur, utcOff, parseDate, parts, tokens, normName, STATE, COORD});
+if (typeof module !== 'undefined') Object.assign(globalThis, {hav, Ref, parsePlace, parseWay, unmask, parseSteer, trainNumbers, lineTokens, titleCase, fmtDur, utcOff, parseDate, parts, tokens, normName, STATE, COORD});

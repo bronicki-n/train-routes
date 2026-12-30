@@ -907,7 +907,7 @@ function legFormHtml(f, title) {
     ${field('Duration', 'f_duration', f.duration)}${field('Consist (e.g. FC)', 'f_consist', f.consist)}
     ${field('Footnotes', 'f_footnotes', f.footnotes)}
     <details class="w4" style="grid-column:1/-1"><summary class="muted">More: via, steering, train times, assembly date, hidden</summary><div class="form" style="margin-top:8px">
-      ${field('Via (post text)', 'f_via', f.via, '', 'w2')}${field('Steering for the map', 'f_map_via', f.map_via, '', 'w2')}
+      ${field('Via (post text; “Place as Other name (1756)” shows the other name)', 'f_via', f.via, '', 'w2')}${field('Steering for the map', 'f_map_via', f.map_via, '', 'w2')}
       ${field('Train time at From {HHMM}', 'f_o_hold', f.o_hold)}${field('Train time at To {HHMM}', 'f_d_hold', f.d_hold)}
       ${field('Text after From', 'f_o_suffix', f.o_suffix)}${field('Text after To', 'f_d_suffix', f.d_suffix)}
       ${field('Assembly date', 'f_asm_date', f.asm_date)}${field('Block', 'f_block', f.block)}

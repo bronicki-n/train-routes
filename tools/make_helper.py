@@ -104,6 +104,8 @@ def main():
         'trainStops': list(M._train_stops().items()), 'markNames': logmap.MARK_NAMES, 'operatorMarks': logmap.OPERATOR_MARKS,
         'railColours': logmap.RAIL_COLOURS, 'spareColours': logmap.SPARE_COLOURS, 'agencies': logmap.AGENCY_NAMES,
         'trainNames': logmap.LogMap.TRAIN_NAMES, 'trainRanges': logmap.LogMap.TRAIN_RANGES,
+        'flags': [[c, logmap.FLAG_NAMES.get(c, c)] for c in M._flag_codes if c and c != logmap.FLAG_POST1950],
+        'flagJoint': {c: M.joint_owners(c) for c in M._flag_codes if c and M.joint_owners(c)},
         'marks': sorted(net.marks), 'stateTz': lk._STATE_TZ, 'namedStations': lk.NAMED_STATIONS,
         'carRooms': lk.DEFAULT_CAR_ROOMS,
         'defaultStation': [[a, b, c] for (a, b), c in lk.DEFAULT_STATION.items()]})

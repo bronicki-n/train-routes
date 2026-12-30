@@ -33,7 +33,7 @@ class LogData {
     const json = (t, d) => { try { return t ? JSON.parse(t) : d; } catch { return d; } }, csv = t => t ? readCsv(t) : [];
     this.config = json(f.config, {}); this.rev = json(f.rev, {}); this.legs = csv(f.legs); this.f = f; this.csv = csv; this.json = json;
     const al = this.config.name_aliases || {}; this.aliases = al;
-    for (const l of this.legs) { l.o = parsePlace(l.origin); l.d = parsePlace(l.dest); l.people = parsePeople(l.passengers, al); l.cars = [...(l.consist || this.config.default_consist || '').trim().toUpperCase()].filter(c => /[A-Z]/.test(c)); l.vias = (l.via || '').split(';').filter(x => x.trim()).map(parsePlace); l.day = (parseDate(l.date) || [0, 0, 0]).map((x, i) => String(x).padStart(i ? 2 : 4, '0')).join('-'); }
+    for (const l of this.legs) { l.o = parsePlace(l.origin); l.d = parsePlace(l.dest); l.people = parsePeople(l.passengers, al); l.cars = [...(l.consist || this.config.default_consist || '').trim().toUpperCase()].filter(c => /[A-Z]/.test(c)); l.vias = (l.via || '').split(';').filter(x => x.trim()).map(parseWay); l.day = (parseDate(l.date) || [0, 0, 0]).map((x, i) => String(x).padStart(i ? 2 : 4, '0')).join('-'); }
     this.byId = new Map(this.legs.map(l => [l.leg_id, l]));
   }
   lazy(k, make) { const v = make(); Object.defineProperty(this, k, {value: v}); return v; }

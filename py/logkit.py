@@ -19,10 +19,12 @@ from __future__ import annotations
 
 import csv
 import difflib
+import hashlib
 import html
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -36,22 +38,23 @@ except ImportError:  # Python < 3.9
     ZoneInfo = None
 
 COLUMNS = ['leg_id', 'date', 'service', 'origin', 'dest', 'passengers', 'miles',
-           'duration', 'consist', 'footnotes', 'asm_date', 'block', 'via', 'map_via', 'timing', 'hidden', 'l_old']
-# Leg numbers (owner, 7 Dec 2026): L001_20250330 = the 1st revenue leg, on 30 Mar 2025; Barn shuttles B01_YYYYMMDD and
-# short switches (other 'Switching' moves) S01_YYYYMMDD have series of their own. The number is given once, at
-# creation, in date order at the time (renumber.py did the whole log on the Mac once); a later edit of the date doesn't
-# change it. l_old keeps a leg's number from before (L118): typing it still finds the leg (Log.leg).
-LEG_ID_PAT = r'[LBS]\d+(?:_\d{8})?'
+           'duration', 'consist', 'footnotes', 'asm_date', 'block', 'via', 'map_via', 'timing', 'hidden', 'l_old',
+           'leg_type']
+# leg_id is a leg's key: unique, given once, never changed, not shown anywhere (owner, 25 Dec 2026). The number shown (L048) is worked
+# out: Log.no. Keys made until then look like the numbers of their day (L047_20250522, B.., S..) but are only keys now; new ones are
+# K and six digits. l_old keeps a leg's number from before 7 Dec 2026 (L118): typing it still finds the leg (Log.leg).
+LEG_ID_PAT = r'[KLBS]\d+(?:_\d{8})?'
 LEG_ID_RE = re.compile(LEG_ID_PAT)
 # via: waypoints passed on the way, separated by ';', each 'Place (HHMM)' with an optional +1/+2,
 #      e.g.  Sandpoint, ID (1600); West Glacier, MT (1900); St. Paul, MN (1300 +1)
+#      'Place as Another name (HHMM)' = a mask: the first is where it really is (map, time zone, matching), the second what is shown
 # map_via: hidden steering for the Maps tab only (never in the post): places, 'prefer CN', 'avoid NS',
 #      'avoid Harrisburg, PA within 15', 'line: Pittsburgh Line' — separated by ';' (see logmap.STEER_HELP)
 # timing: hidden timing points from the Waypoint studio (never in the post): 'Place (HHMM)' passed, or
 #      'Place (HHMM-HHMM)' arrived and left, each time with an optional +1/+2, separated by ';', e.g.
 #      Sandpoint, ID (1558-1605); West Glacier, MT (1855); St. Paul, MN (1250 +1-1305 +1)
 # hidden: '1' = a hidden leg — in Log Studio, the leaderboard and every statistic, but left out of the post's lines
-HIDDEN_COLUMNS = ('map_via', 'timing', 'hidden', 'l_old')   # never shown in the post; editing them keeps accepted warnings
+HIDDEN_COLUMNS = ('map_via', 'timing', 'hidden', 'l_old', 'leg_type')   # never shown in the post; editing them keeps accepted warnings
 OVERRIDE_COLUMNS = ['from_leg', 'to_leg', 'counts', 'passengers', 'note']
 LINK_COLUMNS = ['text', 'url', 'where']
 TRIP_NAME_COLUMNS = ['name', 'legs']
@@ -80,14 +83,19 @@ def is_remote_thread(t) -> bool:
 # virtual people with one of these words in their name are never offered to be made real (plus config
 # "not_real_name_words"; prefixes great-/grand-/step-/half- and "-in-law" are handled too)
 NOT_REAL_NAME_WORDS = {
-    'generic', 'bodyguard', 'bodyguards', 'guard', 'staffer', 'staff', 'journalist', 'journo', 'reporter', 'aide',
+    'generic', 'press', 'photographer', 'correspondent', 'bodyguard', 'bodyguards', 'guard', 'staffer', 'staff', 'journalist', 'journo', 'reporter', 'aide',
     'nephew', 'niece', 'cousin', 'sister', 'brother', 'sibling', 'twin', 'aunt', 'auntie', 'aunty', 'uncle',
     'mother', 'father', 'mom', 'mum', 'dad', 'parent', 'son', 'daughter', 'child', 'kid', 'baby', 'grandma', 'grandpa',
     'granny', 'grandchild', 'wife', 'husband', 'spouse', 'fiance', 'fiancee', 'relative', 'godson', 'goddaughter',
-    'godfather', 'godmother', 'godchild',
+    'godfather', 'godmother', 'godchild', 'boyfriend', 'girlfriend', 'partner',
+    # titles (owner, 25 Dec 2026)
+    'director', 'lead', 'spox', 'spokesperson', 'spokesman', 'spokeswoman', 'coordinator', 'liaison', 'advisor', 'adviser', 'manager', 'deputy',
+    'assistant', 'secretary', 'counsel', 'legal', 'officer', 'agent', 'strategist', 'consultant', 'organizer', 'scheduler', 'speechwriter', 'pollster',
+    'fundraiser', 'treasurer', 'intern', 'volunteer', 'producer', 'cameraman', 'videographer', 'interpreter', 'translator', 'attendant',
+    'conductor', 'physician', 'nurse', 'comms', 'advance', 'chief', 'team', 'crew', 'guest', 'donor', 'surrogate', 'moderator',
 }
 BARN_COLUMNS = ['key', 'status', 'leg_id', 'from_leg', 'to_leg', 'half', 'cars', 'decided_on']   # barn_shuttles.csv
-VIRTUAL_COLUMNS = ['leg_id', 'name', 'note']   # virtual_people.csv: people aboard a leg who are in no post or stat
+VIRTUAL_COLUMNS = ['leg_id', 'name', 'note', 'part']   # virtual_people.csv: people aboard a leg who are in no post or stat; part: 'from X', 'to Y' (Part)
 CARS_GFX_WEB_COLUMNS = ['consist', 'url', 'file']   # cars_gfx_web.csv: consist code (C, FC, LFC...), its web image
 #   URL for forum posts, and (for the owner) the local web-ready file to upload. A car name works as a one-car code.
 CARS_GFX_DIR = 'Cars GFX'                 # local car pictures, named after the car ('Mill Creek.png')
@@ -341,9 +349,29 @@ def leg_date_tag(date_text: str) -> str:
         return ''
 
 
+# What sort of train a leg is (owner, 22 Dec 2026): set by hand in the leg editor (train_log's leg_type), else worked
+# out from the service name. Locomotives, costs, map colours and new leg numbers go by it.
+LEG_TYPES = {'sked': 'Scheduled', 'special': 'Special', 'switch': 'Switch'}
+
+
+def set_leg_type(value) -> str:
+    """The type set by hand, '' for automatic (or anything that isn't a type)."""
+    v = str(value or '').strip().lower()
+    return v if v in LEG_TYPES else ''
+
+
+def auto_leg_type(service: str) -> str:
+    """The type a service name gives: 'switch' (switching), 'special' (Special, "Pace Express"), else 'sked'."""
+    s = str(service or '').lower()
+    if re.search(r'\bswitch(?:ing)?\b', s):
+        return 'switch'
+    return 'special' if re.search(r'\bspecial\b', s) or 'pace express' in s else 'sked'
+
+
 def leg_kind_of(fields: Dict[str, str], home_cities, city_of) -> str:
     """'B' Barn shuttle, 'S' short switch, 'L' revenue leg, from a leg's fields (see Log.leg_kind)."""
-    if 'switching' not in str(fields.get('service', '') or '').lower():
+    kind = set_leg_type(fields.get('leg_type'))
+    if not (kind == 'switch' if kind else 'switching' in str(fields.get('service', '') or '').lower()):
         return 'L'
     o, d = Place.parse(str(fields.get('origin', '') or '')).name, Place.parse(str(fields.get('dest', '') or '')).name
     homes = {h.lower() for h in home_cities}
@@ -351,13 +379,26 @@ def leg_kind_of(fields: Dict[str, str], home_cities, city_of) -> str:
     return 'B' if co == cd and co.lower().replace('d.c.', 'dc') in homes else 'S'
 
 
-def new_leg_id(kind: str, date_text: str, used) -> str:
-    """The next number in a series (kind 'L', 'B' or 'S') past every id in used, with the leg's date:
-    'L143_20251201'. Old plain ids (L142) count too. Three digits for legs, two for shuttles and switches."""
-    nums = [int(m.group(1)) for x in used for m in [re.fullmatch(kind + r'(\d+)(?:_\d{8})?', x or '')] if m]
-    n = (max(nums) if nums else 0) + 1
-    tag = leg_date_tag(date_text)
-    return f'{kind}{n:0{3 if kind == "L" else 2}d}' + (f'_{tag}' if tag else '')
+def new_leg_id(kind: str, date_text: str, used, seed: str = '') -> str:
+    """A key for a new leg: 'K' and six digits, never changed and never given again (owner, 25 Dec 2026). It says nothing about
+    the leg; what is shown is Log.no. seed: the same seed gives the same key (a device's leg, reviewed more than once);
+    without one it is random, so the Mac and GitHub never give one key to two legs. kind and date_text no longer matter."""
+    used = set(used)
+    for i in range(10000):
+        n = int(hashlib.sha256(f'{seed}#{i}'.encode('utf-8')).hexdigest(), 16) if seed else secrets.randbelow(900000)
+        key = f'K{100000 + n % 900000}'
+        if key not in used:
+            return key
+    raise RuntimeError('No free leg key')
+
+
+def mirrored_consists(pairs) -> Dict[str, str]:
+    """[(code, how much)] -> {code: the way round it is shown}: a consist and its mirror image are one (owner, 25 Dec 2026: ABC and
+    CBA are the same, ACB is different), shown the way round that ran more."""
+    n: Dict[str, float] = {}
+    for code, x in pairs:
+        n[code] = n.get(code, 0) + (x or 0)
+    return {c: min((c, c[::-1]), key=lambda k: (-n.get(k, 0), k)) for c in n}
 
 
 def fmt_date(d: Date) -> str:
@@ -385,6 +426,13 @@ def _num(x) -> float:
 
 # ---------------------------------------------------------------- places
 _TOKEN = re.compile(r'([({])\s*(\d{2})(\d{2})\s*(?:\+\s*(\d+))?\s*([)}])')
+_MASK = re.compile(r'^(?P<name>.*?\S)\s+as\s+(?P<shown>\S.*)$')
+
+
+def unmask(text: str) -> str:
+    """"O'Hare Transfer, IL as O'Hare Airport" -> "O'Hare Transfer, IL", the real place of a masked waypoint."""
+    m = _MASK.match((text or '').strip())
+    return m.group('name').rstrip(',') if m else (text or '')
 
 
 @dataclass
@@ -393,6 +441,23 @@ class Place:
     time: Optional[Tuple[int, int, int]] = None   # (hour, minute, day offset) – the car's time
     hold: Optional[Tuple[int, int, int]] = None   # {…} train time
     suffix: str = ''                              # text after the times
+    shown: str = ''                               # a waypoint's mask: what the post calls it, '' = its own name
+
+    @property
+    def label(self) -> str:
+        """What the post, the tracker and the maps call it."""
+        return self.shown or self.name
+
+    @staticmethod
+    def waypoint(text: str) -> 'Place':
+        """A Via waypoint, which may wear a mask: "Mannheim, IL as O'Hare Airport (1756)" (or the times before the "as")."""
+        p = Place.parse(text)
+        m = _MASK.match(p.name)
+        if m:
+            p.name, p.shown = m.group('name').rstrip(','), m.group('shown').strip()
+        elif re.match(r'\s*as\s+\S', p.suffix):
+            p.shown, p.suffix = p.suffix.strip()[2:].strip(), ''
+        return p
 
     @staticmethod
     def parse(text: str) -> 'Place':
@@ -423,8 +488,8 @@ class Place:
         return f'{o}{h:02d}{m:02d}{" +" + str(off) if off else ""}{c}'
 
     def render(self, role: str) -> str:
-        """role='origin' -> 'Name (car) {train}'; role='dest' -> 'Name {train} (car)'."""
-        out = self.name
+        """role='origin' -> 'Name (car) {train}'; role='dest' -> 'Name {train} (car)'. As the log keeps it, mask and all; for the post: public()."""
+        out = self.name + (f' as {self.shown}' if self.shown else '')
         car = self._tok(self.time, '(') if self.time else ''
         train = self._tok(self.hold, '{') if self.hold else ''
         seq = [car, train] if role == 'origin' else [train, car]
@@ -434,6 +499,10 @@ class Place:
         if self.suffix:
             out += self.suffix if self.suffix[0] in ',;' else ' ' + self.suffix.lstrip()
         return out
+
+    def public(self) -> 'Place':
+        """The same as readers see it: under its mask, if it has one."""
+        return Place(self.label, self.time, self.hold, self.suffix)
 
     @property
     def tz(self) -> str:
@@ -539,7 +608,20 @@ def station_tz(name: str) -> str:
     m = re.findall(r',\s*([A-Z]{2})\b', name)
     if m:
         return _STATE_TZ.get(m[-1], DEFAULT_TZ)
+    spot = PLACE_SPOTS.get(raw)         # no state written ("O'Hare Transfer"): where the map has it saved
+    if spot:
+        return station_tz(f'{spot[0]}, {spot[1]}')
     return DEFAULT_TZ
+
+
+PLACE_SPOTS: Dict[str, Tuple[float, float]] = {}   # saved place -> (lat, lon), from map_data/places.json
+
+
+def set_place_spots(places):
+    """Where the map's saved places are (places.json), for station_tz."""
+    global PLACE_SPOTS
+    PLACE_SPOTS = {str(n).strip(): (p['lat'], p['lon']) for n, p in (places or {}).items()
+                   if isinstance(p, dict) and p.get('lat') is not None and p.get('lon') is not None}
 
 
 PLACE_ALIASES: Dict[str, str] = {}   # saved place -> the city it counts as (logmap fills it from places.json)
@@ -585,6 +667,33 @@ def _surname_split(full: str) -> Tuple[str, str]:
     return ' '.join(w[:-1]), w[-1]
 
 
+_PART_RE = re.compile(r'\s*\(\s*(?:from\s+(?P<on>[^()]+?))?\s*(?:\bto\s+(?P<off>[^()]+?))?\s*\)\s*$', re.I)
+
+
+def split_part(group: str) -> Tuple[str, str, str]:
+    """'Pat Sikes (from Kingston, NY)' -> ('Pat Sikes', 'Kingston, NY', ''); '(to Washington, DC)' and '(from X to Y)' too. '' = the leg's own end."""
+    m = _PART_RE.search(group or '')
+    if not m or not (m.group('on') or m.group('off')):
+        return group, '', ''
+    return group[:m.start()].strip(), (m.group('on') or '').strip(), (m.group('off') or '').strip()
+
+
+def part_text(on: str, off: str) -> str:
+    """('Kingston, NY', '') -> 'from Kingston, NY'; '' for the whole leg."""
+    return ' '.join(x for x in (f'from {on}' if on else '', f'to {off}' if off else '') if x)
+
+
+def parse_parts(manifest: str, aliases: Optional[Dict[str, str]] = None) -> Dict[str, Tuple[str, str]]:
+    """{name: (gets on at, gets off at)} for those in a manifest who don't ride the whole leg (owner, 26 Dec 2026)."""
+    out = {}
+    for group in str(manifest or '').split(';'):
+        g = re.sub(r'\s+et\s+al\.?$', '', group.strip()).strip()
+        who, on, off = split_part(g)
+        if on or off:
+            out.update({p: (on, off) for p in parse_passengers(who, aliases)})
+    return out
+
+
 def parse_passengers(manifest: str, aliases: Optional[Dict[str, str]] = None) -> List[str]:
     """'Judith, George & Gus Pace; Ava Kuczynski' -> ['Judith Pace', 'George Pace', 'Gus Pace', 'Ava Kuczynski']"""
     if not isinstance(manifest, str):
@@ -595,6 +704,7 @@ def parse_passengers(manifest: str, aliases: Optional[Dict[str, str]] = None) ->
     out: List[str] = []
     for group in [g.strip() for g in s.split(';') if g.strip()]:
         group = re.sub(r'\s+et\s+al\.?$', '', group).strip()
+        group = split_part(group)[0]
         group = re.sub(r'\s+and\s+', ' & ', group)
         tokens = [t.strip() for t in re.split(r'[,&]', group) if t.strip()]
         if not tokens:
@@ -680,23 +790,22 @@ def age_on(born: Optional[Dict[str, Optional[int]]], on: Date) -> Optional[int]:
     return a if a >= 0 else None
 
 
-def build_manifest(names: List[str]) -> str:
+def build_manifest(names: List[str], parts: Optional[Dict[str, Tuple[str, str]]] = None) -> str:
     """['Judith Pace','George Pace','Aidan Sullivan'] -> 'Judith & George Pace; Aidan Sullivan'. This is how a
     manifest is STORED (train_log.csv, threads.csv): plain names, no suffixes. For showing one, use
-    Log.show_manifest / Log.ordered_manifest (George Pace IV when he's listed on his own)."""
+    Log.show_manifest / Log.ordered_manifest (George Pace IV when he's listed on his own). parts: {name: (on, off)} for
+    who rides a part of the leg; they stand by themselves, with it in brackets: 'Pat Sikes (from Kingston, NY)'."""
     if not names:
         return 'EMPTY'
-    groups: Dict[str, List[str]] = {}
+    groups: Dict[Tuple[str, str], List[str]] = {}
     for n in names:
         given, surname = _surname_split(n)
-        groups.setdefault(surname, []).append(given)
-    parts = []
-    for surname, givens in groups.items():
-        if len(givens) == 1:
-            parts.append(f'{givens[0]} {surname}'.strip())
-        else:
-            parts.append(f'{", ".join(g for g in givens[:-1] if g)} & {givens[-1]} {surname}'.strip())
-    return '; '.join(parts)
+        groups.setdefault((surname, part_text(*(parts or {}).get(n, ('', '')))), []).append(given)
+    out = []
+    for (surname, part), givens in groups.items():
+        who = f'{givens[0]} {surname}'.strip() if len(givens) == 1 else f'{", ".join(g for g in givens[:-1] if g)} & {givens[-1]} {surname}'.strip()
+        out.append(who + (f' ({part})' if part else ''))
+    return '; '.join(out)
 
 
 # ---------------------------------------------------------------- legs
@@ -719,6 +828,7 @@ class Leg:
     timing: str = ''           # hidden timing points (Waypoint studio only)
     hidden: str = ''           # '1' = left out of the post's lines (still counted everywhere)
     l_old: str = ''            # the leg's number before the renumbering of 7 Dec 2026 (L118)
+    leg_type: str = ''         # '' = from the service name, else set by hand: 'sked', 'special', 'switch'
 
     # derived (filled by Log._derive)
     dep: Optional[datetime] = field(default=None, repr=False)
@@ -754,11 +864,20 @@ class Leg:
 
     @property
     def waypoints(self) -> List[Place]:
-        return [Place.parse(w) for w in (self.via or '').split(';') if w.strip()]
+        return [Place.waypoint(w) for w in (self.via or '').split(';') if w.strip()]
 
     @property
     def is_hidden(self) -> bool:
         return str(self.hidden or '').strip().lower() in ('1', 'y', 'yes', 'true', 'hidden')
+
+    @property
+    def type_set(self) -> str:
+        """The type set by hand ('sked', 'special', 'switch'), '' when it is automatic."""
+        return set_leg_type(self.leg_type)
+
+    @property
+    def type(self) -> str:
+        return self.type_set or auto_leg_type(self.service)
 
     @property
     def timing_points(self) -> List['TimingPoint']:
@@ -784,16 +903,19 @@ class Leg:
 
 # ---------------------------------------------------------------- timing points (Waypoint studio)
 _TIMING_ITEM = re.compile(r'^(?P<name>.*?)\s*\(\s*(?P<a>\d{4})(?:\s*\+\s*(?P<ad>\d+))?'
-                          r'(?:\s*[-–]\s*(?P<d>\d{4})(?:\s*\+\s*(?P<dd>\d+))?)?\s*\)\s*$')
+                          r'(?:\s*[-–]\s*(?P<d>\d{4})(?:\s*\+\s*(?P<dd>\d+))?)?\s*\)\s*(?:\{\s*(?P<mi>[\d.]+)?\s*(?P<jn>joined)?\s*\})?\s*$')
 
 
 @dataclass
 class TimingPoint:
     """A point inside a leg: passed at `arr`, or arrived at `arr` and left at `dep`. Times are (hour, minute,
-    days after the leg's date), local to the point. Never shown in the post."""
+    days after the leg's date), local to the point. Never shown in the post. miles: from the leg's start, on its logged miles.
+    joined: two legs were made one here (merging.py), and the stop counts as moving time. Written 'Place (1752-1756) {99 joined}'."""
     name: str
     arr: Optional[Tuple[int, int, int]] = None
     dep: Optional[Tuple[int, int, int]] = None
+    miles: Optional[float] = None
+    joined: bool = False
 
     @property
     def tz(self) -> str:
@@ -805,7 +927,8 @@ class TimingPoint:
         txt = _timing_tok(self.arr)
         if self.dep is not None and self.dep != self.arr:
             txt += '-' + _timing_tok(self.dep)
-        return f'{self.name} ({txt})'
+        more = ' '.join(x for x in (f'{self.miles:g}' if self.miles is not None else '', 'joined' if self.joined else '') if x)
+        return f'{self.name} ({txt})' + (f' {{{more}}}' if more else '')
 
 
 def _timing_tok(t: Tuple[int, int, int]) -> str:
@@ -835,7 +958,7 @@ def parse_timing(text: str) -> Tuple[List[TimingPoint], List[str]]:
         bad = [t for t in (arr, dep) if t is not None and (t[0] > 23 or t[1] > 59)]
         if bad:
             errors.append(f'"{item}": {_timing_tok(bad[0])} is not a time')
-        pts.append(TimingPoint(m.group('name').strip().rstrip(','), arr, dep))
+        pts.append(TimingPoint(m.group('name').strip().rstrip(','), arr, dep, float(m.group('mi')) if (m.group('mi') or '').strip('.') else None, bool(m.group('jn'))))
     return pts, errors
 
 
@@ -938,6 +1061,27 @@ class Layover:
                 f'({fmt_duration(self.minutes)}) · {len(self.continuing)} aboard')
 
 
+@dataclass
+class Part:
+    """What somebody rides of a leg they get on or off on the way (Log.part). on, off: the places, '' for the leg's own ends. dep, arr:
+    when; m0, m1: miles from the leg's start. problem: the place isn't one of the leg's stops, and it is counted from end to end."""
+    on: str
+    off: str
+    dep: Optional[datetime]
+    arr: Optional[datetime]
+    m0: float
+    m1: float
+    problem: str = ''
+
+    @property
+    def miles(self) -> float:
+        return max(0.0, self.m1 - self.m0)
+
+    @property
+    def text(self) -> str:
+        return part_text(self.on, self.off)
+
+
 # ---------------------------------------------------------------- threads
 @dataclass
 class Thread:
@@ -997,13 +1141,41 @@ DEFAULT_MODERN_SUCCESSORS = {
 DEFAULT_CAR_OWNED_LINES = [['Amtrak-owned', ['AMTK']]]
 
 DEFAULT_CAR_ROOMS = {
-    'C': [['Drawing room', 'A', 2, 'extra'], ['Double bedroom', 'B-G', 2, 'extra']],
-    'F': [['Double bedroom', 'A-D', 2, 'extra'], ['Drawing room', 'E', 2, 'extra']],
-    'L': [['Duplex roomette', '1-8', 1, 'no']],
+    'C': [['Drawing room', 'A', 2, 'extra'], ['Double bedroom', 'B-E', 2, 'extra'], ['Drawing room', 'F', 2, 'extra'],
+          ['Double roomette', '1-3', 2, 'counts']],                       # from 04.18.25: see DEFAULT_CAR_LAYOUTS
+    'F': [['Double bedroom', 'A-E', 2, 'extra'], ['Drawing room', 'F', 2, 'extra']],
+    'L': [['Duplex roomette', '1-8', 1, 'no'],
+          ['Conference room (emergency quad)', 'C', 4, 'counts', 'emergency']],    # only by hand: never suggested
     'R': [['Double roomette', '1-5', 2, 'counts'], ['Single roomette', '6-13', 1, 'extra'],
           ['Bedroom', 'A-D', 2, 'extra']],
 }
+# A car whose rooms changed (owner, 23 Dec 2026): its layouts by the date each one starts (MM.DD.YY, '' = from the
+# beginning), each with its own rooms (as above) and floor plan (a floorplans.json key). A leg uses the layout of its
+# date. 'letters': a layout whose letters mean other rooms than the later layouts'; its rooms count apart, as "old A",
+# in usual rooms and statistics, and aren't copied to legs with other letters. log_config.json "car_layouts" can replace
+# a car's list (same shape); a car without layouts has one, its "car_rooms".
+DEFAULT_CAR_LAYOUTS = {
+    'C': [{'from': '', 'name': 'as bought', 'plan': 'C-old', 'letters': 'old',
+           'rooms': [['Double bedroom', 'A-D', 2, 'extra']]},              # its drawing room had no beds
+          {'from': '04.18.25', 'name': 'with two drawing rooms', 'plan': 'C', 'rooms': DEFAULT_CAR_ROOMS['C']},
+          {'from': '07.03.25', 'name': 'with the gym', 'plan': 'C-jul',    # O = the office, slept in like a duplex roomette
+           'rooms': [['Drawing room', 'A', 2, 'extra'], ['Double bedroom', 'B-E', 2, 'extra'],
+                     ['Double roomette', '1-2', 2, 'counts'], ['Office (duplex roomette)', 'O', 1, 'no']]}],
+}
 ROOM_PET_RULES = ('extra', 'counts', 'no')
+
+# How the beds lie (owner, 24 Dec 2026): bedrooms with beds lengthwise (along the car) or widthwise (across it), and
+# duplex roomettes that are uppers or lowers. {car, or 'C old' for a layout with letters of its own: {berth: rooms}}.
+# Drawing rooms, the other roomettes, the office and the conference room have none. log_config.json "room_berths" can
+# replace a car's entry (same shape). The owner's list is of today's letters; 'C old' was read off its floor plan.
+DEFAULT_ROOM_BERTHS = {
+    'C': {'lengthwise': 'B, E', 'widthwise': 'C, D'},
+    'C old': {'lengthwise': 'B, C', 'widthwise': 'A, D'},
+    'F': {'lengthwise': 'A, D', 'widthwise': 'B, C, E'},
+    'R': {'lengthwise': 'B, D', 'widthwise': 'A, C'},
+    'L': {'upper': '3, 4, 7, 8', 'lower': '1, 2, 5, 6'},
+}
+BERTH_KINDS = {'lengthwise': 'bed', 'widthwise': 'bed', 'upper': 'duplex', 'lower': 'duplex'}
 
 
 def expand_rooms(spec: str) -> List[str]:
@@ -1037,8 +1209,43 @@ class RoomAssignment:
     def people(self) -> List[str]:
         return [p.strip() for p in (self.occupants or '').split(';') if p.strip()]
 
+    @property
+    def off_limits(self) -> Optional[str]:
+        """Why nobody may have this room on this leg ('' = off-limits, no reason given); None when it's an ordinary room."""
+        m = OFF_LIMITS_RE.match(self.note or '')
+        return m.group(1).strip() if m else None
+
     def row(self) -> Dict[str, str]:
         return {c: str(getattr(self, c, '') or '').strip() for c in ROOM_COLUMNS}
+
+
+# Off-limits rooms (owner, 24 Dec 2026): a room used for food, freight... on a leg. Kept in rooms.csv's note, so it
+# travels with everything that already carries rooms: 'Off-limits' or 'Off-limits: food storage'.
+OFF_LIMITS_RE = re.compile(r'^\s*off[- ]limits\b[\s:]*(.*)$', re.I | re.S)
+
+
+def off_limits_note(reason: str = '') -> str:
+    reason = re.sub(r'\s+', ' ', str(reason or '')).strip()
+    return f'Off-limits: {reason}' if reason else 'Off-limits'
+
+
+# Awake designations (owner, 26 Dec 2026): a virtual person aboard an overnight leg who stays awake and needs no room.
+# Kept in virtual_people.csv's note column as 'awake' (case-insensitive ';'-separated token), so it travels with sync,
+# merges, splits and virtual renames without changing any CSV schema.
+def share_text(x: float) -> str:
+    """0.996 -> '99%', 0.004 -> '<1%': 100% only when it is all of it."""
+    return '100%' if x >= 0.9995 else '<1%' if 0 < x < 0.01 else f'{min(99, round(100 * x))}%'
+
+
+def is_awake_note(note: str) -> bool:
+    return any(t.strip().lower() == 'awake' for t in str(note or '').split(';') if t.strip())
+
+
+def set_awake_note(note: str, on: bool) -> str:
+    bits = [t.strip() for t in str(note or '').split(';') if t.strip() and t.strip().lower() != 'awake']
+    if on:
+        bits.insert(0, 'awake')
+    return '; '.join(bits)
 
 
 # ---------------------------------------------------------------- the log
@@ -1068,6 +1275,7 @@ DEFAULT_CONFIG = {
     'sort_passengers': True,
     'via_word': 'Via',                # word that starts the waypoint list in the post
     'post_limit_bytes': 65000,        # JCink's per-post limit (set this to your board's); split above it
+    'tracker_combine_hours': 8,       # the slimmest tracker: legs further apart than this never share a line
     'post_warn_fraction': 0.85,       # warn when the post passes this share of the limit
     'quick_cities': ['Philadelphia, PA', 'Washington, DC', 'New York, NY'],   # quick fills: runs among these          # post: same surname together, then by leaderboard place
     'cars': {'C': 'Mill Creek', 'F': 'Marshalls Falls', 'L': 'Chambers Lake', 'R': 'Clarion River'},
@@ -1095,6 +1303,23 @@ DEFAULT_CONFIG = {
 }
 
 
+# The slimmer tracker (owner, 22 Dec 2026), for a post over the limit: each step does the ones before it too.
+TRACKER_DIET = [
+    'everything',
+    'no repeat links to a station or other place already linked above',
+    'no links to places the tracker posts of earlier months link',
+    'no links to places at all',
+    'legs in a row with the same consist, people and operator, at most 8 hours apart, on one line',
+]
+
+
+class _DietLinks(set):
+    """What a tracker post has linked so far, with how slim it is to be and the places earlier posts link (Log._link)."""
+    def __init__(self, diet: int = 0, earlier=()):
+        super().__init__()
+        self.diet, self.earlier = diet, earlier
+
+
 class Log:
     def __init__(self, folder: str = '.'):
         self.folder = os.path.abspath(folder)
@@ -1115,6 +1340,11 @@ class Log:
         self.config = cfg
         _TZ_OVERRIDES.clear()
         _TZ_OVERRIDES.update(cfg.get('station_tz', {}))
+        try:                              # before any leg's times are worked out
+            with open(self.path('map_data/places.json'), encoding='utf-8') as f:
+                set_place_spots(json.load(f))
+        except (OSError, ValueError, AttributeError):
+            set_place_spots({})
         self.aliases = dict(cfg.get('name_aliases', {}))
         for _n, _info in (cfg.get('people') or {}).items():      # "George Pace IV" typed in = George Pace
             _suf = str((_info or {}).get('suffix') or '').strip()
@@ -1162,6 +1392,30 @@ class Log:
         self.power_rows = [r for r in _read_csv(self.path('run_through.csv'), POWER_COLUMNS) if r['leg_id']]
         self._derive()
 
+    def save_config(self, notify: bool = True):
+        """Write custom/changed settings from self.config to log_config.json atomically."""
+        path = self.path('log_config.json')
+        disk = {}
+        if os.path.exists(path):
+            try:
+                with open(path, encoding='utf-8') as f:
+                    disk = json.load(f)
+            except (OSError, ValueError):
+                disk = {}
+        out = {}
+        for k, v in self.config.items():
+            if k in disk or k not in DEFAULT_CONFIG or v != DEFAULT_CONFIG.get(k):
+                out[k] = v
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(out, f, indent=2, ensure_ascii=False)
+            f.write('\n')
+        os.replace(tmp, path)
+        self._stamp = self._disk_stamp()
+        self._version = getattr(self, '_version', 0) + 1
+        if notify:
+            self._notify()
+
     def _disk_stamp(self):
         out = []
         for n in ('train_log.csv', 'layover_overrides.csv', 'links.csv', 'log_config.json', 'stations.csv',
@@ -1195,9 +1449,10 @@ class Log:
             except Exception as e:  # never let a panel break saving
                 print('refresh error:', e, file=sys.stderr)
 
-    def save(self, message: str = ''):
+    def save(self, message: str = '', keep: bool = True):
+        """Write the log. keep: put the log as it was in history first ("Undo last save" goes back to it)."""
         os.makedirs(self.path('history'), exist_ok=True)
-        if os.path.exists(self.path('train_log.csv')):
+        if keep and os.path.exists(self.path('train_log.csv')):
             stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
             shutil.copy2(self.path('train_log.csv'), self.path(f'history/train_log-{stamp}.csv'))
             self.prune_history()
@@ -1244,17 +1499,73 @@ class Log:
         self._stamp = self._disk_stamp()
         self._notify()
 
+    UNDO_ONLY_LOG = ('rooms.csv', 'virtual_people.csv', 'room_skips.csv', 'threads.csv', 'trip_names.csv', 'leg_functions.csv', 'fares.csv',
+                     'fare_payers.csv', 'family_tree.json', 'log_config.json')           # saves that "Undo last save" does not take back
+
+    def _snapshots(self) -> List[str]:
+        """The copies "Undo last save" goes back to, oldest first. Not the "train_log-sync-…" ones, made before a sync: by name they sort after
+        every save, and undoing used to jump back days to them (25 Dec 2026). Nor any from before legs were last made one or taken apart (merging.py wrote
+        their time in "undo_from.txt"): they are of the log alone, and rooms, threads and settings have moved on to the new legs."""
+        hist, since = self.path('history'), ''
+        try:
+            with open(os.path.join(hist, 'undo_from.txt'), encoding='utf-8') as fh:
+                since = fh.read().strip()
+        except OSError:
+            pass
+        return sorted(f for f in os.listdir(hist) if re.fullmatch(r'train_log-\d{8}-\d{6}-\d+\.csv', f) and f[10:-4] > since) if os.path.isdir(hist) else []
+
+    def undo_info(self) -> Optional[Dict[str, object]]:
+        """What undo() would take back: {'kind': 'rename' | 'log', 'text', 'when': of the save it takes back, 'legs': [leg numbers it changes],
+        'later': files of other kinds saved since}; None when there is nothing."""
+        r = getattr(self, '_renamed', None)
+        if r and r['stamp'] == self._disk_stamp():
+            if r.get('text'):                              # legs made one or taken apart (merging.py)
+                return {'kind': 'rename', 'text': r['text'], 'when': r['when'], 'legs': [], 'later': []}
+            return {'kind': 'rename', 'text': f'Take back the rename of "{r["old"]}" to "{r["new"]}"', 'when': r['when'], 'legs': [], 'later': []}
+        snaps = self._snapshots()
+        if not snaps:
+            return None
+        now = {l.leg_id: l.row() for l in self.legs}
+        was = {r['leg_id']: r for r in _read_csv(self.path('history/' + snaps[-1]), COLUMNS)}
+        cell = lambda row, c: str(row.get(c) or '')
+        ids = [i for i in {**now, **was} if i not in now or i not in was or any(cell(now[i], c) != cell(was[i], c) for c in COLUMNS)]
+        at = os.path.getmtime(self.path('train_log.csv'))
+        later = [f for f in self.UNDO_ONLY_LOG if os.path.exists(self.path(f)) and os.path.getmtime(self.path(f)) > at + 1]
+        return {'kind': 'log', 'text': 'Take back the last save of the log', 'when': datetime.strptime(snaps[-1][10:25], '%Y%m%d-%H%M%S'),
+                'legs': [self.no(i) for i in ids], 'later': later}
+
     def undo(self) -> str:
-        hist = self.path('history')
-        snaps = sorted(f for f in os.listdir(hist) if f.startswith('train_log-')) if os.path.isdir(hist) else []
+        r = getattr(self, '_renamed', None)
+        if r and r['stamp'] == self._disk_stamp():                     # the last thing done was a rename: that is what is taken back
+            for name, data in r['files'].items():
+                if data is None:
+                    if os.path.exists(self.path(name)):
+                        os.remove(self.path(name))
+                    continue
+                with open(self.path(name), 'wb') as f:
+                    f.write(data)
+            self._renamed = None
+            self.reload()
+            if r.get('apart'):                             # or the rule would make them one again
+                self.config['legs_apart'] = list(dict.fromkeys([*(self.config.get('legs_apart') or []), *r['apart']]))
+                self.save_config(notify=False)
+            self._notify()
+            if r.get('back'):
+                return r['back']
+            return f'"{r["new"]}" is "{r["old"]}" again wherever it was renamed.'
+        info, snaps = self.undo_info(), self._snapshots()
         if not snaps:
             return 'Nothing to undo.'
-        last = os.path.join(hist, snaps[-1])
-        shutil.copy2(last, self.path('train_log.csv'))
+        last = self.path('history/' + snaps[-1])
+        shutil.copyfile(self.path('train_log.csv'), self.path(f'history/undone-{datetime.now():%Y%m%d-%H%M%S-%f}.csv'))       # so that nothing is ever lost
+        for f in sorted(x for x in os.listdir(self.path('history')) if x.startswith('undone-'))[:-30]:
+            os.remove(self.path('history/' + f))
+        shutil.copyfile(last, self.path('train_log.csv'))
         os.remove(last)
         self.reload()
         self._notify()
-        return f'Restored the log from {snaps[-1]}.'
+        legs = info['legs']
+        return f'Took back the save of {info["when"].strftime("%b %-d, %-I:%M %p")}' + (f': {", ".join(legs[:8])}{f" and {len(legs) - 8} more" if len(legs) > 8 else ""}.' if legs else '.')
 
     # -------- derived data
     # -------- accepting warnings
@@ -1343,8 +1654,9 @@ class Log:
             if l.leg_id == leg_id:
                 return l
         if leg_id:
-            for l in self.legs:                 # the number without its date: L001 for L001_20250330
-                if l.leg_id.split('_')[0] == leg_id:
+            nos = self.numbers()
+            for l in self.legs:                 # as it is shown: L048
+                if nos[l.leg_id].lower() == leg_id.lower():
                     return l
             for l in self.legs:                 # its number from before the renumbering of 7 Dec 2026 (l_old)
                 if l.l_old == leg_id:
@@ -1357,13 +1669,43 @@ class Log:
         f = leg if isinstance(leg, dict) else {c: getattr(leg, c, '') for c in COLUMNS}
         return leg_kind_of(f, self.config.get('home_cities', []), self.city_of)
 
+    def numbers(self) -> Dict[str, str]:
+        """{leg_id: the number shown}: L001, L002... in departure order; Barn shuttles (B01) and short switches (S01) have
+        series of their own and take no L-number (owner, 25 Dec 2026). Worked out, never saved: a leg put in later moves the
+        ones after it. Files, records and code go by leg_id, which never changes."""
+        return self._memo('numbers', (), self._numbers_raw)
+
+    def _numbers_raw(self) -> Dict[str, str]:
+        out, n = {}, {'L': 0, 'B': 0, 'S': 0}
+        for l in self.legs:
+            k = self.leg_kind(l)
+            n[k] += 1
+            out[l.leg_id] = f'{k}{n[k]:0{3 if k == "L" else 2}d}'
+        return out
+
+    def no(self, leg) -> str:
+        """The number shown for a leg (a Leg or its leg_id). One no longer in the log is 'a deleted leg'; what isn't a leg_id at all
+        (a thread's number, a device's own name for a leg) comes back as it is."""
+        lid = str(getattr(leg, 'leg_id', leg) or '')
+        got = self.numbers().get(lid)
+        if got is None and re.fullmatch(r'[LBS]\d+_\d{8}|K\d{6}', lid):
+            return 'a deleted leg'
+        return got or lid
+
+    def was(self, leg) -> str:
+        """The number a leg had until 25 Dec 2026, when it isn't the same now (old keys began with it), else ''."""
+        lid = getattr(leg, 'leg_id', leg) or ''
+        old = lid.split('_')[0] if re.fullmatch(r'[LBS]\d+_\d{8}', lid) else ''
+        return old if old != self.no(lid) else ''
+
+    def say(self, text: str) -> str:
+        """Text written with leg keys (warnings, records), with the numbers shown instead. Warnings keep the keys inside, so
+        the accepted ones stay accepted when the numbers move."""
+        return re.sub(r'(?<![\w-])' + LEG_ID_PAT + r'(?!\w)', lambda m: self.no(m.group(0)), text or '')
+
     def next_id(self, fields=None, kind: str = '') -> str:
-        """The number for a new leg (fields: the new leg's, a dict or a Leg): its series (leg_kind, or kind), the next
-        number in that series past every leg and every number barn_shuttles.csv still names (so a deleted shuttle's
-        number isn't given again), and its date: L143_20251201, B12_20250701, S14_20250702."""
-        f = fields if isinstance(fields, dict) else ({c: getattr(fields, c, '') for c in COLUMNS} if fields else {})
-        kind = kind or (self.leg_kind(f) if f else 'L')
-        return new_leg_id(kind, f.get('date', ''),
+        """The key for a new leg, unlike any in the log or still named in barn_shuttles.csv."""
+        return new_leg_id(kind, '',
                           [l.leg_id for l in self.legs] + [r.get('leg_id', '') for r in getattr(self, 'barn_rows', [])])
 
     @property
@@ -1381,6 +1723,146 @@ class Log:
         if hit is None:
             hit = memo[k] = parse_passengers(leg.passengers, self.aliases)
         return list(hit)
+
+    # -------- people who ride a part of a leg (owner, 26 Dec 2026)
+    def stop_miles(self, leg: Leg, q: TimingPoint) -> float:
+        """Miles from the leg's start to a stop on the way: noted with it, else by the clock."""
+        if q.miles is not None:
+            return min(q.miles, _num(leg.miles)) if _num(leg.miles) else q.miles
+        t = self.timing_time(leg, q.name, q.arr)
+        if not (t and leg.dep and leg.arr and leg.arr > leg.dep):
+            return 0.0
+        return round(_num(leg.miles) * min(1.0, max(0.0, (t - leg.dep) / (leg.arr - leg.dep))), 1)
+
+    def leg_stop(self, leg: Leg, place: str) -> Optional[TimingPoint]:
+        """The timing point of a leg at a place."""
+        pts = leg.timing_points
+        return next((q for q in pts if self._same_point(q.name, place)), None) or next((q for q in pts if q.name.split(',')[0].strip().lower() == place.split(',')[0].strip().lower()), None)
+
+    def make_part(self, leg: Leg, on: str, off: str) -> Part:
+        miles, lost = _num(leg.miles), []
+        end = lambda x, y: self._same_point(x, y)
+        on, off = '' if on and end(on, leg.o.name) else on, '' if off and end(off, leg.d.name) else off
+        a, b = (self.leg_stop(leg, x) if x else None for x in (on, off))
+        for x, q in ((on, a), (off, b)):
+            if x and (q is None or q.arr is None):
+                lost.append(x)
+        p = Part(on, off, leg.dep, leg.arr, 0.0, miles, f'{" and ".join(lost)} {"is" if len(lost) == 1 else "are"} not among the leg\'s stops with a time' if lost else '')
+        if a is not None and a.arr:
+            p.dep, p.m0 = self.timing_time(leg, a.name, a.dep or a.arr), self.stop_miles(leg, a)
+        if b is not None and b.arr:
+            p.arr, p.m1 = self.timing_time(leg, b.name, b.arr), self.stop_miles(leg, b)
+        if p.dep and p.arr and p.arr < p.dep:
+            p.problem = p.problem or f'{off or leg.d.name} comes before {on or leg.o.name}'
+            p.dep, p.arr, p.m0, p.m1 = leg.dep, leg.arr, 0.0, miles
+        return p
+
+    def parts(self, leg: Leg) -> Dict[str, Part]:
+        """{name: Part} for everybody aboard, passenger or virtual, who doesn't ride the whole leg."""
+        def work():
+            got = {r['name']: split_part(f'x ({r.get("part")})')[1:] for r in self.virtual if r['leg_id'] == leg.leg_id and (r.get('part') or '').strip()}
+            got.update({p: ('', '') for p in self.people(leg)})
+            got.update(parse_parts(leg.passengers, self.aliases))
+            out = {n: self.make_part(leg, *x) for n, x in got.items() if any(x)}
+            return {n: p for n, p in out.items() if p.on or p.off}
+        if '(' not in (leg.passengers or '') and not any(r.get('part') for r in self.virtual if r['leg_id'] == leg.leg_id):
+            return {}
+        return self._memo('parts', (leg.leg_id, leg.passengers, leg.timing, leg.miles, leg.origin, leg.dest, leg.date), work)
+
+    def part(self, leg: Leg, name: str) -> Optional[Part]:
+        """The part of a leg somebody rides; None for the whole of it."""
+        return self.parts(leg).get(name)
+
+    def ride(self, leg: Leg, name: str):
+        """What somebody rides of a leg, to ask .dep and .arr of: his Part, or the leg."""
+        return self.parts(leg).get(name) or leg
+
+    def part_word(self, leg: Leg, name: str) -> str:
+        """'to Washington', for a label where there is little room; '' for the whole leg."""
+        p = self.parts(leg).get(name)
+        return part_text(*(self.stop_label(leg, x).split(',')[0] for x in (p.on, p.off))) if p else ''
+
+    def stop_label(self, leg: Optional[Leg], place: str) -> str:
+        """What the post calls a stop of a leg: the mask its Via waypoint wears, else the place itself."""
+        if leg is None or not place or ' as ' not in (leg.via or ''):
+            return place
+        return next((w.shown for w in leg.waypoints if w.shown and self._same_point(w.name, place)), place)
+
+    def ridden(self, leg: Leg, name: str) -> Tuple[float, int]:
+        """(miles, minutes) somebody rode of a leg."""
+        p = self.parts(leg).get(name)
+        if p is None:
+            return _num(leg.miles), leg.minutes
+        if not (p.dep and p.arr and leg.dep and leg.arr):
+            return p.miles, leg.minutes
+        mins = (p.arr - p.dep).total_seconds() / 60
+        if leg.minutes and leg.minutes < (leg.arr - leg.dep).total_seconds() / 60 - .5:        # the leg's time is its moving time: so is his
+            for q in leg.timing_points:
+                a, b = self.timing_time(leg, q.name, q.arr), self.timing_time(leg, q.name, q.dep or q.arr)
+                if a and b and not q.joined and a >= p.dep and b <= p.arr:
+                    mins -= (b - a).total_seconds() / 60
+        return p.miles, min(int(round(mins)), leg.minutes) if leg.minutes else int(round(mins))
+
+    def pax_miles(self, leg: Leg) -> float:
+        """Miles times the people who rode them: everybody aboard, virtual or not, for the part they rode. Porters are working, so they aren't in it."""
+        return sum(self.ridden(leg, p)[0] for p in self.aboard(leg) if not re.match(r'porter\b', p, re.I))
+
+    def together(self, leg: Leg, a: str, b: str) -> Optional[float]:
+        """Miles two people of a leg rode it together; None when one got off before the other got on."""
+        ps = self.parts(leg)
+        if a not in ps and b not in ps:
+            return _num(leg.miles)
+        x, y = ((p.m0, p.m1) if p else (0.0, _num(leg.miles)) for p in (ps.get(a), ps.get(b)))
+        lo, hi = max(x[0], y[0]), min(x[1], y[1])
+        return hi - lo if hi > lo else None
+
+    def set_part(self, leg_id: str, name: str, on: str = '', off: str = '', save: bool = True) -> None:
+        """Where somebody aboard gets on and off; '' for the leg's own end. A passenger's is in the manifest, a virtual person's in virtual_people.csv."""
+        if save:
+            self.refresh_if_changed()
+        leg = self.leg(leg_id)
+        on, off = '' if on and self._same_point(on, leg.o.name) else on.strip(), '' if off and self._same_point(off, leg.d.name) else off.strip()
+        for x in (on, off):
+            q = self.leg_stop(leg, x) if x else None
+            if x and (q is None or q.arr is None):
+                raise ValueError(f'{x} isn\'t a stop of this leg with a time.')
+        p = self.make_part(leg, on, off)
+        if p.problem or (p.dep and p.arr and p.arr <= p.dep):
+            raise ValueError(f'{off or leg.d.name} doesn\'t come after {on or leg.o.name}.')
+        if name in self.people(leg):
+            parts = {**parse_parts(leg.passengers, self.aliases), name: (on, off)}
+            leg.passengers = build_manifest(self.people(leg), parts) + (' et al' if re.search(r'\bet\s+al\.?\s*$', leg.passengers or '') else '')
+            if save:
+                self.save(f'edit {leg_id}')
+            return
+        if name not in self.virtual_people(leg_id):
+            raise ValueError(f'{name} isn\'t on this leg.')
+        for r in self.virtual:
+            if r['leg_id'] == leg_id and r['name'] == name:
+                r['part'] = part_text(on, off)
+        if save:
+            self.save_virtual()
+
+    def add_stop(self, leg_id: str, name: str, arr: str, dep: str = '', miles: Optional[float] = None, save: bool = True) -> None:
+        """A stop on the way ('HHMM' each), among the leg's timing points in order, or new times for one it has."""
+        if save:
+            self.refresh_if_changed()
+        leg = self.leg(leg_id)
+        a, d = _hm(arr), _hm(dep)
+        if a is None or not (name or '').strip():
+            raise ValueError('A stop needs a place and the time it arrives, as 1752.')
+        new = self.infer_timing(leg, [(name.strip(), a, d)])[0]
+        at = lambda q: self.timing_time(leg, q.name, q.arr) or leg.arr
+        t = at(new)
+        if leg.dep and leg.arr and not leg.dep <= t <= leg.arr:
+            raise ValueError(f'{name} at {arr} isn\'t between the leg\'s departure and arrival.')
+        if miles is not None:
+            new.miles = round(float(miles), 1)
+        pts = [q for q in leg.timing_points if not self._same_point(q.name, new.name)]
+        n = next((i for i, q in enumerate(pts) if q.arr and at(q) > t), len(pts))
+        leg.timing = render_timing(pts[:n] + [new] + pts[n:])
+        if save:
+            self.save(f'edit {leg_id}')
 
     def _memo_dict(self) -> Dict:
         """Results worked out from the log, kept until it changes: any save, reload or edit bumps _version or
@@ -1417,6 +1899,10 @@ class Log:
                 seen.setdefault(f'{r["city"]}, {r["state"]}', None)
         return list(seen)
 
+    def mask_suggestions(self) -> List[str]:
+        """The names waypoints have been shown as before, latest first."""
+        return list(dict.fromkeys(w.shown for l in reversed(self.legs) for w in l.waypoints if w.shown))
+
     def services(self) -> List[str]:
         s: Dict[str, None] = {}
         for l in reversed(self.legs):
@@ -1441,6 +1927,20 @@ class Log:
                 raise KeyError(f'Unknown field {k}')
             setattr(leg, k, str(v))
         self.save(f'edit {leg_id}')
+        return leg
+
+    def autosave_leg(self, leg_id: str, changes: Dict[str, str], first: bool = False) -> Leg:
+        """Save what has changed on a leg while it is being edited (owner, 24 Dec 2026). Only the first save of a sitting
+        (first, or after any other save) puts a copy in history, so "Undo last save" takes back the whole sitting."""
+        self.refresh_if_changed()
+        leg = self.leg(leg_id)
+        for k, v in changes.items():
+            if k not in COLUMNS or k == 'leg_id':
+                raise KeyError(f'Unknown field {k}')
+            setattr(leg, k, str(v))
+        again = not first and getattr(self, '_autosaved', None) == (leg_id, self._stamp)
+        self.save(f'edit {leg_id}', keep=not again)
+        self._autosaved = (leg_id, self._stamp)
         return leg
 
     def delete_leg(self, leg_id: str, prune_rooms: bool = False):
@@ -1518,6 +2018,9 @@ class Log:
                 last[p] = b
                 if a is None or a.arr is None:
                     continue
+                x, y = self.part(a, p), self.part(b, p)
+                if (x and x.off) or (y and y.on):          # off before the end, or on after the start: not aboard in between
+                    continue
                 key = (a.leg_id, b.leg_id)
                 gap = (b.dep - a.arr).total_seconds() / 60
                 if not (AUTO_LAYOVER_MIN <= gap <= CANDIDATE_MAX) and key not in ov:
@@ -1574,11 +2077,9 @@ class Log:
                     s['real_legs'] += 1
                 else:
                     s['virtual_legs'] += 1
-                try:
-                    s['miles'] += float(l.miles or 0)
-                except ValueError:
-                    pass
-                s['transit'] += l.minutes
+                mi, mins = self.ridden(l, p)
+                s['miles'] += mi
+                s['transit'] += mins
         for lay in self.layovers(include_virtual=include_virtual):
             for p in lay.credited:
                 if p in stats:
@@ -1642,25 +2143,96 @@ class Log:
         base = strip_nickname(name)
         return f'{base} {suf}' if suf else base
 
-    def show_manifest(self, names: List[str], legal: bool = False, pets: bool = True) -> str:
+    def _stop_clock(self, leg: Optional[Leg], place: str, which: str) -> str:
+        """'2030' or '1956 +1' for a stop on `leg` (which='on': departure time, which='off': arrival time); '' if unknown."""
+        if leg is None or not place:
+            return ''
+        q = self.leg_stop(leg, place)
+        if q is None or q.arr is None:
+            return ''
+        t = (q.dep or q.arr) if which == 'on' else q.arr
+        if not t:
+            return ''
+        return f'{t[0]:02d}{t[1]:02d}' + (f' +{t[2]}' if t[2] else '')
+
+    def _part_label(self, on: str, off: str, leg: Optional[Leg] = None) -> str:
+        """('Atlanta, GA', '') -> 'from Atlanta 2030'; ('', 'Atlanta, GA') -> 'to Atlanta 2030' (times from `leg`)."""
+        short = lambda s: s.split(',')[0].strip()
+        bits = []
+        if on:
+            t = self._stop_clock(leg, on, 'on')
+            bits.append(f'from {short(self.stop_label(leg, on))}' + (f' {t}' if t else ''))
+        if off:
+            t = self._stop_clock(leg, off, 'off')
+            bits.append(f'to {short(self.stop_label(leg, off))}' + (f' {t}' if t else ''))
+        return ' '.join(bits)
+
+    def show_manifest(self, names: List[str], legal: bool = False, pets: bool = True,
+                      parts: Optional[Dict[str, Tuple[str, str]]] = None, leg: Optional[Leg] = None) -> str:
         """Names (in the order given) shown as a manifest, grouped by surname. Someone alone in their surname is shown
         with single_name (George Pace IV), family members by first name only ('Judith & George Pace': no suffix).
-        legal=True: nicknames dropped and legal names used (the PV form); pets=False: pets left out."""
+        legal=True: nicknames dropped and legal names used (the PV form); pets=False: pets left out.
+        parts: as build_manifest's; when anyone rides only part of the leg, people are grouped by where they get on/off
+        and joined with ' | ', with the place and its get-on/get-off time (from `leg`) in brackets."""
         names = [n for n in names if pets or not self.is_pet(n)]
         if not names:
             return 'EMPTY'
-        groups: Dict[str, List[str]] = {}
+        family: Dict[str, int] = {}
         for n in names:
-            groups.setdefault(_surname_split(strip_nickname(n) if legal else n)[1], []).append(n)
-        parts = []
-        for surname, members in groups.items():
-            if len(members) == 1:
-                n = members[0]
-                parts.append(self.legal_name(n) if legal else self.single_name(n))
-                continue
-            givens = [_surname_split(strip_nickname(n) if legal else n)[0] for n in members]
-            parts.append(f'{", ".join(g for g in givens[:-1] if g)} & {givens[-1]} {surname}'.strip())
-        return '; '.join(parts)
+            surname = _surname_split(strip_nickname(n) if legal else n)[1]
+            family[surname] = family.get(surname, 0) + 1
+
+        def fmt_group(members_all: List[str]) -> str:
+            groups: Dict[str, List[str]] = {}
+            for n in members_all:
+                surname = _surname_split(strip_nickname(n) if legal else n)[1]
+                groups.setdefault(surname, []).append(n)
+            out = []
+            for surname, members in groups.items():
+                if len(members) == 1:
+                    n = members[0]
+                    who = self.legal_name(n) if legal else self.single_name(n) if family[surname] == 1 else n
+                else:
+                    givens = [_surname_split(strip_nickname(n) if legal else n)[0] for n in members]
+                    who = f'{", ".join(g for g in givens[:-1] if g)} & {givens[-1]} {surname}'.strip()
+                out.append(who)
+            return '; '.join(out)
+
+        p_map = parts or {}
+        if not any(any(p_map.get(n, ('', ''))) for n in names):
+            return fmt_group(names)
+
+        def canon(place: str, edge: str) -> str:
+            if not place:
+                return ''
+            if leg is not None:
+                if self._same_point(place, edge):
+                    return ''
+                q = self.leg_stop(leg, place)
+                if q is not None:
+                    return q.name
+            return place.strip()
+
+        buckets: Dict[Tuple[str, str], List[str]] = {}
+        for n in names:
+            on, off = p_map.get(n, ('', ''))
+            buckets.setdefault((canon(on, leg.o.name if leg else ''), canon(off, leg.d.name if leg else '')), []).append(n)
+
+        def sort_key(kv):
+            (on, off), _ms = kv
+            if not on and not off:
+                return (-1.0, -1, 0.0)
+            if leg is not None:
+                p = self.make_part(leg, on, off)
+                return (p.m1 if not on else p.m0, 0 if not on else 1, p.m1)
+            return (0.0 if not on else 1.0, 0 if not on else 1, 0.0)
+
+        sections = []
+        for (on, off), members in sorted(buckets.items(), key=sort_key):
+            who = fmt_group(members)
+            tag = self._part_label(on, off, leg)
+            sections.append(f'{who} ({tag})' if tag else who)
+        return ' | '.join(sections)
 
     # -------- ages (birth and death dates live in the family tree, family_tree.json)
     def family_people(self) -> Dict[str, Dict]:
@@ -1819,6 +2391,32 @@ class Log:
         fam = sorted(n for n in self.family_people() if n not in seen)
         return board + extra_t + fam
 
+    THREAD_MILES = 500          # what a thread in common counts for in the closeness index until the owner says otherwise (config "thread_miles")
+
+    @property
+    def thread_miles(self) -> int:
+        got = self.config.get('thread_miles')
+        return got if isinstance(got, (int, float)) and not isinstance(got, bool) and got >= 0 else self.THREAD_MILES
+
+    def set_thread_miles(self, miles) -> str:
+        try:
+            n = int(round(float(str(miles).replace(',', '').strip())))
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError('Miles as a number, please: 500, say.')
+        if not 0 <= n <= 100000:
+            raise ValueError('Between 0 and 100,000 miles, please.')
+        if n != self.thread_miles:
+            self.config['thread_miles'] = n
+            self.save_config(notify=False)              # no _notify: nothing but the closeness list goes by it
+        return f'A thread in common counts as {n:,} miles.' if n else 'Threads in common don\'t count.'
+
+    @property
+    def ENTOURAGE(self) -> str:
+        n = self.thread_miles
+        return ((f'Ranked by miles together, plus {n:,} for each thread in common; each is marked down when it is a small part of the other '
+                 'person\'s own miles or threads.' if n else 'Ranked by miles together, marked down when they are a small part of the other person\'s own miles.')
+                + ' The top one is 100; the percentage is how much of their own miles it is.')
+
     def person_entourage(self, name: str) -> Dict:
         """Cross-dataset social & family picture for `name`: rides together (legs, miles), shared rooms
         (nights, most common room), shared threads, and direct family_tree.json links."""
@@ -1829,13 +2427,31 @@ class Log:
             ppl = self.people(l)
             if who not in ppl:
                 continue
-            mi = _num(l.miles)
             for other in set(ppl):
-                if other != who:
+                mi = self.together(l, who, other) if other != who else None
+                if mi is not None:
                     ride_legs[other] = ride_legs.get(other, 0) + 1
                     ride_miles[other] = ride_miles.get(other, 0.0) + mi
-        companions = sorted(((o, ride_legs[o], round(ride_miles[o])) for o in ride_legs),
-                            key=lambda x: (-x[1], -x[2], x[0]))
+        th_counts: Dict[str, int] = {}          # shared threads, and everybody's own
+        th_own: Dict[str, int] = {}
+        for t in self.threads:
+            ppl = set(self.thread_people(t))
+            for other in ppl:
+                th_own[other] = th_own.get(other, 0) + 1
+                if other != who and who in ppl:
+                    th_counts[other] = th_counts.get(other, 0) + 1
+        co_threads = sorted(th_counts.items(), key=lambda x: (-x[1], x[0]))
+        # ranked by the miles together, marked down by the square root of how much of the other's own riding they are (owner, 27 Dec 2026)
+        own = {r['name']: r['miles'] for r in self.leaderboard()}
+        share = {o: min(1.0, mi / own[o]) if own.get(o) else 0.0 for o, mi in ride_miles.items()}
+        # threads in common count as `thread_miles` each, marked down the same way (owner, the same day)
+        score = {o: ride_miles.get(o, 0.0) * share.get(o, 0.0) ** 0.5
+                 + self.thread_miles * th_counts.get(o, 0) * (th_counts.get(o, 0) / th_own.get(o, 1)) ** 0.5 for o in {**ride_legs, **th_counts}}
+        most = max(score.values(), default=0.0)
+        order = sorted(score, key=lambda o: (-score[o], -ride_miles.get(o, 0), -ride_legs.get(o, 0), o))
+        ranked = [{'rank': i, 'name': o, 'legs': ride_legs.get(o, 0), 'miles': round(ride_miles.get(o, 0)), 'share': share.get(o, 0.0),
+                   'threads': th_counts.get(o, 0), 'index': round(100 * score[o] / most) if most else 0} for i, o in enumerate(order, 1)]
+        companions = [(r['name'], r['legs'], r['miles']) for r in ranked if r['legs']]
 
         # shared rooms (same leg, same car, same room in rooms.csv; skip orphaned deleted legs)
         valid_ids = {l.leg_id for l in self.legs}
@@ -1857,17 +2473,6 @@ class Log:
             top_c, top_r = max(rm_spots[other].items(), key=lambda kv: kv[1])[0]
             roommates.append((other, n, f'{self.car_name(top_c)} {top_r}'))
 
-        # shared threads
-        th_counts: Dict[str, int] = {}
-        for t in self.threads:
-            ppl = self.thread_people(t)
-            if who not in ppl:
-                continue
-            for other in set(ppl):
-                if other != who:
-                    th_counts[other] = th_counts.get(other, 0) + 1
-        co_threads = sorted(th_counts.items(), key=lambda x: (-x[1], x[0]))
-
         info = self.family_people().get(who) or {}
         return {
             'name': who,
@@ -1875,6 +2480,7 @@ class Log:
             'died': (info.get('died') or '').strip(),
             'age_now': self.age(who),
             'companions': companions,
+            'ranked': ranked,
             'roommates': roommates,
             'co_threads': co_threads,
             'family': self.family_relations(who),
@@ -1907,6 +2513,7 @@ class Log:
             except Exception:
                 d = None
             mins = (l.o.time[0] * 60 + l.o.time[1]) if l.o.time else 0
+            q = self.part(l, who)
             rm = room_by_leg.get(l.leg_id)
             rm_text = f'{self.car_name(rm[0])} {rm[1]}' if rm else ''
             rm_mates = rm[2] if rm else []
@@ -1914,11 +2521,11 @@ class Log:
                 'kind': 'leg', 'id': l.leg_id, 'date': l.date, 'date_obj': d,
                 'sort': _date_key(d, mins, 1),
                 'age': self.age(who, on=d) if d else None,
-                'title': f'{l.o.name} → {l.d.name}',
+                'title': '{} → {}'.format(*((q.on or l.o.name, q.off or l.d.name) if q else (l.o.name, l.d.name))),
                 'subtitle': l.service,
-                'detail': f'{fmt_miles(l.miles)} mi · {l.duration} · {self.consist_code(l)}',
+                'detail': f'{fmt_miles(self.ridden(l, who)[0]) if q else fmt_miles(l.miles)} mi · {fmt_duration(self.ridden(l, who)[1]) if q else l.duration} · {self.consist_code(l)}',
                 'room': rm_text, 'roommates': rm_mates,
-                'others': [p for p in ppl if p != who],
+                'others': [p for p in ppl if p != who and self.together(l, who, p) is not None],
                 'hidden': l.is_hidden,
             })
 
@@ -1934,7 +2541,7 @@ class Log:
                 'sort': _date_key(d, mins, 2),
                 'age': self.age(who, on=d) if d else None,
                 'title': f'Layover at {self.place_label(lay.location)}',
-                'subtitle': f'{fmt_duration(lay.minutes)} ({lay.from_leg} → {lay.to_leg})',
+                'subtitle': f'{fmt_duration(lay.minutes)} ({self.no(lay.from_leg)} → {self.no(lay.to_leg)})',
                 'detail': '', 'room': '', 'roommates': [],
                 'others': [p for p in lay.credited if p != who],
             })
@@ -1951,9 +2558,9 @@ class Log:
             dstr = t.date or (fmt_date(d) if d else '')
             sub_bits = []
             if t.kind == 'leg' and t.leg_id:
-                sub_bits.append(f'during {t.leg_id}')
+                sub_bits.append(f'during {self.no(t.leg_id)}')
             elif t.layover:
-                sub_bits.append(f'layover {t.layover.replace("->", "→")}')
+                sub_bits.append(self.say(f'layover {t.layover.replace("->", "→")}'))
             if t.location:
                 sub_bits.append(t.location)
             if t.status and t.status != 'complete':
@@ -2054,7 +2661,8 @@ class Log:
             return None
         return age_on(self.birth(name), on)
 
-    def ordered_manifest(self, manifest: str, legal: bool = False, pets: bool = True) -> str:
+    def ordered_manifest(self, manifest: str, legal: bool = False, pets: bool = True,
+                         leg: Optional[Leg] = None) -> str:
         """'Ava Kuczynski; Judith & George Pace' -> 'Judith & George Pace; Ava Kuczynski' (keeps 'et al'), for SHOWING:
         'George Pace; Aidan Sullivan' -> 'George Pace IV; Aidan Sullivan' (show_manifest)."""
         raw = (manifest or '').strip()
@@ -2064,7 +2672,36 @@ class Log:
         if not names:
             return raw
         et_al = ' et al' if re.search(r'\bet\s+al\.?\s*$', raw) else ''
-        return self.show_manifest(self.order_names(names), legal=legal, pets=pets) + et_al
+        out = self.show_manifest(self.order_names(names), legal=legal, pets=pets,
+                                 parts=parse_parts(raw, self.aliases), leg=leg)
+        if et_al:
+            if ' | ' in out and not out.split(' | ', 1)[0].endswith(')'):
+                head, tail = out.split(' | ', 1)
+                return f'{head}{et_al} | {tail}'
+            return out + et_al
+        return out
+
+    def _leg_manifest(self, leg: Leg) -> str:
+        """Rendered manifest for a leg (honouring sort_passengers while still grouping partial-leg riders)."""
+        if self.config.get('sort_passengers', True):
+            return self.ordered_manifest(leg.passengers, leg=leg)
+        raw = (leg.passengers or '').strip()
+        if not raw or raw.upper() == 'EMPTY':
+            return 'EMPTY'
+        parts = parse_parts(raw, self.aliases)
+        if not parts:
+            return raw
+        names = parse_passengers(raw, self.aliases)
+        if not names:
+            return raw
+        et_al = ' et al' if re.search(r'\bet\s+al\.?\s*$', raw) else ''
+        out = self.show_manifest(names, parts=parts, leg=leg)
+        if et_al:
+            if ' | ' in out and not out.split(' | ', 1)[0].endswith(')'):
+                head, tail = out.split(' | ', 1)
+                return f'{head}{et_al} | {tail}'
+            return out + et_al
+        return out
 
     # -------- cars
     def car_name(self, code: str) -> str:
@@ -2369,6 +3006,10 @@ class Log:
                 dep = (d[0], d[1], dd)
                 prev = dt_
             out.append(TimingPoint(name, arr, dep))
+        for q in out:                                      # what the clock times don't say stays with its place
+            was = next((p for p in leg.timing_points if self._same_point(p.name, q.name)), None)
+            if was is not None:
+                q.miles, q.joined = was.miles, was.joined
         return out
 
     def _same_point(self, a: str, b: str) -> bool:
@@ -2406,6 +3047,8 @@ class Log:
             if r['dwell'] is not None:
                 if r['dwell'] < 0:
                     problems.append(f'{r["name"]}: leaves before it arrives')
+                elif r['point'].joined:                    # legs made one: the stop is moving time (owner, 26 Dec 2026)
+                    moving += r['dwell']
                 else:
                     dwell += r['dwell']
             nxt = r['dep'] if r['kind'] != 'dest' else None
@@ -2441,17 +3084,19 @@ class Log:
         places: Dict[str, int] = {}
         for l in legs:
             for p in self.people(l):
-                if p != name:
+                if p != name and self.together(l, name, p) is not None:
                     mates[p] = mates.get(p, 0) + 1
             for code in self.cars_of(l):
-                car_miles[code] = car_miles.get(code, 0) + _num(l.miles)
-            for pl in (l.o.name, l.d.name):
+                car_miles[code] = car_miles.get(code, 0) + self.ridden(l, name)[0]
+            q = self.part(l, name)
+            for pl in ((q and q.on) or l.o.name, (q and q.off) or l.d.name):
                 places[self.place_label(pl)] = places.get(self.place_label(pl), 0) + 1
         last = legs[-1] if legs else None
+        end = self.part(last, name) if last else None
         return {
             'name': name, 'board': board.get(name, {}), 'legs': legs,
             'first': legs[0] if legs else None, 'last': last,
-            'last_seen': (last.d.name, fmt_date(last.arr.date()) if last.arr else last.date) if last else None,
+            'last_seen': ((end and end.off) or last.d.name, fmt_date((end or last).arr.date()) if last.arr else last.date) if last else None,
             'companions': sorted(mates.items(), key=lambda kv: -kv[1]),
             'car_miles': sorted(car_miles.items(), key=lambda kv: -kv[1]),
             'places': sorted(((k, v) for k, v in places.items() if k in self.notable_places()), key=lambda kv: -kv[1]),
@@ -2635,7 +3280,8 @@ class Log:
         """A trip: the legs (and the layovers between them) from leaving Philadelphia or Washington until the
         cars get back to either. Each car's legs chain together until it reaches home; cars sharing legs
         share the trip."""
-        key = (self._version, tuple((n['name'], n['legs']) for n in self.trip_names))
+        key = (self._version, tuple((n['name'], n['legs']) for n in self.trip_names), tuple(sorted((self.config.get('trip_joins') or {}).items())),
+               self.config.get('trip_join_hours'))
         if getattr(self, '_trip_key', None) == key:
             return self._trip_cache
         parent = {l.leg_id: l.leg_id for l in self.legs}
@@ -2655,6 +3301,7 @@ class Log:
         groups: Dict[str, List[Leg]] = {}
         for l in self.legs:
             groups.setdefault(find(l.leg_id), []).append(l)
+        groups, main_of, carried, before = self._carried_on(*self._no_switch_trips(*self._untangled(groups)))
         changes = self.mid_trip_changes()
         trips = []
         for legs in sorted(groups.values(), key=lambda g: (g[0].dep or datetime.max.replace(tzinfo=timezone.utc))):
@@ -2684,15 +3331,19 @@ class Log:
                 'mph': miles / (moving / 60) if moving else None,
                 'from_home': self.is_home(first.o.name), 'to_home': self.is_home(last.d.name),
                 'changes': [c for c in changes if c['to_leg'] in ids or c['from_leg'] in ids],
+                'carried': carried.get(first.leg_id, []), 'before': before.get(first.leg_id, ''),
             })
+        number = {l.leg_id: i for i, t in enumerate(trips) for l in t['legs']}
+        for t in trips:                                    # 'of': the trip its cars came from or went on in (index), None for most
+            t['of'] = number.get(main_of.get(t['first'].leg_id))
         # names stick to the trip that still holds most of the legs they were given to
         claims = []
         for n in self.trip_names:
             ids = {x for x in n['legs'].split(';') if x}
             for ti, t in enumerate(trips):
                 overlap = len(ids & {l.leg_id for l in t['legs']})
-                if overlap:
-                    claims.append((overlap, ti, n['name']))
+                if overlap:                      # a trip with another joined to it keeps its own name, however long the other
+                    claims.append((overlap + (1000 if t['carried'] and t['first'].leg_id in ids else 0), ti, n['name']))
         taken_trips, taken_names = set(), set()
         for overlap, ti, name in sorted(claims, reverse=True):
             if ti in taken_trips or name in taken_names:
@@ -2700,14 +3351,191 @@ class Log:
             trips[ti]['name'] = name
             taken_trips.add(ti)
             taken_names.add(name)
-        self._orphan_trip_names = [n['name'] for n in self.trip_names if n['name'] not in taken_names]
+        moves = {l.leg_id for l in self.legs if self.leg_kind(l) != 'L'}        # the name of a trip that was only a switching move
+        self._orphan_trip_names = [n['name'] for n in self.trip_names if n['name'] not in taken_names
+                                   and not {x for x in n['legs'].split(';') if x} <= moves
+                                   and not any({x for x in n['legs'].split(';') if x} <= {l.leg_id for l in t['legs']} for t in trips if t['carried'])]
         for i, t in enumerate(trips, 1):
             t['id'] = f'T{i:02d}'
             t.setdefault('name', '')
             t['status'] = ('complete' if t['from_home'] and t['to_home'] else
                            'under way' if t['from_home'] else 'started away from home')
+            if t['of'] is not None and t['status'] != 'complete':        # its cars went on in the trip it was split from, or came from it
+                t['status'] = f'{"joined" if t["from_home"] else "left"} T{t["of"] + 1:02d}'
         self._trip_cache, self._trip_key = trips, key
         return trips
+
+    def _carried_on(self, groups: Dict[str, List[Leg]], main_of: Dict[str, str]):
+        """A run straight from one home city to the other, setting off soon after a trip got back, is the end of that trip and not one
+        of its own (owner, 25 Dec 2026, on the ride to Philadelphia 49 minutes after Cincinnati to Washington). It has to have
+        one of the same cars and people, and to leave within config "trip_join_hours" (4). By hand: config "trip_joins",
+        {first leg: 'yes' | 'no'}, for any trip that starts where the one before it ended.
+        Returns the groups, main_of, {first leg of a trip: [first leg of each part joined to it]} and {first leg of a trip:
+        first leg of the trip it could carry on from}."""
+        hand, hours = self.config.get('trip_joins') or {}, float(self.config.get('trip_join_hours', 4))
+        order = {l.leg_id: i for i, l in enumerate(self.legs)}
+        out: List[List[Leg]] = []
+        carried: Dict[str, List[str]] = {}
+        before: Dict[str, str] = {}
+        self._trip_auto: Dict[str, bool] = {}
+        for g in sorted(groups.values(), key=lambda g: order[g[0].leg_id]):
+            real = [l for l in g if self.leg_kind(l) == 'L'] or g
+            f, prev = real[0], None
+            for r in out:
+                z = max((l for l in r if self.leg_kind(l) == 'L' and l.arr), key=lambda l: l.arr, default=None)
+                if z is not None and f.dep and z.arr <= f.dep and set(self.cars_of(z)) & set(self.cars_of(f)) and self.city_of(z.d.name) == self.city_of(f.o.name) \
+                        and (prev is None or z.arr > prev[0].arr):
+                    prev = (z, r)
+            auto = bool(prev) and g[0].leg_id not in main_of and self.city_of(f.o.name) != self.city_of(real[-1].d.name) \
+                and all(self.is_home(x) for l in real for x in (l.o.name, l.d.name)) \
+                and (f.dep - prev[0].arr).total_seconds() <= hours * 3600 and bool(set(self.people(prev[0])) & set(self.people(f)))
+            self._trip_auto[f.leg_id] = auto
+            if prev and (hand.get(f.leg_id) == 'yes' if hand.get(f.leg_id) else auto):
+                carried.setdefault(prev[1][0].leg_id, []).append(f.leg_id)
+                main_of.pop(g[0].leg_id, None)
+                prev[1].extend(g)
+                prev[1].sort(key=lambda l: order[l.leg_id])
+                continue
+            if prev and (f.dep - prev[0].arr).total_seconds() <= 86400:        # worth offering
+                before[g[0].leg_id] = prev[1][0].leg_id
+            out.append(g)
+        return {g[0].leg_id: g for g in out}, main_of, carried, before
+
+    def set_trip_join(self, leg_id: str, join: bool):
+        """Whether the trip starting with this leg (its first that isn't a switch) is the rest of the trip before it."""
+        self.refresh_if_changed()
+        self.trips()
+        d = dict(self.config.get('trip_joins') or {})
+        if bool(join) == self._trip_auto.get(leg_id, False):
+            d.pop(leg_id, None)
+        else:
+            d[leg_id] = 'yes' if join else 'no'
+        self.config['trip_joins'] = d
+        self.save_config()
+
+    def trip_joins(self, t: Dict) -> Dict:
+        """For the trip pages: {'parts': [{'leg', 'text'}] joined to this trip, 'before': {'leg', 'label'} it could be joined to, or None}."""
+        name = lambda i: f'{self.no(i)} {self.leg(i).o.name} → {self.leg(i).d.name}'
+        first = next((l for l in t['legs'] if self.leg_kind(l) == 'L'), t['first']).leg_id
+        b = self.trip_of(t['before']) if t.get('before') else None
+        return {'parts': [{'leg': i, 'text': name(i)} for i in t.get('carried', [])], 'before': {'leg': first, 'label': self.trip_label(b)} if b else None}
+
+    def _no_switch_trips(self, groups: Dict[str, List[Leg]], main_of: Dict[str, str]) -> Tuple[Dict[str, List[Leg]], Dict[str, str]]:
+        """Short switches and Barn shuttles never make a trip of their own (owner, 25 Dec 2026). A group of nothing else joins the
+        trip nearest in time that has one of its cars, the one they leave on next if two are as near; with none within a day,
+        those legs are in no trip."""
+        real = [g for g in groups.values() if any(self.leg_kind(l) == 'L' for l in g)]
+        gone = [g for g in groups.values() if not any(self.leg_kind(l) == 'L' for l in g)]
+        if not gone:
+            return groups, main_of
+        first = {id(g): g[0].leg_id for g in real}
+        joined: List[Tuple[List[Leg], List[Leg]]] = []
+        for g in gone:
+            cars, best = {c for l in g for c in self.cars_of(l)}, None
+            if g[0].dep is None or g[-1].arr is None:
+                continue
+            for r in real:
+                for l in r:
+                    if l.dep is None or l.arr is None or not cars & set(self.cars_of(l)):
+                        continue
+                    before = l.dep < g[0].dep
+                    gap = max(0.0, ((g[0].dep - l.arr) if before else (l.dep - g[-1].arr)).total_seconds())
+                    if gap <= 86400 and (best is None or (gap, before) < best[:2]):
+                        best = (gap, before, r)
+            if best:
+                joined.append((best[2], g))
+        order = {l.leg_id: i for i, l in enumerate(self.legs)}
+        for r, g in joined:
+            r += g
+            r.sort(key=lambda l: order[l.leg_id])
+        return {r[0].leg_id: r for r in real}, {r[0].leg_id: main_of[first[id(r)]] for r in real if first[id(r)] in main_of}
+
+    def _untangled(self, groups: Dict[str, List[Leg]]) -> Tuple[Dict[str, List[Leg]], Dict[str, str]]:
+        """Trips whose cars were swapped on the way, taken apart (owner, 24 Dec 2026: RC and LF met in New York, LRF went on, C went
+        home). Where a group's legs branch (cars of one leg go on in two, or of two in one), the trip is the one of the person
+        with the most miles in it: their legs, and the cars' moves between them without passengers. The other legs make trips of
+        their own, taken apart the same way. Returns the groups and, for the first leg of each split off, a leg of the main one."""
+        links, main_of, out = self.barn_links(), {}, {}
+        ever: Dict[str, float] = {}
+        for l in self.legs:
+            for p in self.people(l):
+                ever[p] = ever.get(p, 0.0) + self.ridden(l, p)[0]
+        nxt: Dict[str, set] = {}
+        prv: Dict[str, set] = {}
+        for legs in self.car_tracks().values():
+            legs = [l for l in legs if l.leg_id not in links]
+            for a, b in zip(legs, legs[1:]):
+                if not self.is_home(a.d.name):
+                    nxt.setdefault(a.leg_id, set()).add(b.leg_id)
+                    prv.setdefault(b.leg_id, set()).add(a.leg_id)
+
+        def pull(legs: List[Leg]) -> List[List[Leg]]:
+            ids = {l.leg_id for l in legs}
+            go = {i: nxt.get(i, set()) & ids for i in ids}
+            come = {i: prv.get(i, set()) & ids for i in ids}
+            if all(len(go[i]) <= 1 and len(come[i]) <= 1 for i in ids):
+                return [legs]
+            miles: Dict[str, float] = {}
+            for l in legs:
+                for p in self.people(l):
+                    miles[p] = miles.get(p, 0.0) + self.ridden(l, p)[0]
+            if not miles:
+                return [legs]
+            lead = min(miles, key=lambda p: (-miles[p], -ever.get(p, 0.0), p))          # (ranks() would go round in circles)
+            main = [l for l in legs if lead in self.people(l)]
+            by = {l.leg_id: l for l in legs}
+
+            def clear(l):                                   # doesn't run while the main one does
+                return all(l.dep is None or l.arr is None or m.dep is None or m.arr is None or l.arr <= m.dep or m.arr <= l.dep for m in main)
+            grew = True
+            while grew:                                     # moves without the lead: between two of theirs, or the same cars on or before
+                grew = False
+                have = {l.leg_id for l in main}
+                for l in legs:
+                    if l.leg_id in have or not clear(l):
+                        continue
+                    a, b = come[l.leg_id], go[l.leg_id]
+                    same = lambda i: set(self.cars_of(by[i])) == set(self.cars_of(l))
+                    if (a and b and a <= have and b <= have) or (not b and len(a) == 1 and a <= have and same(next(iter(a)))) \
+                            or (not a and len(b) == 1 and b <= have and same(next(iter(b)))):
+                        main.append(l)
+                        grew = True
+                        break
+            have = {l.leg_id for l in main}
+            rest = [l for l in legs if l.leg_id not in have]
+            parts, seen = [[l for l in legs if l.leg_id in have]], set()
+            for l in rest:
+                if l.leg_id in seen:
+                    continue
+                bunch, todo = set(), [l.leg_id]
+                while todo:
+                    i = todo.pop()
+                    if i not in bunch:
+                        bunch.add(i)
+                        todo += [j for j in go[i] | come[i] if j not in have and j not in bunch]
+                seen |= bunch
+                part = [x for x in rest if x.leg_id in bunch]
+                for p in pull(part):
+                    main_of[p[0].leg_id] = parts[0][0].leg_id
+                    parts.append(p)
+            return parts
+        order = {l.leg_id: i for i, l in enumerate(self.legs)}
+        for key, legs in groups.items():
+            shuttles = [l for l in legs if l.leg_id in links]
+            parts = pull([l for l in legs if l.leg_id not in links]) if len(legs) > 2 else [legs]
+            if len(parts) == 1:
+                out[key] = legs
+                continue
+            for l in shuttles:                              # a Barn shuttle stays with its leg
+                home = next((p for p in parts if any(x.leg_id == links[l.leg_id] for x in p)), parts[0])
+                first = home[0].leg_id
+                home.append(l)
+                home.sort(key=lambda x: order[x.leg_id])
+                if first in main_of:
+                    main_of[home[0].leg_id] = main_of[first]
+            for p in parts:
+                out[p[0].leg_id] = p
+        return out, main_of
 
     def mid_trip_changes(self) -> List[Dict]:
         """Cars cut from or added to the consist somewhere other than a home station."""
@@ -2840,7 +3668,7 @@ class Log:
 
         lays = [l for l in self.layovers() if l.counts]
         add('Longest counted layover', [{'value': fmt_duration(l.minutes),
-                                         'detail': f'{l.arr.strftime("%m.%d.%y")} · {l.location} · {l.from_leg} → {l.to_leg}',
+                                         'detail': f'{l.arr.strftime("%m.%d.%y")} · {l.location} · {self.no(l.from_leg)} → {self.no(l.to_leg)}',
                                          'leg': l.to_leg} for l in sorted(lays, key=lambda l: -l.minutes)])
         stays = []
         for code, cl in self.car_tracks().items():
@@ -2885,14 +3713,16 @@ class Log:
 
     def consist_board(self, month: Optional[str] = None, ordered: bool = False) -> List[Dict]:
         """Consists ranked by hours running with them (leg durations) in a month ('2025-06'), or all months.
-        ordered=False treats FC and CF as the same consist."""
+        ordered=False: ABC and CBA are the same consist, ACB is another (owner, 25 Dec 2026; mirrored_consists)."""
         rows: Dict[str, Dict] = {}
+        way = {} if ordered else mirrored_consists((''.join(self.cars_of(l)), l.minutes) for l in self.legs
+                                                   if not month or l.date[6:8] + l.date[:2] == month[2:4] + month[5:7])
         for l in self.legs:
             d = parse_date(l.date)
             if month and f'{d.year}-{d.month:02d}' != month:
                 continue
             cars = self.cars_of(l)
-            key = ''.join(cars) if ordered else ''.join(sorted(cars))
+            key = way.get(''.join(cars), ''.join(cars))
             r = rows.setdefault(key, {'consist': key, 'names': ' + '.join(self.car_name(c) for c in key) if not ordered
                                       else ' › '.join(self.car_name(c) for c in key),
                                       'cars': len(cars), 'minutes': 0, 'legs': 0, 'miles': 0.0, 'assumed': 0})
@@ -3062,6 +3892,9 @@ class Log:
                         add('warn', l.leg_id, f'Waypoint studio: {e}', None, 'timing')
             # passengers
             ppl = self.people(l)
+            for n, q in self.parts(l).items():
+                if q.problem:
+                    add('warn', l.leg_id, f'{n} rides {q.text}, but {q.problem}')
             if len(ppl) != len(set(ppl)):
                 dup = sorted({p for p in ppl if ppl.count(p) > 1})
                 add('warn', l.leg_id, f'listed twice: {", ".join(dup)}')
@@ -3104,10 +3937,10 @@ class Log:
             for p in self.people(l):
                 by_person.setdefault(p, []).append(l)
         for p, pls in by_person.items():
-            pls.sort(key=lambda x: x.dep)
+            pls.sort(key=lambda x: self.ride(x, p).dep)
             for idx, a in enumerate(pls):
                 for b in pls[idx + 1:]:
-                    if b.dep >= a.arr:
+                    if self.ride(b, p).dep >= self.ride(a, p).arr:
                         break
                     add('error', b.leg_id, f'{p} is on {a.leg_id} ({a.o.name} → {a.d.name}) and {b.leg_id} '
                         f'({b.o.name} → {b.d.name}) at the same time')
@@ -3270,8 +4103,7 @@ class Log:
             tail += f' [{leg.consist}]'
         for fn in [f.strip() for f in re.split(r'[;,\s]+', leg.footnotes) if f.strip()]:
             tail += f'[{fn}]' if tail else f' [{fn}]'
-        pax = self.ordered_manifest(leg.passengers) if self.config.get('sort_passengers', True) else \
-            (leg.passengers.strip() or 'EMPTY')
+        pax = self._leg_manifest(leg)
         if consist_img and self.config.get('consist_images_in_trip_log', True):
             img = self.leg_consist_img(leg)
             if img:
@@ -3282,7 +4114,7 @@ class Log:
     def render_via(self, leg: Leg, linked: Optional[set] = None) -> str:
         """'Via Sandpoint, ID (1600), West Glacier, MT (1900) and St. Paul, MN (1300 +1)'"""
         linked = set() if linked is None else linked
-        parts = [self._link(w.render('origin'), 'place', linked, leg, 'via') for w in leg.waypoints if w.name]
+        parts = [self._link(w.public().render('origin'), 'place', linked, leg, 'via') for w in leg.waypoints if w.name]
         if not parts:
             return ''
         body = parts[0] if len(parts) == 1 else ', '.join(parts[:-1]) + ' and ' + parts[-1]
@@ -3297,6 +4129,9 @@ class Log:
 
     def _link(self, text: str, where: str, linked: set, leg: Leg, which: str = '') -> str:
         spans = []  # (start, end, url)
+        # a slimmer tracker (TRACKER_DIET): places lose their links, those linked elsewhere first
+        diet = getattr(linked, 'diet', 0) if where == 'place' else 0
+        earlier = getattr(linked, 'earlier', ()) if diet >= 2 else ()
         if where == 'place' and self.config.get('amtrak_station_links', 'every') != 'off':
             # any place with an Amtrak station is linked, on every leg (Amtrak or not)
             st = self.station_for(leg, which) if which in ('o', 'd') else match_station(Place.parse(text).name)
@@ -3308,6 +4143,8 @@ class Log:
                        and (e.get('where') or 'any') in ('any', 'place')]
                 url = own[0] if own else st['wiki_url']       # a link you set in links.csv wins
                 key = 'station:' + st['code']
+                if diet >= 3 or (diet and (key in linked or key in earlier)):
+                    return text
                 if self.config.get('amtrak_station_links', 'every') == 'every' or key not in linked:
                     linked.add(key)
                     return f'[URL={url}]{first}[/URL]' + text[len(first):]
@@ -3330,7 +4167,9 @@ class Log:
             key, url = entry['text'], entry['url']
             if not key or (entry.get('where') or 'any') not in ('any', where):
                 continue
-            if not every and key in linked:
+            if (not every or diet) and key in linked:
+                continue
+            if diet >= 3 or key in earlier:
                 continue
             m = re.search(r'(?<!\w)' + re.escape(key) + r'(?!\w)', text[:place_name_end])
             if not m:
@@ -3344,6 +4183,21 @@ class Log:
             out += text[pos:s] + f'[URL={url}]{text[s:e]}[/URL]'
             pos = e
         return out + text[pos:]
+
+    def places_linked_before(self, period_key: str) -> set:
+        """The stations, yards and other places the tracker posts of the periods before this one link."""
+        def work():
+            first = [k for k in period_key.split('+') if k][:1]
+            found: set = set()
+            for k, _label in self.available_tracker_periods():
+                if [k] == first:
+                    break
+                for l in self.tracker_timeline(k)['legs']:
+                    self._link(l.origin, 'place', found, l, 'o')
+                    self._link(l.dest, 'place', found, l, 'd')
+                    self.render_via(l, found)
+            return found
+        return self._memo('places_linked_before', (period_key,), work)
 
     def blocks_break(self) -> Dict[str, bool]:
         """leg_id -> True when a blank line goes before it.
@@ -4126,8 +4980,7 @@ class Log:
         if leg.consist:
             tail += f' [color={car_col}][{leg.consist}][/color]'
         # no footnotes in the tracker (owner, 2 Dec)
-        pax = self.ordered_manifest(leg.passengers) if self.config.get('sort_passengers', True) else \
-            (leg.passengers.strip() or 'EMPTY')
+        pax = self._leg_manifest(leg)
         if pax.upper() == 'EMPTY':
             pax_bb = '[color=#888888]EMPTY[/color]'
         else:
@@ -4135,17 +4988,97 @@ class Log:
         img = self.leg_consist_img(leg) if consist_img else ''
         if img:
             tail += ' ' + img
-        for nm in self.train_names(leg.service):
+        return self._tracker_line(leg.date, service, self.train_names(leg.service), f'{origin} to {dest}', pax_bb,
+                                  f'{fmt_miles(leg.miles)} mi | {leg.duration}{tail}')
+
+    def _tracker_line(self, date: str, service: str, names: List[str], route: str, pax_bb: str, tail: str) -> str:
+        """A tracker leg line from its parts, in the tracker's colours."""
+        svc_col = self.config.get('tracker_service_color') or '#5b9bd5'
+        pax_col = self.config.get('tracker_host_color') or '#daa520'
+        for nm in names:
             service = self._mark_text(service, nm, '\x01', '\x02')
         service = self._colour_links(service, svc_col)
         name_col = self.config.get('tracker_train_name_color') or DEFAULT_CONFIG['tracker_train_name_color']
         service = service.replace('\x01', f'[color={name_col}]').replace('\x02', '[/color]')
         loc_col = self.config.get('tracker_route_color') or DEFAULT_CONFIG['tracker_route_color']
-        route = self._colour_links(f'{origin} to {dest}', loc_col)
+        route = self._colour_links(route, loc_col)
         pax_bb = self._colour_links(pax_bb, pax_col)
-        return (f'{leg.date} | [color={svc_col}]{service}[/color] | '
-                f'[color={loc_col}]{route}[/color] | {pax_bb} | '
-                f'{fmt_miles(leg.miles)} mi | {leg.duration}{tail}')
+        return f'{date} | [color={svc_col}]{service}[/color] | [color={loc_col}]{route}[/color] | {pax_bb} | {tail}'
+
+    def tracker_can_combine(self, a: Leg, b: Leg) -> bool:
+        """May leg b share a's line in the slimmest tracker? The same consist, people aboard and operator, and b starts
+        where a ended, at most tracker_combine_hours (8) later (owner, 22 Dec 2026)."""
+        if a.arr is None or b.dep is None:
+            return False
+        gap = (b.dep - a.arr).total_seconds() / 3600
+        if not 0 <= gap <= float(self.config.get('tracker_combine_hours', 8) or 0):
+            return False
+        return (self.consist_code(a) == self.consist_code(b) and set(self.people(a)) == set(self.people(b)) and not parse_parts(a.passengers) and not parse_parts(b.passengers)
+                and self.operator_of(a) == self.operator_of(b)
+                and (self.city_of(a.d.name) == self.city_of(b.o.name)
+                     or same_place(a.d.name, b.o.name, self.config.get('same_place', []))))
+
+    def render_tracker_legs(self, legs: List[Leg], linked: Optional[set] = None, consist_img: bool = True) -> str:
+        """Several legs in a row as one tracker line: every train, each stop with its arrival and departure, the miles
+        and times added up. +1, +2... count from the first leg's date."""
+        first, last = legs[0], legs[-1]
+        if len(legs) == 1:
+            return self.render_tracker_leg(first, linked, consist_img)
+        linked = set() if linked is None else linked
+        car_col = self.config.get('tracker_car_color') or DEFAULT_CONFIG['tracker_car_color']
+        pax_col = self.config.get('tracker_host_color') or '#daa520'
+        day0 = parse_date(first.date)
+
+        def times(p: Place, leg: Leg) -> Tuple[str, str]:        # (car's, train's), days counted from the first leg
+            shift = (parse_date(leg.date) - day0).days
+            car, train = ((t[0], t[1], t[2] + shift) if t else None for t in (p.time, p.hold))
+            tok = lambda t: f'{t[0]:02d}{t[1]:02d}' + (f' +{t[2]}' if t[2] else '')
+            return tok(car) if car else '', f'{{{tok(train)}}}' if train else ''
+
+        def stop(name: str, arr: Tuple[str, str], dep: Tuple[str, str], suffix: str = '') -> str:
+            clock = '\u2013'.join(dict.fromkeys(x for x in (arr[0], dep[0]) if x))
+            bits = [name, arr[1], f'({clock})' if clock else '', dep[1]]
+            return ' '.join(x for x in bits if x) + (f' {suffix.strip()}' if suffix.strip() else '')
+
+        none = ('', '')
+        route = [stop(first.o.name, none, times(first.o, first), first.o.suffix)]
+        for i, l in enumerate(legs):
+            nxt = legs[i + 1] if i + 1 < len(legs) else None
+            if nxt is None:
+                txt = stop(l.d.name, times(l.d, l), none, l.d.suffix)
+            elif l.d.name == nxt.o.name:
+                txt = stop(l.d.name, times(l.d, l), times(nxt.o, nxt), l.d.suffix)
+            else:                                                # two spots in one city: a yard and the station, say
+                txt = (stop(l.d.name, times(l.d, l), none, l.d.suffix) + ' / '
+                       + stop(nxt.o.name, none, times(nxt.o, nxt), nxt.o.suffix))
+            via = [stop(w.label, none, times(w, l)) for w in l.waypoints if w.name]
+            if via:
+                txt += f' {self.config.get("via_word", "Via")} ' + (via[0] if len(via) == 1 else
+                                                                     ', '.join(via[:-1]) + ' and ' + via[-1])
+            route.append(txt)
+        route_txt = ' to '.join(route)
+        if self.config.get('italic_holds'):
+            route_txt = re.sub(r'(\{[^}]*\})', r'[i]\1[/i]', route_txt)
+        services, names, had = [], [], []
+        op = self.operator_of(first) + ' '
+        for l in legs:
+            if l.service in had:
+                continue
+            had.append(l.service)
+            txt = self._link(l.service, 'service', linked, l)
+            services.append(txt[len(op):] if services and txt.startswith(op) else txt)
+            names += [n for n in self.train_names(l.service) if n not in names]
+        pax = self._leg_manifest(first)
+        pax_bb = '[color=#888888]EMPTY[/color]' if pax.upper() == 'EMPTY' else f'[color={pax_col}]{pax}[/color]'
+        tail = f' [color={car_col}][{first.consist}][/color]' if first.consist else ''
+        img = self.leg_consist_img(first) if consist_img else ''
+        tail += f' {img}' if img else ''
+        when = first.date if last.date == first.date else f'{first.date}\u2013{last.date}'
+        miles = round(sum(_num(l.miles) for l in legs), 1)
+        trains = services[0] if len(services) == 1 else ', '.join(services[:-1]) + ' & ' + services[-1]
+        return self._tracker_line(when, trains, names, route_txt, pax_bb,
+                                  f'{fmt_miles(miles)} mi | {fmt_duration(sum(l.minutes for l in legs))} '
+                                  f'({len(legs)} legs){tail}')
 
     def tracker_timeline(self, period_key: str, only_legs_with_threads: bool = False) -> Dict:
         """What goes in a period's Thread Tracker, in order. The one rule shared by render_thread_tracker() and
@@ -4233,22 +5166,25 @@ class Log:
                 **self._image_status(post, level, self.tracker_image_cap())}
 
     def render_thread_tracker(self, period_key: str, wrap_spoiler: bool = False, include_header: bool = True,
-                              include_summary: bool = True, only_legs_with_threads: bool = False) -> str:
+                              include_summary: bool = True, only_legs_with_threads: bool = False, diet: int = 0) -> str:
         """The Thread Tracker post for `period_key` (e.g. '1963-2023', '2024', '2025-Q1', '2025-04', or keys joined
-        with '+'), in the post format (tracker_format: [dohtml] HTML by default). Kept until the log changes."""
-        args = (period_key, wrap_spoiler, include_header, include_summary, only_legs_with_threads)
+        with '+'), in the post format (tracker_format: [dohtml] HTML by default). diet: 0 the full post, 1-4 slimmer
+        (TRACKER_DIET). Kept until the log changes."""
+        args = (period_key, wrap_spoiler, include_header, include_summary, only_legs_with_threads, diet)
         return self._memo('render_thread_tracker', args,
                           lambda: self.tracker_wrap(self.render_thread_tracker_bb(*args)))
 
     def render_thread_tracker_bb(self, period_key: str, wrap_spoiler: bool = False, include_header: bool = True,
-                                 include_summary: bool = True, only_legs_with_threads: bool = False) -> str:
+                                 include_summary: bool = True, only_legs_with_threads: bool = False,
+                                 diet: int = 0) -> str:
         """The tracker post as BBCode (before any [dohtml] conversion), e.g. to combine several periods."""
-        args = (period_key, wrap_spoiler, include_header, include_summary, only_legs_with_threads)
+        args = (period_key, wrap_spoiler, include_header, include_summary, only_legs_with_threads, diet)
         return self._memo('render_thread_tracker_bb', args, lambda: self._render_thread_tracker_raw(*args))
 
     def _render_thread_tracker_raw(self, period_key: str, wrap_spoiler: bool = False, include_header: bool = True,
-                                   include_summary: bool = True, only_legs_with_threads: bool = False) -> str:
-        args = (period_key, wrap_spoiler, include_header, include_summary, only_legs_with_threads)
+                                   include_summary: bool = True, only_legs_with_threads: bool = False,
+                                   diet: int = 0) -> str:
+        args = (period_key, wrap_spoiler, include_header, include_summary, only_legs_with_threads, diet)
         if self.tracker_is_html():          # no picture cap: the greediest rules, a consist picture on every leg
             self._memo_dict()[('tracker_image_rules', args)] = ''
             return self._render_thread_tracker_variant(*args, every_leg=True)
@@ -4261,20 +5197,30 @@ class Log:
     def tracker_image_rules(self, period_key: str, **kw) -> str:
         """Which picture-thinning rules the period's tracker post needed ('' / 'A' / 'B' / 'A+B')."""
         args = (period_key, kw.get('wrap_spoiler', False), kw.get('include_header', True),
-                kw.get('include_summary', True), kw.get('only_legs_with_threads', False))
+                kw.get('include_summary', True), kw.get('only_legs_with_threads', False), kw.get('diet', 0))
         self.render_thread_tracker(*args)
         return self._memo_dict().get(('tracker_image_rules', args), '')
 
     def _render_thread_tracker_variant(self, period_key: str, wrap_spoiler: bool = False, include_header: bool = True,
                                        include_summary: bool = True, only_legs_with_threads: bool = False,
-                                       rule_a: bool = False, rule_b: bool = False, reorders: bool = True,
+                                       diet: int = 0, rule_a: bool = False, rule_b: bool = False, reorders: bool = True,
                                        every_leg: bool = False) -> str:
         period_label = self.tracker_period_label(period_key)
         tl = self.tracker_timeline(period_key, only_legs_with_threads)
         by_leg, by_layover = tl['by_leg'], tl['by_layover']
 
         breaks = self.blocks_break()
-        linked: set = set()
+        linked = _DietLinks(diet, self.places_linked_before(period_key) if diet >= 2 else ())
+        together: Dict[str, List[Leg]] = {}          # the slimmest tracker: first leg_id -> the legs on its line
+        if diet >= 4:
+            run: List[Leg] = []
+            for _, kind, obj in tl['events']:
+                if kind != 'leg':
+                    run = []                         # a thread in between keeps the legs around it apart
+                elif run and not by_layover.get(run[-1].leg_id) and self.tracker_can_combine(run[-1], obj):
+                    run.append(obj)
+                else:
+                    run = together.setdefault(obj.leg_id, [obj])
         body_lines: List[str] = []
         prev_kind: Optional[str] = None
         prev_leg: Optional[Leg] = None
@@ -4293,6 +5239,9 @@ class Log:
         for _, kind, obj in tl['events']:
             if kind == 'leg':
                 l: Leg = obj  # type: ignore[assignment]
+                if together and l.leg_id not in together:
+                    continue                         # on the line of the leg before it
+                line_legs = together.get(l.leg_id, [l])
                 if prev_kind is not None:
                     if prev_kind == 'layover' and l.leg_id in layover_to_targets:
                         pass  # no extra blank lines between a layover thread and its following leg
@@ -4309,15 +5258,15 @@ class Log:
                         if brk:
                             body_lines.append('\n')
                 due = every_leg or self.consist_img_due(img_prev, l, changes_only=rule_a, reorders=reorders)
-                body_lines.append(self.render_tracker_leg(l, linked, due))
+                body_lines.append(self.render_tracker_legs(line_legs, linked, due))
                 if due and self.leg_consist_img(l):
                     shown[0] = self.consist_code(l)
-                img_prev = l
-                l_threads = by_leg.get(l.leg_id, [])
+                l_threads = [(t, x) for x in line_legs for t in by_leg.get(x.leg_id, [])]
+                img_prev = l = line_legs[-1]
                 if l_threads:
                     body_lines.append('[LIST]')
-                    for t in l_threads:
-                        body_lines.append(thread_line(t, leg=l))
+                    for t, x in l_threads:
+                        body_lines.append(thread_line(t, leg=x))
                     body_lines.append('[/LIST]')
                 lay_threads = by_layover.get(l.leg_id, [])
                 if lay_threads:
@@ -4413,15 +5362,54 @@ class Log:
             return None
         return dict(h, code=key)
 
-    def car_rooms(self, code: str) -> List[Dict[str, object]]:
-        """A car's rooms in order: [{'room': 'A', 'kind': 'Drawing room', 'capacity': 2}, ...]."""
-        cfg = self.config.get('car_rooms') or {}
-        spec = None
-        for k, v in cfg.items():
-            if self.car_code(k) == code or k == code:
-                spec = v
-        if spec is None:
-            spec = DEFAULT_CAR_ROOMS.get(code, [])
+    def car_layouts(self, code: str) -> List[Dict[str, object]]:
+        """A car's layouts, oldest first: [{'from': 'MM.DD.YY' or '', 'name', 'plan', 'rooms', 'letters'}]. Config
+        "car_layouts", else "car_rooms" (one layout), else DEFAULT_CAR_LAYOUTS, else DEFAULT_CAR_ROOMS."""
+        def mine(key):
+            for k, v in (self.config.get(key) or {}).items():
+                if v and (self.car_code(k) == code or k == code):
+                    return v
+            return None
+        one = lambda rooms: [{'from': '', 'name': '', 'plan': code, 'rooms': rooms}]
+        rooms = mine('car_rooms')
+        out = mine('car_layouts') or (one(rooms) if rooms is not None else None) or DEFAULT_CAR_LAYOUTS.get(code) \
+            or one(DEFAULT_CAR_ROOMS.get(code, []))
+        return sorted(out, key=lambda y: parse_date(y['from']) if y.get('from') else Date.min)
+
+    def car_layout(self, code: str, leg: Optional[Leg] = None) -> Dict[str, object]:
+        """The layout a car had on a leg, by the leg's date; without a leg, its newest."""
+        ys = self.car_layouts(code)
+        if leg is None or len(ys) == 1:
+            return ys[-1]
+        try:
+            day = parse_date(leg.date)
+        except Exception:
+            return ys[-1]
+        return next((y for y in reversed(ys) if not y.get('from') or parse_date(y['from']) <= day), ys[0])
+
+    def layout_text(self, code: str, leg: Leg) -> str:
+        """Which layout a car had on a leg, in words ('' for a car that always had the same rooms)."""
+        ys = self.car_layouts(code)
+        if len(ys) < 2:
+            return ''
+        y = self.car_layout(code, leg)
+        i = ys.index(y)
+        when = f'from {y["from"]}' if y.get('from') else f'before {ys[i + 1]["from"]}'
+        return f'{y["name"]}, {when}' if y.get('name') else when
+
+    def room_stat(self, car: str, room: str, leg: Optional[Leg]) -> str:
+        """A room's name in usual rooms and statistics: 'old A' on a layout whose letters mean other rooms."""
+        y = self.car_layout(car, leg)
+        return f'{y["letters"]} {room}' if y.get('letters') else room
+
+    def same_letters(self, code: str, a: Leg, b: Leg) -> bool:
+        return (self.car_layout(code, a).get('letters') or '') == (self.car_layout(code, b).get('letters') or '')
+
+    def car_rooms(self, code: str, leg: Optional[Leg] = None) -> List[Dict[str, object]]:
+        """A car's rooms in order: [{'room': 'A', 'kind': 'Drawing room', 'capacity': 2}, ...], as they were on a leg
+        (without one, as they are now). 'berth': lengthwise / widthwise, upper / lower, or '' (DEFAULT_ROOM_BERTHS)."""
+        layout = self.car_layout(code, leg)
+        spec, berths = layout['rooms'], self.car_berths(code, str(layout.get('letters') or ''))
         out: List[Dict[str, object]] = []
         for item in spec:
             try:
@@ -4432,11 +5420,56 @@ class Log:
             if pets not in ROOM_PET_RULES:
                 pets = 'extra'
             for r in expand_rooms(rooms):
-                out.append({'room': r, 'kind': str(kind), 'capacity': cap, 'pets': pets})
+                out.append({'room': r, 'kind': str(kind), 'capacity': cap, 'pets': pets, 'berth': berths.get(r, ''),
+                            'emergency': len(item) > 4 and str(item[4]).strip().lower() == 'emergency'})
         return out
 
-    def room_info(self, code: str, room: str) -> Optional[Dict[str, object]]:
-        for r in self.car_rooms(code):
+    def car_berths(self, code: str, letters: str = '') -> Dict[str, str]:
+        """{room: 'lengthwise' | 'widthwise' | 'upper' | 'lower'} for a car (in a layout with letters of its own)."""
+        key = f'{code} {letters}' if letters else code
+        mine = self.config.get('room_berths') or {}
+        return {r: berth for berth, rooms in (mine.get(key) or DEFAULT_ROOM_BERTHS.get(key) or {}).items()
+                for r in expand_rooms(rooms)}
+
+    def berth_of(self, car: str, stat_room: str) -> str:
+        """The berth of a room as statistics name it (room_stat): 'E', or 'old B'."""
+        letters, _sp, room = str(stat_room).rpartition(' ')
+        return self.car_berths(car, letters).get(room, '')
+
+    def room_kind(self, info: Dict[str, object]) -> str:
+        """'Double bedroom, lengthwise', 'Duplex roomette, upper', 'Drawing room'."""
+        return str(info['kind']) + (f', {info["berth"]}' if info.get('berth') else '')
+
+    def berth_habits(self, skip_leg: str = '') -> Dict[str, Dict[str, int]]:
+        """{person: {berth: legs}}, most legs first: how often each has had a lengthwise or widthwise bedroom, or an
+        upper or lower duplex roomette, over every leg's rooms (skip_leg left out)."""
+        out: Dict[str, Dict[str, int]] = {}
+        for p, h in self.room_habits(skip_leg).items():
+            n: Dict[str, int] = {}
+            for (car, room), (legs, _last) in h.items():
+                b = self.berth_of(car, room)
+                if b:
+                    n[b] = n.get(b, 0) + legs
+            if n:
+                out[p] = dict(sorted(n.items(), key=lambda kv: (-kv[1], kv[0])))
+        return out
+
+    @staticmethod
+    def berth_text(counts: Dict[str, int]) -> str:
+        """{'lengthwise': 5, 'widthwise': 2, 'upper': 1} -> 'lengthwise 5, widthwise 2 · upper 1'."""
+        parts = [', '.join(f'{b} {n}' for b, n in counts.items() if BERTH_KINDS.get(b) == kind) for kind in ('bed', 'duplex')]
+        return ' · '.join(x for x in parts if x)
+
+    @staticmethod
+    def berth_word(counts: Dict[str, int]) -> str:
+        """The one they have had in more than half of those legs: 'lengthwise', 'upper duplex'... ('' when none)."""
+        top = max(counts, key=lambda b: counts[b]) if counts else ''
+        if not top or counts[top] * 2 <= sum(counts.values()):
+            return ''
+        return f'{top} duplex' if BERTH_KINDS.get(top) == 'duplex' else top
+
+    def room_info(self, code: str, room: str, leg: Optional[Leg] = None) -> Optional[Dict[str, object]]:
+        for r in self.car_rooms(code, leg):
             if r['room'] == room:
                 return r
         return None
@@ -4459,13 +5492,14 @@ class Log:
         heads = len(names) - len(pets)
         cap = int(info['capacity'])
         kind = str(info['kind']).lower()
+        a_kind = ('an ' if kind[:1] in 'aeiou' else 'a ') + kind
         rule = info.get('pets', 'extra')
         if pets and rule == 'no':
-            return f'{" and ".join(p.split(" ")[0] for p in pets)} isn\'t allowed in a {kind}.'
+            return f'{" and ".join(p.split(" ")[0] for p in pets)} isn\'t allowed in {a_kind}.'
         if rule == 'counts' and heads + len(pets) > cap:
-            return f'a {kind} holds {cap} including {pets[0].split(" ")[0]}, but {heads + len(pets)} are in it.'                 if pets else f'a {kind} holds {cap}, but {heads} people are in it.'
+            return f'{a_kind} holds {cap} including {pets[0].split(" ")[0]}, but {heads + len(pets)} are in it.'                 if pets else f'{a_kind} holds {cap}, but {heads} people are in it.'
         if heads > cap:
-            return f'a {kind} holds {cap}, but {heads} people are in it.'
+            return f'{a_kind} holds {cap}, but {heads} people are in it.'
         return ''
 
     def room_is_full(self, info: Dict[str, object], names: List[str]) -> bool:
@@ -4561,6 +5595,9 @@ class Log:
         return {(r.car, r.room): r for r in self.rooms if r.leg_id == leg_id and r.people}
 
     def save_rooms(self, notify: bool = True):
+        if getattr(self, '_woke', False):
+            self._woke = False
+            self.save_virtual(notify=False)
         self.rooms = [r for r in self.rooms if r.people or r.note]
         _write_csv(self.path('rooms.csv'), ROOM_COLUMNS, [r.row() for r in self.rooms])
         self._stamp = self._disk_stamp()
@@ -4586,17 +5623,123 @@ class Log:
         else:
             if occ:
                 self.rooms.append(RoomAssignment(leg_id=leg_id, car=car, room=room, occupants=occ))
+        woke = False
+        if clean:
+            clean_set = set(clean)
+            for v in self.virtual:
+                if v['leg_id'] == leg_id and v['name'] in clean_set and is_awake_note(v.get('note', '')):
+                    v['note'] = set_awake_note(v.get('note', ''), False)
+                    woke = True
         if occ and self.is_room_skipped(leg_id):
             self.room_skips = [r for r in self.room_skips if r['leg_id'] != leg_id]
             if save:
                 _write_csv(self.path('room_skips.csv'), ROOM_SKIP_COLUMNS, self.room_skips)
+        self._woke = getattr(self, '_woke', False) or woke        # with a room he isn't awake any more: save_rooms writes that too
         if save:
             self.save_rooms()
 
     def clear_rooms(self, leg_id: str):
+        """Everyone out of every room on a leg. Rooms marked off-limits stay so."""
         self.refresh_if_changed()
-        self.rooms = [r for r in self.rooms if r.leg_id != leg_id]
+        for r in self.rooms:
+            if r.leg_id == leg_id and r.off_limits is not None:
+                r.occupants = ''
+        self.rooms = [r for r in self.rooms if r.leg_id != leg_id or r.off_limits is not None]
         self.save_rooms()
+
+    # -------- off-limits rooms (owner, 24 Dec 2026): used for food, freight... on some legs, so nobody sleeps there
+    def off_limits(self, leg_id: str) -> Dict[Tuple[str, str], str]:
+        """{(car, room): reason ('' when none was given)} for a leg's off-limits rooms."""
+        return {(r.car, r.room): r.off_limits for r in self.rooms if r.leg_id == leg_id and r.off_limits is not None}
+
+    def off_limits_plan(self, leg_ids: Iterable[str], rooms: Iterable[Tuple[str, str]],
+                        from_leg: str = '') -> Dict[str, object]:
+        """What marking these rooms on these legs comes to: {'spots': [(leg_id, car, room)] the legs have, 'out':
+        {leg_id: [people in them now]}}. A leg without the car, or where its rooms went by other letters than on
+        from_leg (the leg the rooms were picked on), is passed over."""
+        spots, out = [], {}
+        rooms = list(dict.fromkeys(tuple(k) for k in rooms))
+        for lid in dict.fromkeys(leg_ids):
+            leg = self.leg(lid)
+            now = self.rooms_for_leg(leg.leg_id)
+            for car, room in rooms:
+                if car not in self.cars_of(leg) or self.room_info(car, room, leg) is None \
+                        or (from_leg and not self.same_letters(car, self.leg(from_leg), leg)):
+                    continue
+                spots.append((leg.leg_id, car, room))
+                if (car, room) in now:
+                    out.setdefault(leg.leg_id, []).extend(now[(car, room)].people)
+        return {'spots': spots, 'out': out}
+
+    def set_off_limits(self, leg_ids: Iterable[str], rooms: Iterable[Tuple[str, str]], on: bool = True, reason: str = '',
+                       from_leg: str = '', save: bool = True) -> Dict[str, object]:
+        """Mark rooms off-limits on these legs, with a reason (or open them again: on=False). Whoever was in one stays
+        aboard, without a room. Returns {'legs', 'rooms': how many marked or opened, 'out': {leg_id: [people]}, 'undo':
+        for undo_off_limits}."""
+        if save:
+            self.refresh_if_changed()
+        by = {(r.leg_id, r.car, r.room): r for r in self.rooms}
+        done, out, undo = [], {}, []
+        if on:
+            plan = self.off_limits_plan(leg_ids, rooms, from_leg)
+            out = plan['out']
+            for k in plan['spots']:
+                r = by.get(k)
+                if r is None:
+                    r = RoomAssignment(*k)
+                    self.rooms.append(r)
+                was = (r.occupants, r.note)
+                r.occupants, r.note = '', off_limits_note(reason)
+                undo.append((k, was, (r.occupants, r.note)))
+                done.append(k)
+        else:
+            for lid in dict.fromkeys(leg_ids):
+                for car, room in rooms:
+                    r = by.get((lid, car, room))
+                    if r is not None and r.off_limits is not None:
+                        undo.append(((lid, car, room), (r.occupants, r.note), (r.occupants, '')))
+                        r.note = ''
+                        done.append((lid, car, room))
+        if save and done:
+            self.save_rooms()
+        return {'legs': list(dict.fromkeys(k[0] for k in done)), 'rooms': len(done), 'out': out, 'undo': undo}
+
+    def undo_off_limits(self, undo: List, save: bool = True) -> List[str]:
+        """Take back a set_off_limits. A room changed since is left as it is; so is anyone given another room since:
+        those people are returned."""
+        if save:
+            self.refresh_if_changed()
+        stayed: List[str] = []
+        for key, was, now in undo:
+            r = next((r for r in self.rooms if (r.leg_id, r.car, r.room) == tuple(key)), None)
+            if (r.occupants, r.note) != tuple(now) if r is not None else tuple(now) != ('', ''):
+                continue
+            if r is None:
+                r = RoomAssignment(*key)
+                self.rooms.append(r)
+            roomed = {p for x in self.rooms if x.leg_id == key[0] and x is not r for p in x.people}
+            people = RoomAssignment(*key, occupants=was[0]).people
+            stayed += [p for p in people if p in roomed and p not in stayed]
+            r.occupants, r.note = '; '.join(p for p in people if p not in roomed), was[1]
+        self.rooms = [r for r in self.rooms if r.people or r.note]
+        if save:
+            self.save_rooms()
+        return stayed
+
+    def adjoining_room_legs(self, leg_id: str, cars: Optional[Iterable[str]] = None) -> List[Leg]:
+        """The overnight legs in a row around this one that carry at least one of these cars (default: any of its own):
+        out to the first overnight leg, each way, that carries none."""
+        leg = self.leg(leg_id)
+        cars = set(cars) if cars else set(self.cars_of(leg))
+        legs = [l for l in self.legs if l.leg_id == leg.leg_id or self.is_overnight(l)]
+        i = next(n for n, l in enumerate(legs) if l.leg_id == leg.leg_id)
+        has = lambda l: bool(cars & set(self.cars_of(l)))
+        a = b = i
+        while a > 0 and has(legs[a - 1]):
+            a -= 1
+        while b + 1 < len(legs) and has(legs[b + 1]):
+            b += 1
+        return legs[a:b + 1]
 
     # -------- "No rooms needed" (room_skips.csv): overnight legs where nobody sleeps (switching, short hops, etc.)
     def is_room_skipped(self, leg_id: str) -> bool:
@@ -4666,7 +5809,7 @@ class Log:
             if not self.aboard(l):
                 continue
             svc = (l.service or '').lower()
-            if 'switching' in svc or l.is_hidden:
+            if (l.type_set == 'switch' if l.type_set else 'switching' in svc) or l.is_hidden:
                 out.append((l, 'Switching move'))
                 continue
             if l.dep is not None and l.arr is not None:
@@ -4688,14 +5831,16 @@ class Log:
         return out
 
     def previous_room_leg(self, leg: Leg) -> Optional[Leg]:
-        """The latest earlier overnight leg that shares a car with this one and has rooms assigned."""
+        """The latest earlier overnight leg that shares a car with this one (with the same letters) and has rooms
+        assigned."""
         cars = set(self.cars_of(leg))
         assigned = {r.leg_id for r in self.rooms if r.people}
         prev = None
         for l in self.legs:
             if l is leg or l.leg_id == leg.leg_id:
                 break
-            if l.leg_id in assigned and cars & set(self.cars_of(l)) and self.is_overnight(l):
+            if l.leg_id in assigned and self.is_overnight(l) \
+                    and any(self.same_letters(c, l, leg) for c in cars & set(self.cars_of(l))):
                 prev = l
         return prev
 
@@ -4710,57 +5855,82 @@ class Log:
         ids = [l.leg_id for l in self.legs]
         here = ids.index(leg.leg_id) if leg.leg_id in ids else len(ids)
         out = [(abs(i - here), 0 if i < here else 1, l) for i, l in enumerate(self.legs)
-               if l.leg_id != leg.leg_id and l.leg_id in assigned and self.same_cars(l, leg)]
+               if l.leg_id != leg.leg_id and l.leg_id in assigned and self.same_cars(l, leg)
+               and all(self.same_letters(c, l, leg) for c in set(self.cars_of(leg)))]
         return [l for _d, _side, l in sorted(out, key=lambda t: (t[0], t[1]))]
 
     def room_copy_left_out(self, from_leg: str, to_leg: str) -> List[str]:
-        """People in a room on from_leg that copy_rooms would leave out: real people not aboard to_leg, or anyone
-        in a car to_leg doesn't have. (Virtual people come along with copy_rooms.)"""
+        """People in a room on from_leg that copy_rooms would leave out: anyone, real or virtual, who isn't on to_leg, or
+        whose car or room to_leg doesn't have (or has off-limits)."""
         target = self.leg(to_leg)
-        cars = set(self.cars_of(target))
-        aboard = set(self.aboard(target)) | set(self.virtual_people(from_leg))
+        aboard = set(self.aboard(target))
+        shut = self.off_limits(to_leg)
         out: List[str] = []
-        for (car, _room), r in sorted(self.rooms_for_leg(from_leg).items()):
+        for (car, room), r in sorted(self.rooms_for_leg(from_leg).items()):
             for p in r.people:
-                if (car not in cars or p not in aboard) and p not in out:
+                if (not self.room_carries(car, room, from_leg, target) or p not in aboard or (car, room) in shut) \
+                        and p not in out:
                     out.append(p)
         return out
 
+    def room_carries(self, car: str, room: str, from_leg: str, target: Leg) -> bool:
+        """Whether a room on one leg is there on another: the car is in its consist, with that room, by those letters."""
+        if car not in self.cars_of(target):
+            return False
+        try:
+            if not self.same_letters(car, self.leg(from_leg), target):
+                return False
+        except KeyError:
+            pass
+        return len(self.car_layouts(car)) < 2 or self.room_info(car, room, target) is not None
+
     def copy_rooms(self, from_leg: str, to_leg: str) -> int:
-        """Copy one leg's rooms onto another, replacing what it had. Only cars in the target's consist, and only
-        people on the target leg, are copied. Returns how many rooms were filled."""
+        """Copy one leg's rooms onto another, replacing what it had. Only cars in the target's consist, rooms they
+        had by then, and people on the target leg are copied. Off-limits rooms come along, and those already marked on
+        the target stay so, with nobody in them. Virtual people too are copied only when they are on the target leg (owner,
+        24 Dec 2026; before that they came along). Returns how many rooms were filled."""
         self.refresh_if_changed()
         target = self.leg(to_leg)
-        cars = set(self.cars_of(target))
-        src_virtual = set(self.virtual_people(from_leg))
-        aboard = set(self.aboard(target)) | src_virtual
-        self.rooms = [r for r in self.rooms if r.leg_id != to_leg]
+        aboard = set(self.aboard(target))
+        shut = {**{k: why for k, why in self.off_limits(from_leg).items() if self.room_carries(*k, from_leg, target)},
+                **self.off_limits(to_leg)}
+        self.rooms = [r for r in self.rooms if r.leg_id != to_leg] \
+            + [RoomAssignment(to_leg, c, rm, '', off_limits_note(why)) for (c, rm), why in sorted(shut.items())]
         n = 0
+        placed = set()
+        virt_before = [(v['leg_id'], v['name'], v.get('note', '')) for v in self.virtual if v['leg_id'] == to_leg]
         for (car, room), r in sorted(self.rooms_for_leg(from_leg).items()):
-            if car not in cars:
+            if not self.room_carries(car, room, from_leg, target) or (car, room) in shut:
                 continue
             names = [p for p in r.people if p in aboard]
             if names:
                 self.set_room(to_leg, car, room, names, save=False)
-                for p in names:
-                    if p in src_virtual:
-                        self.add_virtual(to_leg, p, save=False)
+                placed.update(names)
                 n += 1
+        src_awake = set(self.awake_people(from_leg))
+        if src_awake:
+            for v in self.virtual:
+                if v['leg_id'] == to_leg and v['name'] in src_awake and v['name'] not in placed and not is_awake_note(v.get('note', '')):
+                    v['note'] = set_awake_note(v.get('note', ''), True)
         if n and self.is_room_skipped(to_leg):
             self.room_skips = [r for r in self.room_skips if r['leg_id'] != to_leg]
             _write_csv(self.path('room_skips.csv'), ROOM_SKIP_COLUMNS, self.room_skips)
-        self.save_virtual()
+        virt_after = [(v['leg_id'], v['name'], v.get('note', '')) for v in self.virtual if v['leg_id'] == to_leg]
+        if virt_after != virt_before:
+            self.save_virtual(notify=False)
         self.save_rooms()
         return n
 
     def room_check(self, leg: Leg) -> Dict[str, object]:
         """Room problems on one leg: {'issues': [{'level', 'car', 'room', 'message'}], 'unassigned': [names],
-        'assigned': {name: (car, room)}, 'skipped': bool, 'skip_reason': str}. Levels: 'error' (over capacity,
-        someone in two rooms, a room or car that isn't on the leg) and 'warn' (someone not on the leg's manifest,
-        a leg that isn't overnight)."""
+        'awake': [names], 'assigned': {name: (car, room)}, 'skipped': bool, 'skip_reason': str}. Levels: 'error'
+        (over capacity, someone in two rooms, a room or car that isn't on the leg) and 'warn' (someone not on the
+        leg's manifest, a leg that isn't overnight)."""
         rooms = self.rooms_for_leg(leg.leg_id)
         cars = self.cars_of(leg)
         aboard = self.aboard(leg)
+        awake = self.awake_people(leg.leg_id)
+        awake_set = set(awake)
         skipped = self.is_room_skipped(leg.leg_id)
         skip_reason = self.room_skip_reason(leg.leg_id)
         issues: List[Dict[str, str]] = []
@@ -4771,13 +5941,19 @@ class Log:
                            'message': 'This leg is not overnight, but it has rooms assigned.'})
         for (car, room), r in sorted(rooms.items()):
             label = f'{self.car_name(car)} {room}'
-            info = self.room_info(car, room)
+            info = self.room_info(car, room, leg)
             if car not in cars:
-                issues.append({'level': 'error', 'car': car, 'room': room,
+                issues.append({'level': 'error', 'car': car, 'room': room, 'stray': 'room',
                                'message': f'{label}: {self.car_name(car)} is not in this leg\'s consist.'})
             elif info is None:
+                issues.append({'level': 'error', 'car': car, 'room': room, 'stray': 'room',
+                               'message': f'{label}: {self.car_name(car)} has no room {room}'
+                                          + (f' on this leg ({self.layout_text(car, leg)}).'
+                                             if self.layout_text(car, leg) else '.')})
+            if r.off_limits is not None:
                 issues.append({'level': 'error', 'car': car, 'room': room,
-                               'message': f'{label}: {self.car_name(car)} has no room {room}.'})
+                               'message': f'{label} is off-limits' + (f' ({r.off_limits})' if r.off_limits else '')
+                                          + f', but {", ".join(r.people)} {"is" if len(r.people) == 1 else "are"} in it.'})
             if info is not None:
                 why = self.room_problem(info, r.people)
                 if why:
@@ -4785,15 +5961,18 @@ class Log:
             for p in r.people:
                 where.setdefault(p, []).append((car, room))
                 if p not in aboard:
-                    issues.append({'level': 'warn', 'car': car, 'room': room,
+                    issues.append({'level': 'warn', 'car': car, 'room': room, 'stray': 'person',
                                    'message': f'{label}: {p} is not on this leg.'})
         for p, spots in where.items():
             if len(spots) > 1:
                 names = ', '.join(f'{self.car_name(c)} {rm}' for c, rm in spots)
                 issues.append({'level': 'error', 'car': spots[0][0], 'room': spots[0][1],
                                'message': f'{p} is in more than one room: {names}.'})
-        unassigned = [] if (skipped and not rooms) else [p for p in aboard if p not in where]
-        return {'issues': issues, 'unassigned': unassigned,
+        night = self.is_overnight(leg)                     # who rides only by day of an overnight leg, or is marked awake, needs no room
+        unassigned = [] if (skipped and not rooms) else [
+            p for p in aboard if p not in where and p not in awake_set
+            and not (night and p in self.parts(leg) and not self.is_overnight(self.part(leg, p)))]
+        return {'issues': issues, 'unassigned': unassigned, 'awake': awake,
                 'assigned': {p: spots[0] for p, spots in where.items()},
                 'skipped': skipped, 'skip_reason': skip_reason}
 
@@ -4811,14 +5990,95 @@ class Log:
                 out.append(r['name'])
         return out
 
+    def awake_people(self, leg_id: str) -> List[str]:
+        """Virtual people explicitly designated awake on a leg (no sleeping room needed; kept in virtual_people.csv note)."""
+        try:
+            real = set(self.people(self.leg(leg_id)))
+        except KeyError:
+            real = set()
+        out: List[str] = []
+        for r in self.virtual:
+            if r['leg_id'] == leg_id and r['name'] not in real and r['name'] not in out and is_awake_note(r.get('note', '')):
+                out.append(r['name'])
+        return out
+
+    def is_awake(self, leg_id: str, name: str) -> bool:
+        return name in self.awake_people(leg_id)
+
+    def set_awake(self, leg_ids: Iterable[str], names: Iterable[str], on: bool = True,
+                  save: bool = True) -> Dict[str, object]:
+        """Mark or unmark virtual people as awake on these legs (stored in virtual_people.csv's note). Marking awake
+        adds them to the leg as virtual if needed and takes them out of any room on it; clearing leaves them aboard.
+        Returns {'legs', 'rooms', 'undo'} (undo works with undo_aboard)."""
+        if save:
+            self.refresh_if_changed()
+        ids, who = set(leg_ids), self.person_names(names)
+        undo: Dict[str, object] = {'legs': {}, 'virtual_added': [], 'virtual': [], 'rooms': [], 'notes': [], 'names': who, 'add': on}
+        touched: List[str] = []
+        by_key = {(v['leg_id'], v['name']): v for v in self.virtual}
+        for l in self.legs:
+            lid = l.leg_id
+            if lid not in ids:
+                continue
+            real = set(self.people(l))
+            changed_leg = False
+            for n in who:
+                if n in real:
+                    continue
+                v = by_key.get((lid, n))
+                if on:
+                    if v is None:
+                        v = {'leg_id': lid, 'name': n, 'note': 'awake', 'part': ''}
+                        self.virtual.append(v)
+                        by_key[(lid, n)] = v
+                        undo['virtual_added'].append((lid, n))
+                        changed_leg = True
+                    elif not is_awake_note(v.get('note', '')):
+                        undo['notes'].append((lid, n, v.get('note', '')))
+                        v['note'] = set_awake_note(v.get('note', ''), True)
+                        changed_leg = True
+                    for r in self.rooms:
+                        if r.leg_id == lid and n in r.people:
+                            undo['rooms'].append({**r.row(), 'people': [n], 'note': ''})
+                            r.occupants = '; '.join(p for p in r.people if p != n)
+                            changed_leg = True
+                else:
+                    if v is not None and is_awake_note(v.get('note', '')):
+                        undo['notes'].append((lid, n, v.get('note', '')))
+                        v['note'] = set_awake_note(v.get('note', ''), False)
+                        changed_leg = True
+            if changed_leg:
+                touched.append(lid)
+        if undo['rooms']:
+            self.rooms = [r for r in self.rooms if r.people or r.note]
+        if save and touched:
+            self._save_aboard(False, bool(undo['virtual_added'] or undo['notes']), bool(undo['rooms']))
+        return {'legs': touched, 'rooms': sum(len(r['people']) for r in undo['rooms']), 'undo': undo}
+
     def aboard(self, leg: Leg) -> List[str]:
         """Everyone on a leg for room purposes: its passengers, then its virtual people."""
         real = self.people(leg)
         return real + [p for p in self.virtual_people(leg.leg_id) if p not in real]
 
+    @staticmethod
+    def name_key(name: str):
+        """For sorting names as they're written, with numbers in order: Bodyguard #2 before Bodyguard #10."""
+        return [(0, int(t), '') if t.isdigit() else (1, 0, t) for t in re.split(r'([0-9]+)', (name or '').casefold()) if t]
+
+    def rooming_order(self, leg: Leg) -> List[str]:
+        """Everyone to choose from for a room on a leg (owner, 24 Dec 2026): first those without one, by name, then the
+        rest by room, in the train's order; anyone in a room that isn't on the leg comes last."""
+        spots = {k: i for i, k in enumerate(self._leg_room_keys(leg))}
+        at: Dict[str, int] = {}
+        for k, r in self.rooms_for_leg(leg.leg_id).items():
+            for p in r.people:
+                at[p] = min(at.get(p, len(spots)), spots.get(k, len(spots)))
+        names = list(dict.fromkeys(self.aboard(leg) + list(at)))
+        return sorted(names, key=lambda p: (at.get(p, -1), self.name_key(p)))
+
     def looks_real(self, name: str) -> bool:
         """A virtual person whose name looks like a real one: no digit, and no word from NOT_REAL_NAME_WORDS (Generic,
-        jobs like Bodyguard or Journo, family words like Nephew or Sister-in-Law) or config "not_real_name_words"."""
+        jobs and titles like Bodyguard, Journo, Director, Lead or Spox, family words like Nephew or Sister-in-Law) or config "not_real_name_words"."""
         n = (name or '').strip()
         if not n or re.search(r'\d', n):
             return False
@@ -4867,7 +6127,7 @@ class Log:
         except KeyError:
             on_leg = False
         if not on_leg:
-            self.virtual.append({'leg_id': leg_id, 'name': n, 'note': ''})
+            self.virtual.append({'leg_id': leg_id, 'name': n, 'note': '', 'part': ''})
             if save:
                 self.save_virtual()
         return n
@@ -4929,7 +6189,7 @@ class Log:
                 ent['legs'].append(lid)
                 leg = leg_by_id.get(lid)
                 if leg is not None:
-                    ent['miles'] += _num(leg.miles)
+                    ent['miles'] += self.ridden(leg, nm)[0]
         for ra in self.rooms:
             for nm in ra.people:
                 if nm in by_name and nm not in real_by_leg.get(ra.leg_id, set()):
@@ -4948,6 +6208,81 @@ class Log:
         out.sort(key=lambda x: (-x['n_legs'], -x['miles'], x['name']))
         return out
 
+    def _clean_name(self, new: str) -> str:
+        new = re.sub(r'\s+', ' ', str(new or '').replace(';', ' ')).strip()
+        return self.aliases.get(new, new)
+
+    def rename_check(self, old: str, new: str) -> Dict:
+        """What rename_person would touch: {'old', 'new', 'legs', 'virtual', 'threads', 'rooms': counts, 'exists': new is somebody already,
+        'both': legs with both aboard, who would be one person, 'why': it can't be done}."""
+        new = self._clean_name(new)
+        aboard = {l.leg_id: set(self.aboard(l)) for l in self.legs}
+        th = [set(self.thread_people(t)) for t in self.threads]
+        why = ('Type the new name.' if not new else 'That is the name now.' if new == old else
+               '' if parse_passengers(build_manifest([new]), self.aliases) == [new] else f'"{new}" can\'t be written in a passenger list.')
+        return {'old': old, 'new': new, 'why': why, 'legs': sum(old in self.people(l) for l in self.legs),
+                'virtual': sum(old in self.virtual_people(l.leg_id) for l in self.legs), 'threads': sum(old in x for x in th),
+                'rooms': sum(old in [self.aliases.get(p, p) for p in r.people] for r in self.rooms),
+                'exists': any(new in x for x in [*aboard.values(), *th]), 'both': [i for i, x in aboard.items() if old in x and new in x]}
+
+    def rename_person(self, old: str, new: str) -> Dict:
+        """Somebody's name changed everywhere at once, real or virtual (owner, 27 Dec 2026): passenger lists, threads' participants, virtual people,
+        rooms, packages, room plans, who pays, the family tree. Real stays real and virtual virtual. When `new` is somebody already the two become one.
+        What is written in prose (thread titles and notes, posts) isn't touched. undo() takes it back. Returns rename_check's figures."""
+        self.refresh_if_changed()
+        got = self.rename_check(old, new)
+        if got['why']:
+            raise ValueError(got['why'])
+        new = got['new']
+        before = {}
+        for name in ('train_log.csv', 'threads.csv', 'virtual_people.csv', 'rooms.csv', 'family_tree.json', 'fare_payers.csv', 'log_config.json'):
+            try:
+                with open(self.path(name), 'rb') as f:
+                    before[name] = f.read()
+            except OSError:
+                before[name] = None
+
+        def swapped(text: str) -> str:
+            was = parse_passengers(text, self.aliases)
+            if old not in was:
+                return text
+            want = list(dict.fromkeys(new if p == old else p for p in was))
+            plain = re.sub(r'(?<!\w)' + re.escape(old) + r'(?![\w])', lambda _m: new, text)
+            if parse_passengers(plain, self.aliases) == want:         # written out: only the name changes
+                return plain
+            parts = {new if p == old else p: v for p, v in parse_parts(text, self.aliases).items()}
+            return build_manifest(want, parts) + (' et al' if re.search(r'\bet\s+al\.?\s*$', text) else '')
+
+        n = 0
+        for l in self.legs:
+            text = swapped(l.passengers or '')
+            n += text != (l.passengers or '')
+            l.passengers = text if text != (l.passengers or '') else l.passengers
+        if n:
+            self.save()
+        n = 0
+        for t in self.threads:
+            text = swapped(t.participants or '')
+            n += text != (t.participants or '')
+            t.participants = text if text != (t.participants or '') else t.participants
+        if n:
+            self.save_threads()
+        self.rename_virtual(old, new)                                # the rest of what goes by name
+        cfg, was = self.config, json.dumps(self.config, sort_keys=True)
+        for plan in cfg.get('room_plans') or []:
+            for k, who in (plan.get('rooms') or {}).items():
+                plan['rooms'][k] = list(dict.fromkeys(new if p == old else p for p in who))
+        people = cfg.get('people') or {}
+        if old in people:
+            people.setdefault(new, people[old])
+            people.pop(old)
+        if json.dumps(cfg, sort_keys=True) != was:
+            self.save_config(notify=False)
+        self.reload()
+        self._notify()
+        self._renamed = {'old': old, 'new': new, 'files': before, 'stamp': self._disk_stamp(), 'when': datetime.now()}
+        return got
+
     def rename_virtual(self, old: str, new: str, include_family: bool = True) -> Dict:
         """Bulk-rename a virtual person everywhere: virtual_people.csv, rooms.csv (on legs where they were virtual /
         not a real passenger), and family_tree.json (when include_family=True and `old` is not a real passenger
@@ -4959,6 +6294,13 @@ class Log:
         if not old or not new or new == old:
             raise ValueError('Give a different, non-empty new name.')
         self.refresh_if_changed()
+        before = {}                                            # for undo()
+        for name in ('virtual_people.csv', 'rooms.csv', 'family_tree.json', 'fare_payers.csv', 'log_config.json'):
+            try:
+                with open(self.path(name), 'rb') as f:
+                    before[name] = f.read()
+            except OSError:
+                before[name] = None
 
         real_by_leg = {l.leg_id: set(self.people(l)) for l in self.legs}
         real_anywhere = set()
@@ -5068,10 +6410,26 @@ class Log:
             self.save_virtual(notify=False)
         if rooms_rows:
             self.save_rooms(notify=False)
+        try:
+            import recovery
+            recovery.renamed(self, old, new)            # who pays, kept by name
+        except ImportError:
+            pass
+        try:
+            import packages
+            packages.renamed(self, old, new)
+        except ImportError:
+            pass
+        try:
+            import orgchart
+            orgchart.renamed(self, old, new)
+        except ImportError:
+            pass
         if virtual_rows or pruned_real or rooms_rows or family_refs:
             self._stamp = self._disk_stamp()
             self._version = getattr(self, '_version', 0) + 1
             self._notify()
+            self._renamed = {'old': old, 'new': new, 'files': before, 'stamp': self._disk_stamp(), 'when': datetime.now()}
         return {
             'old': old, 'new': new,
             'virtual_rows': virtual_rows, 'rooms_rows': rooms_rows,
@@ -5082,7 +6440,7 @@ class Log:
     # -------- usual rooms (owner, 7 Dec 2026): where each person most often slept, among the rooms a leg has
     def room_habits(self, skip_leg: str = '') -> Dict[str, Dict[Tuple[str, str], List[int]]]:
         """{person: {(car, room): [times, position of the latest of those legs in log order]}} over every leg's rooms
-        (skip_leg left out, so a leg's own rooms don't count towards its suggestions)."""
+        (skip_leg left out, so a leg's own rooms don't count towards its suggestions). Rooms are named by room_stat."""
         pos = {l.leg_id: i for i, l in enumerate(self.legs)}
         out: Dict[str, Dict[Tuple[str, str], List[int]]] = {}
         for r in self.rooms:
@@ -5090,7 +6448,7 @@ class Log:
                 continue
             for p in r.people:
                 p = self.aliases.get(p, p)
-                h = out.setdefault(p, {}).setdefault((r.car, r.room), [0, -1])
+                h = out.setdefault(p, {}).setdefault((r.car, self.room_stat(r.car, r.room, self.legs[pos[r.leg_id]])), [0, -1])
                 h[0] += 1
                 h[1] = max(h[1], pos[r.leg_id])
         return out
@@ -5128,9 +6486,11 @@ class Log:
         room): minutes}}}. A layover's room is the one they had on the leg that brought them in (else the next one)."""
         out: Dict[str, Dict[str, object]] = {}
         where: Dict[str, Dict[str, Tuple[str, str]]] = {}
+        by_id = {l.leg_id: l for l in self.legs}
         for r in self.rooms:
             for p in r.people:
-                where.setdefault(r.leg_id, {})[self.aliases.get(p, p)] = (r.car, r.room)
+                where.setdefault(r.leg_id, {})[self.aliases.get(p, p)] = (r.car, self.room_stat(r.car, r.room,
+                                                                                               by_id.get(r.leg_id)))
         def add(p, mins, room):
             d = out.setdefault(p, {'total': 0, 'roomed': 0, 'rooms': {}})
             d['total'] += mins
@@ -5138,10 +6498,12 @@ class Log:
                 d['roomed'] += mins
                 d['rooms'][room] = d['rooms'].get(room, 0) + mins
         for l in self.legs:
-            mins = self.night_minutes(l.dep, l.arr)
-            if mins:
+            if self.night_minutes(l.dep, l.arr):
                 for p in self.people(l):
-                    add(p, mins, where.get(l.leg_id, {}).get(p))
+                    q = self.ride(l, p)
+                    mins = self.night_minutes(q.dep, q.arr)
+                    if mins:
+                        add(p, mins, where.get(l.leg_id, {}).get(p))
         for lay in self.layovers():
             mins = self.night_minutes(lay.arr, lay.dep)
             if mins:
@@ -5181,7 +6543,7 @@ class Log:
     def _leg_room_keys(self, leg: Leg) -> List[Tuple[str, str]]:
         keys: List[Tuple[str, str]] = []
         for c in self.cars_of(leg):
-            for r in self.car_rooms(c):
+            for r in self.car_rooms(c, leg):
                 if (c, r['room']) not in keys:
                     keys.append((c, r['room']))
         return keys
@@ -5191,10 +6553,12 @@ class Log:
         often in (on other legs), latest first on a tie. {name: {'car', 'room', 'n', 'of', 'ranked': [(car, room, n)]}}:
         n = times in that room, of = times in any room of these cars."""
         habits = self.room_habits(leg.leg_id) if habits is None else habits
-        keys = set(self._leg_room_keys(leg))
+        spare = {(c, r['room']) for c in self.cars_of(leg) for r in self.car_rooms(c, leg) if r['emergency']}   # nobody's usual
+        spare |= set(self.off_limits(leg.leg_id))                          # nor one off-limits on this leg
+        keys = {(c, self.room_stat(c, r, leg)): (c, r) for c, r in self._leg_room_keys(leg) if (c, r) not in spare}
         out: Dict[str, Dict[str, object]] = {}
         for p in self.aboard(leg):
-            h = {k: v for k, v in (habits.get(self.aliases.get(p, p)) or {}).items() if k in keys}
+            h = {keys[k]: v for k, v in (habits.get(self.aliases.get(p, p)) or {}).items() if k in keys}
             if not h:
                 continue
             ranked = sorted(h.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]))
@@ -5203,30 +6567,350 @@ class Log:
                       'ranked': [(c, r, v[0]) for (c, r), v in ranked]}
         return out
 
+    TOGETHER = ('married', 'engaged', 'dating', 'partner')      # family tree statuses of a couple who share a room
+    APART = ('separated', 'divorced', 'widowed')                # and of one who no longer do, whatever they shared before
+
+    def miles_aboard(self) -> Dict[str, float]:
+        """How far everyone, real or virtual, has travelled over every leg they are aboard."""
+        def raw():
+            out: Dict[str, float] = {}
+            for l in self.legs:
+                try:
+                    m = float(str(l.miles or 0).replace(',', ''))
+                except ValueError:
+                    m = 0.0
+                for p in self.aboard(l):
+                    out[p] = out.get(p, 0.0) + m
+            return out
+        return self._memo('miles_aboard', (len(self.virtual),), raw)
+
+    def room_sharing(self, skip_leg: str = '') -> Tuple[Dict[frozenset, int], Dict[frozenset, int]]:
+        """({pair: legs in one room}, {pair: legs on which both had a room}), over every leg's rooms but skip_leg's."""
+        by_leg: Dict[str, Dict[str, Tuple[str, str]]] = {}
+        for r in self.rooms:
+            if r.leg_id != skip_leg:
+                for p in r.people:
+                    by_leg.setdefault(r.leg_id, {})[self.aliases.get(p, p)] = (r.car, r.room)
+        shared: Dict[frozenset, int] = {}
+        both: Dict[frozenset, int] = {}
+        for at in by_leg.values():
+            names = sorted(at)
+            for i, a in enumerate(names):
+                for b in names[i + 1:]:
+                    k = frozenset((a, b))
+                    both[k] = both.get(k, 0) + 1
+                    if at[a] == at[b]:
+                        shared[k] = shared.get(k, 0) + 1
+        return shared, both
+
+    def room_pairs(self, leg: Leg) -> Dict[str, object]:
+        """Who on a leg belongs together in a room (owner, 24 Dec 2026): {'pairs': [(anchor, other)], the anchor the one who
+        has travelled further, 'pets': {pet: [their people aboard: owners, who they shared with, owners' family]}, 'known': pairs who may share, 'apart': who may not}.
+        First the family tree's couples (married, engaged, dating, partner); then people who shared a room on more than
+        half of the legs where both had one, twice at least, or once for close family (parent and child, siblings), unless
+        each has a most usual room of their own in this leg's cars (Bodyguards #3 and #4: one roomette each on Chambers
+        Lake, together elsewhere).
+        Couples marked separated, divorced or widowed are never paired, whatever they shared before."""
+        who = {self.aliases.get(p, p): p for p in self.aboard(leg)}
+        shared, both = self.room_sharing(leg.leg_id)
+        couples, apart, kin = set(), set(), set()
+        owners: Dict[str, List[str]] = {}
+        parents: Dict[str, List[str]] = {}
+        for x in self.family_links():
+            a, b = (self.aliases.get(n, n) for n in (x.get('a', ''), x.get('b', '')))
+            k, kind = frozenset((a, b)), x.get('kind')
+            if kind == 'partner':
+                (apart if (x.get('status') or 'married') in self.APART else couples).add(k)
+            elif kind == 'pet':
+                owners.setdefault(b, []).append(a)
+            elif kind == 'sibling':
+                kin.add(k)
+            elif kind == 'parent':
+                kin.add(k)
+                parents.setdefault(a, []).append(b)
+        for kids in parents.values():
+            kin |= {frozenset((a, b)) for a in kids for b in kids if a != b}
+        couples -= apart
+        cand = []
+        top = lambda q: self.most_usual_room(leg, who[q], habits)
+        habits = self.room_habits(leg.leg_id)
+        own_rooms = lambda k: None not in [top(q) for q in k] and len({top(q) for q in k}) > 1
+        for k in couples | set(shared):
+            n = shared.get(k, 0)
+            if len(k) != 2 or not k <= set(who) or k in apart or any(self.is_pet(x) for x in k):
+                continue
+            if k in couples or (n * 2 > both.get(k, 0) and n >= (1 if k in kin else 2) and not own_rooms(k)):
+                cand.append((k not in couples, -n / max(1, both.get(k, 0)), -n, sorted(k)))
+        miles, taken, pairs = self.miles_aboard(), set(), []
+        for _c, _share, _n, (a, b) in sorted(cand):
+            if a in taken or b in taken:
+                continue
+            taken |= {a, b}
+            if (-miles.get(who[b], 0), b) < (-miles.get(who[a], 0), a):
+                a, b = b, a
+            pairs.append((who[a], who[b]))
+        pets = {}
+        for q, p in who.items():
+            if self.is_pet(p):
+                mine = [o for o in owners.get(q, []) if o in who]
+                mates = sorted((x for k in shared if q in k for x in k if x != q and x in who and x not in mine),
+                               key=lambda x: -shared[frozenset((q, x))])
+                family = sorted(x for x in who if not self.is_pet(x) and x not in mine + mates
+                                and any(frozenset((x, o)) in kin | couples for o in owners.get(q, [])))
+                pets[p] = [who[x] for x in mine + mates + family]
+        return {'pairs': pairs, 'pets': pets, 'known': (set(shared) | couples) - apart, 'apart': apart}
+
+    def most_usual_room(self, leg: Leg, name: str, habits=None) -> Optional[Tuple[str, str]]:
+        """Someone's most usual room of this leg's (an off-limits one included, an emergency one not), or None."""
+        habits = self.room_habits(leg.leg_id) if habits is None else habits
+        here = {(c, self.room_stat(c, r['room'], leg)): (c, r['room']) for c in self.cars_of(leg)
+                for r in self.car_rooms(c, leg) if not r['emergency']}
+        h = [(-v[0], -v[1], here[k]) for k, v in habits.get(self.aliases.get(name, name), {}).items() if k in here]
+        return min(h)[2] if h else None
+
+    # The rooms from best to worst (owner, 25 Dec 2026), for one person and for two (with Gus or without).
+    ROOM_TIERS = {1: ('drawing', 'bedroom', 'single', 'double', 'duplex'),
+                  2: ('drawing', 'widthwise', 'lengthwise', 'double')}
+    SHARED_TIERS = ('drawing', 'lengthwise', 'widthwise', 'double')          # below all of one's own; two may also split up
+    TIER_NAMES = {'drawing': 'drawing room', 'bedroom': 'double bedroom', 'widthwise': 'widthwise bedroom', 'lengthwise': 'lengthwise bedroom',
+                  'single': 'single roomette', 'double': 'double roomette', 'duplex': 'duplex roomette'}
+
+    @staticmethod
+    def room_tier(info: Optional[Dict[str, object]], heads: int = 1) -> str:
+        """Which of ROOM_TIERS[heads] a room (car_rooms) is; '' for one that is never suggested (the office, the conference room)."""
+        kind = str((info or {}).get('kind', '')).lower()
+        if not info or info.get('emergency') or 'office' in kind:
+            return ''
+        if 'bedroom' in kind:
+            return (info.get('berth') or 'widthwise') if heads > 1 else 'bedroom'
+        t = next((t for t in ('drawing', 'duplex', 'single', 'double') if t in kind), '')
+        return t if heads == 1 or t not in ('duplex', 'single') else ''
+
+    def stat_room_info(self, car: str, stat_room: str) -> Optional[Dict[str, object]]:
+        """What a room was, by its name in the statistics ('F', 'old A'), on the newest of the car's layouts that had it."""
+        letters, _sp, room = str(stat_room).rpartition(' ')
+        for y in reversed(self.car_layouts(car)):
+            if (y.get('letters') or '') == letters:
+                for kind, rooms, *more in y['rooms']:
+                    if room in expand_rooms(rooms):
+                        return {'room': room, 'kind': str(kind), 'berth': self.car_berths(car, letters).get(room, ''),
+                                'emergency': len(more) > 2 and str(more[2]).strip().lower() == 'emergency'}
+        return None
+
+    @staticmethod
+    def crew(name: str) -> str:
+        """'Bodyguard' for Bodyguard #4 and Bodyguard 5, 'Press' for Press #2; '' for anyone with a name of their own."""
+        m = re.match(r"^([^\W\d]+)\s*#?\s*\d+$", name.strip())
+        return m.group(1).lower() if m else ''
+
     def room_suggestions(self, leg: Leg) -> Dict[str, Dict[str, object]]:
-        """A room for each person aboard without one, from where they usually sleep (room_usuals): strongest habits
-        first, people before pets, each in their most usual room that still takes them (capacity and pet rules, with
-        whoever is in it and whoever was suggested before); if it doesn't, their next most usual. {name: {'car',
-        'room', 'n', 'of', 'usual': is it their most usual room, 'instead': (car, room) of the usual one that was full}}.
-        People who never slept in these cars get no suggestion."""
-        usual = self.room_usuals(leg)
+        """A room for each person aboard without one (owner, 25 Dec 2026). Pairs (room_pairs) count as two, everyone else as one:
+          1. their usual room (most_usual_room: the pair's further-travelled one's first), strongest habits first;
+          2. another room of the same tier (ROOM_TIERS), one they have had before or with the beds they usually have if there is one;
+          3. the next tier up that has one free, then the next down;
+          4. a pair with none splits up; one person with none shares (SHARED_TIERS), with somebody they have shared with or of the
+             same crew (another bodyguard), never with a couple. Before a pair splits up, or anyone goes without, one person who was given
+             a room they could use moves down or shares instead (`make_way`).
+        Pairs choose before single people in 2 and 3. Someone who never had a room goes last: into the tier their crew usually has, else the
+        best room left. If one of a pair has a room already, the other joins them. Pets go with their owners, whose room has to
+        take the pet too if any does.
+        {name: {'car', 'room', 'n', 'of': their nights in it / in these cars, 'usual': is it their most usual room,
+        'instead': (car, room) of the usual one they don't get, 'with': who they share with, 'lead': whose habit chose it,
+        'step': 'usual' | 'same' | 'up' | 'down' | 'shared' | 'new' | 'join', 'why': that in words}}."""
         chk = self.room_check(leg)
-        occ = {k: list(r.people) for k, r in self.rooms_for_leg(leg.leg_id).items()}
-        info = {(c, r['room']): r for c in self.cars_of(leg) for r in self.car_rooms(c)}
-        todo = [p for p in chk['unassigned'] if p in usual]
-        todo.sort(key=lambda p: (self.is_pet(p), -int(usual[p]['n']), p))
         out: Dict[str, Dict[str, object]] = {}
-        for p in todo:
-            u = usual[p]
-            for i, (c, r, n) in enumerate(u['ranked']):
-                inf = info.get((c, r))
-                if inf is None or self.room_problem(inf, occ.get((c, r), []) + [p]):
+        if not chk['unassigned']:
+            return out
+        usual, sets = self.room_usuals(leg), self.room_pairs(leg)
+        beds, habits = self.berth_habits(leg.leg_id), self.room_habits(leg.leg_id)
+        shut = set(self.off_limits(leg.leg_id))
+        occ = {k: list(r.people) for k, r in self.rooms_for_leg(leg.leg_id).items()}
+        info = {(c, r['room']): r for c in self.cars_of(leg) for r in self.car_rooms(c, leg)}
+        place = {k: i for i, k in enumerate(info)}
+        real = lambda p: self.aliases.get(p, p)
+        short = lambda p: p if re.match(r'(Mr|Mrs|Ms|Dr)\.', p) or "'" in p or not self.looks_real(p) else p.split(' ')[0]
+        label = lambda k: f'{self.car_name(k[0])} {k[1]}'
+        open_ = [p for p in chk['unassigned'] if not self.is_pet(p)]
+        best = {p: self.most_usual_room(leg, p, habits) for p in self.aboard(leg)}
+        nights = lambda p, k: next((x[2] for x in (usual.get(p) or {}).get('ranked', []) if (x[0], x[1]) == k), 0)
+        pet_of = {}
+        for pet in chk['unassigned']:
+            if self.is_pet(pet) and sets['pets'].get(pet):
+                pet_of.setdefault(sets['pets'][pet][0], []).append(pet)
+
+        def free(k, u, pets=True):
+            with_ = u + [x for p in u for x in pet_of.get(p, []) if pets]
+            return k in info and k not in shut and not any(not self.is_pet(x) for x in occ.get(k, [])) \
+                and not self.room_problem(info[k], occ.get(k, []) + with_)
+
+        def tier(u):
+            """The tier of the room they most often have: in these cars, else in any."""
+            for p in u:
+                if best[p] and self.room_tier(info.get(best[p]), len(u)):
+                    return self.room_tier(info[best[p]], len(u))
+            for p in u:
+                for (c, r), _v in sorted(habits.get(real(p), {}).items(), key=lambda kv: (-kv[1][0], -kv[1][1])):
+                    t = self.room_tier(self.stat_room_info(c, r), len(u))
+                    if t:
+                        return t
+            return 'double' if len(u) > 1 and any(habits.get(real(p)) for p in u) else ''       # two who only had rooms for one
+
+        def pick(u, t, pets=True):
+            """The free room of a tier that suits them most."""
+            lead, like = u[0], next(iter(beds.get(real(u[0]), {})), '')
+            if BERTH_KINDS.get(like) != ('duplex' if t == 'duplex' else 'bed'):
+                like = next((x for x in beds.get(real(lead), {}) if BERTH_KINDS.get(x) == ('duplex' if t == 'duplex' else 'bed')), '')
+            ks = [k for k, i in info.items() if self.room_tier(i, len(u)) == t and free(k, u, pets)]
+            return min(ks, key=lambda k: (bool(like) and len(u) == 1 and info[k]['berth'] != like, -nights(lead, k), -sum(nights(p, k) for p in u),
+                                          bool(best[lead]) and k[0] != best[lead][0], place[k]), default=None)
+
+        def put(k, u, step, why):
+            mates = [x for x in occ.get(k, []) if x not in u]
+            occ.setdefault(k, []).extend(u)
+            for p in u:
+                others = [x for x in mates + u if x != p]
+                out[p] = {'car': k[0], 'room': k[1], 'n': nights(p, k), 'of': (usual.get(p) or {}).get('of', 0), 'usual': best[p] == k,
+                          'instead': None if best[p] in (None, k) else best[p], 'with': others, 'lead': p == u[0], 'step': step, 'why': why}
+            return True
+
+        def usual_room(u):
+            for p in u:
+                k = best[p]
+                if k and self.room_tier(info.get(k), len(u)) and free(k, u):
+                    whose = 'Their' if len(u) == 1 else short(p) + "'s"
+                    return put(k, u, 'usual', f'{whose} usual room here: {nights(p, k)} of {usual[p]["of"]} nights in these cars.')
+            return False
+
+        def why_not(u):
+            k = next((best[p] for p in u if best[p]), None)
+            return f'{label(k)}, the usual room, is not free.' if k else 'The rooms they usually have are not on this train.'
+
+        def same(u):
+            t = tier(u)
+            k = t and pick(u, t)
+            return bool(k) and put(k, u, 'same', f'{why_not(u)} This is another {self.TIER_NAMES[t]}.')
+
+        def other(u):
+            ts, t = self.ROOM_TIERS[len(u)], tier(u)
+            if not t:
+                return False
+            i = ts.index(t)
+            for pets in (True, False) if any(p in pet_of for p in u) else (True,):
+                if not pets:                              # the pet has to sleep elsewhere, so any tier again
+                    k = pick(u, t, False)
+                    if k:
+                        return put(k, u, 'same', f'{why_not(u)} This is another {self.TIER_NAMES[t]}.')
+                for step, more in (('up', ts[:i][::-1]), ('down', ts[i + 1:])):
+                    for x in more:
+                        k = pick(u, x, pets)
+                        if k:
+                            return put(k, u, step, f'No {self.TIER_NAMES[t]} is free. This {self.TIER_NAMES[x]} is a step {step}.')
+            return False
+
+        def share(u):
+            p = u[0]
+            for t in self.SHARED_TIERS:
+                for k, i in info.items():
+                    on = [x for x in occ.get(k, []) if not self.is_pet(x)]
+                    if len(on) != 1 or k in shut or self.room_tier(i, 2) != t or self.room_problem(i, occ[k] + u):
+                        continue
+                    pair = frozenset((real(p), real(on[0])))
+                    if pair in sets['known'] or (self.crew(p) and self.crew(p) == self.crew(on[0]) and pair not in sets['apart']):
+                        return put(k, u, 'shared', f'No room of their own is free. Shares with {short(on[0])}.')
+            return False
+
+        def make_way(u):
+            """A room for them that one person got here and can do without: that one, the weakest habit first, takes the next they can have."""
+            holders = [(nights(p, (x['car'], x['room'])), p) for p, x in out.items() if not self.is_pet(p) and x['step'] != 'join']
+            for _n, q in sorted(holders):
+                was, k = out[q], (out[q]['car'], out[q]['room'])
+                if [x for x in occ[k] if not self.is_pet(x)] != [q] or not self.room_tier(info.get(k), len(u)) or q in pet_of or q in u:
                     continue
-                occ.setdefault((c, r), []).append(p)
-                out[p] = {'car': c, 'room': r, 'n': n, 'of': u['of'], 'usual': i == 0,
-                          'instead': None if i == 0 else (u['car'], u['room'])}
-                break
+                occ[k].remove(q)
+                if free(k, u):
+                    del out[q]
+                    put(k, u, 'same' if self.room_tier(info[k], len(u)) == tier(u) else 'down', f'{why_not(u)} {short(q)} makes way here.')
+                    if same([q]) or other([q]) or share([q]):
+                        out[q]['why'] = f'{label(k)} goes to {" and ".join(short(x) for x in u)}, who had nowhere else. ' + out[q]['why']
+                        return True
+                    for p in u:
+                        occ[k].remove(p)
+                        del out[p]
+                    out[q] = was
+                occ[k].append(q)
+            return False
+
+        def newcomer(u):
+            """Never had a room: where their crew usually sleeps, else the best one left."""
+            mine, ts = self.crew(u[0]), self.ROOM_TIERS[len(u)]
+            n: Dict[str, int] = {}
+            for q, h in habits.items():
+                if mine and self.crew(q) == mine:
+                    for (c, r), v in h.items():
+                        t = self.room_tier(self.stat_room_info(c, r), len(u))
+                        n[t] = n.get(t, 0) + v[0]
+            n.pop('', None)
+            i = ts.index(max(n, key=lambda t: n[t])) if n else 0
+            for t in ts[i:] + ts[:i][::-1]:
+                k = pick(u, t)
+                if k:
+                    return put(k, u, 'new', f'No room on record yet. This is a {self.TIER_NAMES[t]}'
+                               + (f', as {mine}s usually have.' if n and t == ts[i] else ', the best one left.' if not n else '.'))
+            return False
+
+        at = {p: k for k, names in occ.items() for p in names}
+        units, paired = [], set()
+        for a, b in sets['pairs']:
+            if a in open_ and b in open_:
+                units.append([a, b])
+                paired |= {a, b}
+            elif a in open_ or b in open_:                        # one has a room already: the other goes there
+                p, k = (a, at.get(b)) if a in open_ else (b, at.get(a))
+                if k in info and k not in shut and not self.room_problem(info[k], occ[k] + [p]):
+                    put(k, [p], 'join', f'With {" and ".join(short(x) for x in occ[k])}, already in it.')
+                    paired.add(p)
+        units += [[p] for p in open_ if p not in paired]
+        strength = lambda u: next((-int(usual[p]['n']) for p in u if p in usual), 0)
+        units.sort(key=lambda u: (strength(u), u))
+        units = [u for u in units if not usual_room(u)]
+        units.sort(key=lambda u: (-len(u), strength(u), u))       # pairs first: fewer rooms take them
+        new = [u for u in units if not tier(u)]
+        units = [u for u in units if tier(u) and not same(u)]
+        alone = [u for u in units if len(u) == 1]
+        for u in [u for u in units if len(u) > 1]:
+            if not (other(u) or make_way(u)):                      # no room for both: they split up
+                alone += [[p] for p in u]
+        alone = [u for u in alone if not (usual_room(u) or same(u) or other(u))]
+        new = [u for u in new if not newcomer(u)]
+        new = [[p] for u in new for p in u if len(u) == 1 or not newcomer([p])]
+        for u in alone + new:
+            share(u) or make_way(u)
+        for p in chk['unassigned']:                               # pets last, with their owners
+            if self.is_pet(p):
+                room_of = {x: k for k, names in occ.items() for x in names}
+                k = next((room_of[x] for x in sets['pets'].get(p, []) if x in room_of and room_of[x] in info and room_of[x] not in shut
+                          and not self.room_problem(info[room_of[x]], occ[room_of[x]] + [p])), None)
+                if k:
+                    others = list(occ[k])
+                    put(k, [p], 'join', f'With {" and ".join(short(x) for x in others)}.')
+                    out[p]['lead'] = False
         return out
+
+    STEP_NOTES = {'same': 'same kind', 'up': 'upgrade', 'down': 'downgrade', 'shared': 'shared', 'new': 'first time'}
+
+    @staticmethod
+    def suggestion_groups(sugg: Dict[str, Dict[str, object]]) -> List[Dict[str, object]]:
+        """room_suggestions a room at a time, since a pair is offered as one: [{'names', 'car', 'room', 'usual', 'note'
+        (STEP_NOTES, '' for the usual room), 'why': of the one whose habit chose the room}]."""
+        out: Dict[Tuple[str, str], Dict[str, object]] = {}
+        for p, s in sugg.items():
+            g = out.setdefault((s['car'], s['room']), {'names': [], 'car': s['car'], 'room': s['room'], 'usual': s['usual'],
+                                                       'berth': '', 'note': Log.STEP_NOTES.get(s['step'], ''),
+                                                       'why': s['why'], 'led': False})
+            g['names'].append(p)
+            if s['lead'] and not g['led']:
+                g.update(usual=s['usual'], why=s['why'], note=Log.STEP_NOTES.get(s['step'], ''), led=True)
+        return list(out.values())
 
     def apply_room_suggestions(self, leg_id: str, names: Optional[List[str]] = None, save: bool = True) -> int:
         """Put people (all with a suggestion, or these) in their suggested rooms. Returns how many were placed."""
@@ -5243,6 +6927,347 @@ class Log:
         if save and n:
             self.save_rooms()
         return n
+
+    # -------- the cars on several legs at once (owner, 24 Dec 2026)
+    def consist_input(self, text: str) -> str:
+        """'frc', '[FRC]', 'F R C' -> 'FRC'. ValueError names what isn't one of the cars, or is there twice."""
+        code = re.sub(r'[\s\[\],+/-]', '', str(text or '')).upper()
+        cars = self.config.get('cars', {})
+        odd = [c for c in dict.fromkeys(code) if c not in cars]
+        if odd:
+            raise ValueError(f'No car {", ".join(odd)}. The cars: ' + ', '.join(f'{c} {n}' for c, n in cars.items()) + '.')
+        twice = [c for c in dict.fromkeys(code) if code.count(c) > 1]
+        if twice:
+            raise ValueError(f'{", ".join(self.car_name(c) for c in twice)} is in there twice.')
+        if not code:
+            raise ValueError('Which cars? For example FRC.')
+        return code
+
+    def same_cars_run(self, leg_id: str) -> List[str]:
+        """The legs in a row around this one (log order) that run exactly its cars, in any order, itself included."""
+        i = next(n for n, l in enumerate(self.legs) if l.leg_id == self.leg(leg_id).leg_id)
+        a = b = i
+        while a > 0 and self.same_cars(self.legs[a - 1], self.legs[i]):
+            a -= 1
+        while b + 1 < len(self.legs) and self.same_cars(self.legs[b + 1], self.legs[i]):
+            b += 1
+        return [l.leg_id for l in self.legs[a:b + 1]]
+
+    def consist_leftovers(self, leg_ids: Iterable[str], consist: str) -> List[Tuple[str, str, str]]:
+        """The rooms in use (or marked off-limits) that these legs would no longer have with this consist:
+        [(leg_id, car, room)]. Rooms that are stray already are counted too: they're in cars the leg won't have."""
+        ids, cars = set(leg_ids), set(self.consist_input(consist))
+        return [(r.leg_id, r.car, r.room) for r in self.rooms
+                if r.leg_id in ids and (r.people or r.note) and r.car not in cars]
+
+    def set_consists(self, leg_ids: Iterable[str], consist: str, clear_rooms: bool = False,
+                     save: bool = True) -> Dict[str, object]:
+        """Give all these legs the same consist. clear_rooms: rooms in cars a leg then no longer has go too (whoever was
+        in them stays aboard, without a room). Returns {'legs': ids changed, 'rooms': how many went, 'undo'}."""
+        if save:
+            self.refresh_if_changed()
+        code = self.consist_input(consist)
+        ids = {self.leg(x).leg_id for x in leg_ids}
+        gone = set(self.consist_leftovers(ids, code)) if clear_rooms else set()
+        undo = {'to': code, 'consist': {}, 'rooms': [r.row() for r in self.rooms if (r.leg_id, r.car, r.room) in gone]}
+        for l in self.legs:
+            if l.leg_id in ids and (l.consist or '').strip().upper() != code:
+                undo['consist'][l.leg_id] = l.consist
+                l.consist = code
+        self.rooms = [r for r in self.rooms if (r.leg_id, r.car, r.room) not in gone]
+        if save:
+            if gone:
+                self.save_rooms(notify=False)
+            if undo['consist']:
+                self.save()
+            elif gone:
+                self._notify()
+        return {'legs': list(undo['consist']), 'rooms': len(gone), 'undo': undo}
+
+    def undo_consists(self, undo: Dict[str, object], save: bool = True) -> Dict[str, object]:
+        """Take back a set_consists. A leg whose cars were changed again since keeps them, and people given another room
+        since stay there. Returns {'legs': put back, 'kept': legs left as they are}."""
+        if save:
+            self.refresh_if_changed()
+        back, kept = [], []
+        for l in self.legs:
+            if l.leg_id in undo['consist']:
+                if (l.consist or '').strip().upper() == undo['to']:
+                    l.consist = undo['consist'][l.leg_id]
+                    back.append(l.leg_id)
+                else:
+                    kept.append(l.leg_id)
+        rows = [r for r in undo['rooms'] if r['leg_id'] not in kept]
+        if rows:
+            self.undo_clean({'rooms': [{**r, 'people': RoomAssignment(**r).people} for r in rows], 'virtual': []}, save=False)
+        if save:
+            if rows:
+                self.save_rooms(notify=False)
+            if back:
+                self.save()
+            elif rows:
+                self._notify()
+        return {'legs': back, 'kept': kept}
+
+    # -------- people on several legs at once (owner, 24 Dec 2026: "bulk-add or bulk-remove a person")
+    def person_names(self, names: Iterable[str]) -> List[str]:
+        """Names as the log writes them (aliases, spaces), each once."""
+        out: List[str] = []
+        for n in names:
+            n = re.sub(r'\s+', ' ', str(n or '').replace(';', ' ')).strip()
+            n = self.aliases.get(n, n)
+            if n and n.upper() != 'EMPTY' and n not in out:
+                out.append(n)
+        return out
+
+    def aboard_plan(self, leg_ids: Iterable[str], names: Iterable[str], add: bool, virtual: bool = False) -> List[Dict]:
+        """What putting these people on these legs (add), or taking them off, comes to, in log order: [{'leg_id',
+        'passengers': the manifest it would have, 'names': those it changes, 'virtual': rows of virtual_people to add or
+        drop, 'rooms': rows somebody leaves, 'clash': [(name, leg_id)] already on another leg at the same time,
+        'empty': nobody left}]. Legs it wouldn't change are left out. Added as passengers unless `virtual` (Rooms only);
+        a virtual person added as a passenger is made real. Taken off: as either, and out of any room."""
+        ids, who = set(leg_ids), self.person_names(names)
+        at = {n: [l for l in self.legs if l.dep and l.arr and n in self.aboard(l)] for n in who} if add else {}
+        out: List[Dict] = []
+        for l in self.legs:
+            if l.leg_id not in ids:
+                continue
+            real, virt = self.people(l), self.virtual_people(l.leg_id)
+            row = {'leg_id': l.leg_id, 'passengers': l.passengers, 'virtual': [], 'rooms': [], 'clash': [], 'empty': False}
+            if add:
+                row['names'] = [n for n in who if n not in real and not (virtual and n in virt)]
+                new = real if virtual else self.order_names(real + row['names'])
+                row['virtual'] = row['names'] if virtual else [n for n in row['names'] if n in virt]
+                row['clash'] = [(n, x.leg_id) for n in row['names'] if n not in virt for x in at[n]
+                                if l.dep and l.arr and x.leg_id != l.leg_id and x.dep < l.arr and l.dep < x.arr]
+            else:
+                row['rooms'] = [r for r in self.rooms if r.leg_id == l.leg_id and any(p in who for p in r.people)]
+                row['virtual'] = [n for n in who if n in virt]
+                row['names'] = [n for n in who if n in real or n in virt or any(n in r.people for r in row['rooms'])]
+                new = [p for p in real if p not in who]
+                row['empty'] = bool(real) and not new
+            if not row['names']:
+                continue
+            if new != real:                                       # "et al" (others not named) stays on the end
+                also = ' et al' if new and re.search(r'\bet\s+al\.?\s*$', l.passengers or '') else ''
+                parts = parse_parts(l.passengers, self.aliases)
+                if add and not virtual:                               # made real: still from and to where they rode
+                    parts.update({v['name']: split_part(f'x ({v.get("part")})')[1:] for v in self.virtual
+                                  if v['leg_id'] == l.leg_id and v['name'] in row['names'] and (v.get('part') or '').strip()})
+                row['passengers'] = build_manifest(new, parts) + also
+            out.append(row)
+        return out
+
+    def set_aboard(self, leg_ids: Iterable[str], names: Iterable[str], add: bool, virtual: bool = False,
+                   save: bool = True) -> Dict[str, object]:
+        """Put people on these legs, or take them off (aboard_plan). Returns {'legs': ids changed, 'rooms': how many
+        places in rooms were given up, 'undo': for undo_aboard}."""
+        if save:
+            self.refresh_if_changed()
+        who = self.person_names(names)
+        plan = self.aboard_plan(leg_ids, who, add, virtual)
+        undo: Dict[str, object] = {'legs': {}, 'virtual_added': [], 'virtual': [], 'rooms': [], 'names': who, 'add': add}
+        for row in plan:
+            lid, leg = row['leg_id'], self.leg(row['leg_id'])
+            if row['passengers'] != leg.passengers:
+                undo['legs'][lid] = (leg.passengers, row['passengers'])
+                leg.passengers = row['passengers']
+            if add and virtual:
+                self.virtual += [{'leg_id': lid, 'name': n, 'note': '', 'part': ''} for n in row['virtual']]
+                undo['virtual_added'] += [(lid, n) for n in row['virtual']]
+            elif row['virtual']:
+                gone = [v for v in self.virtual if v['leg_id'] == lid and v['name'] in row['virtual']]
+                undo['virtual'] += [dict(v) for v in gone]
+                self.virtual = [v for v in self.virtual if v not in gone]
+            for r in row['rooms']:
+                undo['rooms'].append({**r.row(), 'people': [p for p in r.people if p in who], 'note': ''})
+                r.occupants = '; '.join(p for p in r.people if p not in who)
+        self.rooms = [r for r in self.rooms if r.people or r.note]
+        if save:
+            self._save_aboard(bool(undo['legs']), bool(undo['virtual'] or undo['virtual_added']), bool(undo['rooms']))
+        return {'legs': [r['leg_id'] for r in plan], 'rooms': sum(len(r['people']) for r in undo['rooms']), 'undo': undo}
+
+    def make_real(self, who: Dict[str, Optional[Iterable[str]]], save: bool = True) -> Dict[str, object]:
+        """Virtual people made passengers, only ever at the owner's word (27 Dec 2026): {name: leg ids, or None for every leg they are virtual on}.
+        Their rooms and where they get on and off stay; an "awake" mark goes with the virtual row. Returns {'names', 'legs', 'undo'}, for undo_aboard."""
+        if save:
+            self.refresh_if_changed()
+        undo: Dict[str, object] = {'legs': {}, 'virtual_added': [], 'virtual': [], 'rooms': [], 'names': [], 'add': True}
+        touched = set()
+        for name, legs in who.items():
+            on = [l.leg_id for l in self.legs if name in self.virtual_people(l.leg_id) and (legs is None or l.leg_id in set(legs))]
+            if not on:
+                continue
+            if parse_passengers(build_manifest([name]), self.aliases) != [name]:
+                raise ValueError(f'"{name}" can\'t be written in a passenger list. Rename them first.')
+            got = self.set_aboard(on, [name], True, save=False)
+            undo['names'].append(name)
+            undo['virtual'] += got['undo']['virtual']
+            for lid, (was, now) in got['undo']['legs'].items():
+                undo['legs'][lid] = (undo['legs'][lid][0] if lid in undo['legs'] else was, now)
+            touched.update(got['legs'])
+        if save and touched:
+            self._save_aboard(bool(undo['legs']), bool(undo['virtual']), False)
+        return {'names': undo['names'], 'legs': [l.leg_id for l in self.legs if l.leg_id in touched], 'undo': undo}
+
+    def virtual_missing(self, a: str, b: str) -> List[str]:
+        """The virtual people of leg a who aren't on leg b in any way, by name. "Junior spox" is "Junior Spox", and "Bodyguard 5" is "Bodyguard #5"."""
+        same = lambda p: re.sub(r'[\s#]+', ' ', p).strip().casefold()
+        try:
+            there = {same(p) for p in self.aboard(self.leg(b))}
+        except KeyError:
+            return []
+        return sorted((p for p in self.virtual_people(a) if same(p) not in there), key=self.name_key)
+
+    def virtual_source(self, leg_id: str) -> str:
+        """The leg to bring virtual people from: the nearest before this one in its trip that has somebody virtual this one lacks, else the
+        nearest after it; else the nearest of them that has anybody virtual; '' when none has."""
+        ids = [l.leg_id for l in (self.trip_of(leg_id) or {}).get('legs', [])]
+        if leg_id not in ids:
+            return ''
+        n = ids.index(leg_id)
+        near = [i for i in ids[:n][::-1] + ids[n + 1:] if self.virtual_people(i)]
+        return next((i for i in near if self.virtual_missing(i, leg_id)), near[0] if near else '')
+
+    def _save_aboard(self, legs: bool, virtual: bool, rooms: bool):
+        if rooms:
+            self.save_rooms(notify=False)
+        if virtual:
+            self.save_virtual(notify=False)
+        if legs:
+            self.save()
+        elif rooms or virtual:
+            self._notify()
+
+    def undo_aboard(self, undo: Dict[str, object], save: bool = True) -> Dict[str, object]:
+        """Take back a set_aboard. A leg whose manifest was changed again since is left as it is, rooms too.
+        Returns {'legs': put back, 'kept': left alone}."""
+        if save:
+            self.refresh_if_changed()
+        by, back, kept = {l.leg_id: l for l in self.legs}, [], []
+        for lid, (was, now) in undo['legs'].items():
+            if lid in by and by[lid].passengers == now:
+                by[lid].passengers = was
+                back.append(lid)
+            else:
+                kept.append(lid)
+        parts = [x for x in undo.get('parts') or [] if x[0] in by and x[0] not in kept]
+        for lid, name, part in parts:
+            for v in self.virtual:
+                if (v['leg_id'], v['name']) == (lid, name):
+                    v['part'] = part
+        notes = [x for x in undo.get('notes') or [] if x[0] in by and x[0] not in kept]
+        for lid, name, note in notes:
+            for v in self.virtual:
+                if (v['leg_id'], v['name']) == (lid, name):
+                    v['note'] = note
+        drop = {tuple(x) for x in undo['virtual_added']}
+        self.virtual = [v for v in self.virtual if (v['leg_id'], v['name']) not in drop]
+        vs, rows = ([x for x in undo[k] if x['leg_id'] in by and x['leg_id'] not in kept] for k in ('virtual', 'rooms'))
+        if vs or rows:
+            self.undo_clean({'virtual': vs, 'rooms': rows}, save=False)
+        if save:
+            self._save_aboard(bool(back), bool(vs or drop or parts or notes), bool(rows))
+        touched = {x['leg_id'] for x in vs + rows} | {x[0] for x in parts} | {x[0] for x in notes} | {lid for lid, _n in drop}
+        return {'legs': [l.leg_id for l in self.legs if l.leg_id in touched or l.leg_id in back], 'kept': kept}
+
+    # -------- clean-up (owner, 24 Dec 2026): rooms and people that aren't on a leg, taken off all at once
+    def room_strays(self, leg_ids: Optional[Iterable[str]] = None) -> List[Dict[str, object]]:
+        """What doesn't belong in the rooms of each leg (all overnight legs, or these), in log order: [{'leg_id', 'leg',
+        'rooms': [{'car', 'room', 'people', 'note', 'why': 'car' (not in the consist) | 'room' (the car has no such
+        room then)}], 'people': [{'name', 'car', 'room'}] (in a room, but not aboard)}]. Legs without any are left out;
+        deleted and non-overnight legs are prunable_rooms' business."""
+        want = set(leg_ids) if leg_ids is not None else None
+        by_leg: Dict[str, List[RoomAssignment]] = {}
+        for r in self.rooms:
+            if (r.people or r.note) and (want is None or r.leg_id in want):
+                by_leg.setdefault(r.leg_id, []).append(r)
+        out: List[Dict[str, object]] = []
+        for l in self.legs:
+            rows = by_leg.get(l.leg_id)
+            if not rows or not self.is_overnight(l):
+                continue
+            cars, aboard = set(self.cars_of(l)), set(self.aboard(l))
+            rooms, people = [], []
+            for r in sorted(rows, key=lambda x: (x.car, x.room)):
+                why = 'car' if r.car not in cars else 'room' if self.room_info(r.car, r.room, l) is None else ''
+                if why:
+                    rooms.append({'car': r.car, 'room': r.room, 'people': list(r.people), 'note': r.note, 'why': why})
+                people += [{'name': p, 'car': r.car, 'room': r.room} for p in r.people if p not in aboard]
+            if rooms or people:
+                out.append({'leg_id': l.leg_id, 'leg': l, 'rooms': rooms, 'people': people})
+        return out
+
+    def clean_rooms(self, leg_ids: Optional[Iterable[str]] = None, rooms=None, people=None, drop_virtual: bool = False,
+                    save: bool = True) -> Dict[str, object]:
+        """Take strays (room_strays) off these legs, or every leg: rooms = True for all stray rooms, or a set of car codes
+        and (car, room) pairs; people = True for everyone not aboard, or a set of names. Nothing else is touched.
+        drop_virtual: virtual people who slept in a removed room and have no other on that leg leave the leg too.
+        Returns {'legs', 'rooms', 'people', 'virtual': counts, 'undo': for undo_clean}."""
+        if save:
+            self.refresh_if_changed()
+        hit = lambda pick, *keys: pick is True or (bool(pick) and any(k in pick for k in keys))
+        gone_rooms, gone_people = set(), {}
+        for s in self.room_strays(leg_ids):
+            for r in s['rooms']:
+                if hit(rooms, r['car'], (r['car'], r['room'])):
+                    gone_rooms.add((s['leg_id'], r['car'], r['room']))
+            for p in s['people']:
+                if hit(people, p['name']):
+                    gone_people.setdefault((s['leg_id'], p['car'], p['room']), set()).add(p['name'])
+        undo: Dict[str, List] = {'rooms': [], 'virtual': []}
+        kept: List[RoomAssignment] = []
+        n_people = 0
+        for r in self.rooms:
+            k = (r.leg_id, r.car, r.room)
+            if k in gone_rooms:
+                undo['rooms'].append({**r.row(), 'people': list(r.people)})
+                continue
+            out = [p for p in r.people if p in gone_people.get(k, ())]
+            if out:
+                undo['rooms'].append({**r.row(), 'people': out, 'note': ''})
+                n_people += len(out)
+                r = RoomAssignment(r.leg_id, r.car, r.room, '; '.join(p for p in r.people if p not in out), r.note)
+                if not r.people and not r.note:
+                    continue
+            kept.append(r)
+        self.rooms = kept
+        if drop_virtual and gone_rooms:
+            roomed = {(r.leg_id, p) for r in kept for p in r.people}
+            left = {(u['leg_id'], p) for u in undo['rooms'] if (u['leg_id'], u['car'], u['room']) in gone_rooms
+                    for p in u['people']} - roomed
+            undo['virtual'] = [dict(v) for v in self.virtual if (v['leg_id'], v['name']) in left]
+            self.virtual = [v for v in self.virtual if (v['leg_id'], v['name']) not in left]
+        if save and undo['rooms']:
+            if undo['virtual']:
+                self.save_virtual(notify=False)
+            self.save_rooms()
+        return {'legs': sorted({u['leg_id'] for u in undo['rooms']}), 'rooms': len(gone_rooms), 'people': n_people,
+                'virtual': len(undo['virtual']), 'undo': undo}
+
+    def undo_clean(self, undo: Dict[str, List], save: bool = True) -> List[str]:
+        """Put back what a clean_rooms took off. People given another room on that leg since stay where they are: returned."""
+        if save:
+            self.refresh_if_changed()
+        have = {(v['leg_id'], v['name']) for v in self.virtual}
+        self.virtual = self.virtual + [dict(v) for v in undo['virtual'] if (v['leg_id'], v['name']) not in have]
+        stayed: List[str] = []
+        for u in undo['rooms']:
+            roomed = {p for r in self.rooms if r.leg_id == u['leg_id'] for p in r.people}
+            back = [p for p in u['people'] if p not in roomed]
+            stayed += [p for p in u['people'] if p in roomed and p not in stayed]
+            i = next((i for i, r in enumerate(self.rooms) if (r.leg_id, r.car, r.room) == (u['leg_id'], u['car'], u['room'])), None)
+            old = self.rooms[i] if i is not None else RoomAssignment(u['leg_id'], u['car'], u['room'])
+            new = RoomAssignment(old.leg_id, old.car, old.room, '; '.join(old.people + back), old.note or u['note'])
+            if i is not None:
+                self.rooms[i] = new
+            elif new.people or new.note:
+                self.rooms.append(new)
+        if save:
+            if undo['virtual']:
+                self.save_virtual(notify=False)
+            self.save_rooms()
+        return stayed
 
     def room_orphans(self) -> List[RoomAssignment]:
         """Room rows whose leg no longer exists."""

@@ -64,6 +64,12 @@
   "lon": -78.7622342,
   "source": "OpenStreetMap"
  },
+ "Dyer, IN": {
+  "lat": 41.515413,
+  "lon": -87.518076,
+  "source": "Amtrak DYE",
+  "track": "Monon"
+ },
  "East Cleveland, OH": {
   "lat": 41.5331066,
   "lon": -81.5790137,

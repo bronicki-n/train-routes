@@ -25,9 +25,10 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zlib
 from array import array
 from datetime import timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Iterable, Dict, List, Optional, Tuple
 
 import logkit as lk
 
@@ -305,7 +306,53 @@ def region_view(lat: float, lon: float, radius: float, hmap: float = 770.0, widt
 
 
 MAP_MODES = {'kind': 'Amtrak / Specials / Other', 'owner': 'Track owner', 'operator': 'Operator', 'month': 'Month',
-             'flag': 'Fallen flag'}
+             'flag': 'Fallen flag', 'sun': 'Day / night', 'parts': 'Day / night, detailed'}
+SUN_MODES = {'sun': ('day', 'night'),                                   # a map mode -> its parts of the day, in order
+             'parts': ('morning', 'midday', 'afternoon', 'evening', 'late', 'night')}
+SUN_COLOUR = {'day': '#F28C1E', 'night': '#3A1D6E', '': '#9A948A',      # '' = the leg has no times
+              'morning': '#D9BE00', 'midday': '#F0781E', 'afternoon': '#A5341E', 'evening': '#D9509A', 'late': '#6353E0'}
+SUN_LABEL = {'day': 'Day', 'night': 'Night', '': 'no times', 'morning': 'Morning', 'midday': 'Midday',
+             'afternoon': 'Afternoon', 'evening': 'Evening', 'late': 'Late evening'}
+# "Day / night, detailed": the day (DAYLIGHT) cut again by the clock where the train is, in minutes after midnight
+# (owner, 23 Dec 2026): morning to 1000, midday to 1300, afternoon to 1700, evening until the day ends. The night:
+# late evening before 2200, then night until the day begins.
+DAY_PARTS = ((600, 'morning'), (780, 'midday'), (1020, 'afternoon'), (1441, 'evening'))
+LATE_UNTIL = 1320
+# "Day / night": when the day starts and ends in each month, (hour, minute) by the sun at a place: its clock without
+# daylight saving in the middle of a time zone, 4 minutes later per degree further west. Sunrise and sunset in
+# mid-month at 40 degrees north (Philadelphia, Pittsburgh, Denver), to the nearest quarter hour.
+DAYLIGHT = {1: ((7, 15), (17, 0)), 2: ((6, 45), (17, 30)), 3: ((6, 15), (18, 15)), 4: ((5, 30), (18, 45)),
+            5: ((4, 45), (19, 15)), 6: ((4, 30), (19, 30)), 7: ((4, 45), (19, 30)), 8: ((5, 15), (19, 0)),
+            9: ((5, 45), (18, 15)), 10: ((6, 15), (17, 15)), 11: ((6, 45), (16, 45)), 12: ((7, 15), (16, 30))}
+
+
+def daylight(t, lon: float) -> float:
+    """How far a moment (aware datetime) at a longitude is inside the day, in minutes: above 0 day, below 0 night."""
+    s = t.astimezone(timezone.utc) + timedelta(minutes=4.0 * lon)          # the sun's own clock there
+    up, down = DAYLIGHT[s.month]
+    m = s.hour * 60 + s.minute + s.second / 60.0
+    return min(m - (up[0] * 60 + up[1]), (down[0] * 60 + down[1]) - m)
+
+
+def day_part(t, lon: float, tz) -> str:
+    """The part of the day (SUN_MODES['parts']) at a moment, at a longitude and in its time zone (a tzinfo)."""
+    w = t.astimezone(tz)
+    m = w.hour * 60 + w.minute + w.second / 60.0
+    if daylight(t, lon) > 0:
+        return next(k for end, k in DAY_PARTS if m < end)
+    return 'late' if 720 <= m < LATE_UNTIL else 'night'
+
+
+def daylight_text(months) -> str:
+    """The cutoffs in words, as the clock shows them (daylight saving from April to October, and most of March)."""
+    def clock(hm, dst):
+        h = hm[0] + dst
+        return f'{(h - 1) % 12 + 1}:{hm[1]:02d} {"AM" if h < 12 else "PM"}'
+    return ', '.join(f'{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} '
+                     f'{clock(DAYLIGHT[m][0], int(3 <= m <= 10))} to {clock(DAYLIGHT[m][1], int(3 <= m <= 10))}'
+                     for m in sorted(set(months)))
+
+
 FLAG_FIXED = {                                  # classic liveries for the main fallen flags; the rest by miles:
     'PRR':   '#A82214',  # Pennsylvania — Tuscan Red
     'UP':    '#E0A300',  # Union Pacific — Armour Yellow
@@ -354,10 +401,12 @@ def rail_colours(keys: List[str]) -> Dict[str, str]:
 
 
 def category(log: 'lk.Log', leg: 'lk.Leg') -> str:
-    """'special' when the service name says Special; 'amtrak' for a scheduled Amtrak train; else 'other'."""
-    if re.search(r'special', leg.service, re.I):
+    """'special' when the leg's type is set to Special, or the service name says so; 'amtrak' for a scheduled Amtrak
+    train; else 'other'."""
+    kind = getattr(leg, 'type_set', '')
+    if kind == 'special' if kind else re.search(r'special', leg.service, re.I):
         return 'special'
-    if leg.train_numbers and log.operator_of(leg) == 'Amtrak':
+    if kind != 'switch' and leg.train_numbers and log.operator_of(leg) == 'Amtrak':
         return 'amtrak'
     return 'other'
 
@@ -370,6 +419,7 @@ STEER_HELP = """One per line (or separated by ;). Never shown in the log.
   Conway Yard, PA       a yard the rail network knows
   41.947, -80.554       an exact spot (right-click in Google Maps to copy)
   prefer CN             favour track CN owns or has trackage rights over (marks or names: CN, Norfolk Southern…)
+  prefer MILW           favour what a fallen flag owned about 1950, code or name ('prefer flag UP' if today's railroad has the mark too)
   avoid NS              keep off a railroad's lines
   avoid Harrisburg, PA  keep away from a place (within 10 mi; or 'within 25')
   line: Pittsburgh Line  follow a named line or subdivision (Kanawha Sub, Bessemer…)"""
@@ -724,6 +774,95 @@ class RailNet:
         frac = sum(seg[:k - self.goff[e]]) / tot
         return e, frac, k - self.goff[e], d
 
+    def islands(self, service: bool = False) -> array:
+        """For each node, the number of the connected piece of track it is on: all track, or only what is in service. Most of the
+        network is one piece; the rest are commuter lines nothing joins (Denver's), Alaska, plants."""
+        memo = self.__dict__.setdefault('_islands', {})
+        if service not in memo:
+            shut = {i for i, a in enumerate(self.attrs) if service and a[0] in ('X', 'F')}
+            at, n = array('i', [-1]) * len(self.adj), 0
+            for s in range(len(self.adj)):
+                if at[s] >= 0:
+                    continue
+                at[s], todo = n, [s]
+                while todo:
+                    x = todo.pop()
+                    for e in self.adj[x]:
+                        y = self.ev[e] if self.eu[e] == x else self.eu[e]
+                        if at[y] < 0 and self.eat[e] not in shut:
+                            at[y] = n
+                            todo.append(y)
+                n += 1
+            memo[service] = at
+        return memo[service]
+
+    def around(self, snap, limit: float) -> set:
+        """The nodes within `limit` track miles of a snap, over track in service."""
+        e, f = snap[0], snap[1]
+        dist, heap, done = {}, [(f * self.emi[e], self.eu[e]), ((1 - f) * self.emi[e], self.ev[e])], set()
+        while heap:
+            d, n = heapq.heappop(heap)
+            if n in done or d > limit:
+                continue
+            done.add(n)
+            for g in self.adj[n]:
+                if self.attrs[self.eat[g]][0] in ('X', 'F'):
+                    continue
+                m, d2 = self.ev[g] if self.eu[g] == n else self.eu[g], d + self.emi[g]
+                if m not in done and d2 <= limit and d2 < dist.get(m, 1e9):
+                    dist[m] = d2
+                    heapq.heappush(heap, (d2, m))
+        return done
+
+    def best_pair(self, A: List, a_cost: List[float], B: List, b_cost: List[float], w: List[float], emul=None, ew=None):
+        """(which of the snaps A, which of B, the cost) of the cheapest way from any of A to any of B, each with a cost of its own.
+        One search, whatever the number of tracks; path() then draws the way between the two."""
+        emul = emul or {}
+        hk = 0.95 * min(1.0, min(w))
+        if ew is not None:
+            hk *= min(ew)
+        else:
+            ew = _ONES
+        each = lambda e: w[self.eat[e]] * emul.get(e, 1.0) * ew[e]
+        tx, ty = self.node(self.eu[B[0][0]])
+        ends: Dict[int, List[Tuple[float, int]]] = {}
+        best, slack = None, 0.0
+        for j, (b, c) in enumerate(zip(B, b_cost)):
+            for n, f in ((self.eu[b[0]], b[1]), (self.ev[b[0]], 1 - b[1])):
+                ends.setdefault(n, []).append((c + each(b[0]) * f * self.emi[b[0]], j))
+                slack = max(slack, _hav(*self.node(n), tx, ty))
+            for i, (a, d) in enumerate(zip(A, a_cost)):
+                if a[0] == b[0] and d < float('inf'):              # both on one piece of track
+                    x = d + c + each(a[0]) * abs(a[1] - b[1]) * self.emi[a[0]]
+                    if best is None or x < best[2]:
+                        best = (i, j, x)
+        dist, src, heap, done = {}, {}, [], set()
+
+        def push(n, cost, i):
+            if cost < dist.get(n, float('inf')):
+                dist[n], src[n] = cost, i
+                heapq.heappush(heap, (cost + hk * max(0.0, _hav(*self.node(n), tx, ty) - slack), cost, n))
+        for i, (a, d) in enumerate(zip(A, a_cost)):
+            if d < float('inf'):
+                m = each(a[0]) * self.emi[a[0]]
+                push(self.eu[a[0]], d + a[1] * m, i)
+                push(self.ev[a[0]], d + (1 - a[1]) * m, i)
+        while heap:
+            h, cost, n = heapq.heappop(heap)
+            if best is not None and h >= best[2]:
+                break
+            if n in done:
+                continue
+            done.add(n)
+            for c, j in ends.get(n, ()):
+                if best is None or cost + c < best[2]:
+                    best = (src[n], j, cost + c)
+            for e in self.adj[n]:
+                m = self.ev[e] if self.eu[e] == n else self.eu[e]
+                if m not in done:
+                    push(m, cost + each(e) * self.emi[e], src[n])
+        return best
+
     def lines_matching(self, text: str) -> List[int]:
         """Attribute rows whose line/subdivision name contains every word of `text`."""
         want = _line_tokens(text)
@@ -945,6 +1084,7 @@ class RailNet:
 # ---------------------------------------------------------------- maps for a log
 HEADER_LAYOUTS = {'auto': 'Automatic', 'right': 'Map on the right', 'left': 'Map on the left',
                   'top': 'Map on top', 'bottom': 'Map below'}
+HEADER_CONSIST_ASPECTS = {'banner': 'Banner (sleek)', '3to1': '3:1 header'}
 HEADER_THEMES = {                       # post-header backgrounds; text, rings and legend casings to suit each
     'offwhite': {'bg': '#f6f3ec', 'ink': '#1f1f1f', 'soft': '#4f4a43', 'faint': '#7d776d', 'ring': '#ffffff',
                  'edge': '#d6cdbc', 'casing': 'none'},
@@ -1124,7 +1264,8 @@ class LogMap:
     def place(self, name: str, lookup: bool = True) -> Optional[Tuple[float, float, str]]:
         """(lon, lat, source) for a place name. Your corrections in places.json win; then the Amtrak
         station; then a commuter station (commuter_stations.csv); then a NARN yard; then a saved OpenStreetMap
-        lookup; then a new lookup (once a second, saved)."""
+        lookup; then a new lookup (once a second, saved). A masked waypoint ("X as Y") is placed at X."""
+        name = lk.unmask(name)
         p = self.places.get(name)
         if p and p.get('source') == 'manual':
             return p['lon'], p['lat'], 'manual'
@@ -1150,6 +1291,7 @@ class LogMap:
         if hit:
             with self.lock:
                 self.places[name] = hit
+                lk.PLACE_SPOTS[name] = (hit['lat'], hit['lon'])
                 self._write_json('places.json', self.places)
             return hit['lon'], hit['lat'], hit['source']
         return None
@@ -1192,7 +1334,9 @@ class LogMap:
         return (p or {}).get('counts_as', '')
 
     def publish_aliases(self):
-        """Tell logkit which saved places count as a whole city, so trips and layovers treat them as that city."""
+        """Tell logkit which saved places count as a whole city, so trips and layovers treat them as that city, and
+        where every saved place is, for the time zone of one written without a state."""
+        lk.set_place_spots(self.places)
         lk.PLACE_ALIASES.clear()
         for n, p in self.places.items():
             if p.get('counts_as'):
@@ -1215,6 +1359,113 @@ class LogMap:
         return net.snap(lon, lat, amtrak)
 
     # ---- the Waypoints tab: everything a leg or a steering line can name
+    def _together(self, pts, snaps: List, mark: Optional[str] = None, tiers: Tuple = (False,), within: float = 3.0) -> List:
+        """The snaps of the places a route runs through, moved where need be so that track joins them all. The nearest track to a place can
+        be cut off from the rest: Denver Union Station's is the airport line, which nothing joins, so no route to Denver was found
+        (29 Dec 2026). Then each place takes its nearest track within `within` miles on a piece of the network that all of them have.
+        Snaps already joined stay as they are. tiers: True = joined by track in service, False = by any."""
+        if len(snaps) < 2 or any(s_ is None for s_ in snaps):
+            return snaps
+        net = self.load_net()
+        for service in tiers:
+            at = net.islands(service)
+            if len({at[net.eu[s_[0]]] for s_ in snaps}) == 1:
+                return snaps
+            choices = []
+            for (x, y), s_ in zip(pts, snaps):
+                pools: Dict[int, Tuple[List[int], List[int]]] = {}
+                for e in self._edges_by(x, y, within):
+                    a = net.attrs[net.eat[e]]
+                    if a[0] not in ('X', 'F') and not (mark and mark not in a[2] and not (len(a) > 3 and mark in a[3])):
+                        pools.setdefault(at[net.eu[e]], ([], []))[0 if a[0] in ('M', 'O') else 1].append(e)
+                got = {at[net.eu[s_[0]]]: s_}
+                for k, (lines, yards) in pools.items():
+                    for pool in (lines, yards):                     # lines before yard track
+                        hit = net.snap_edges(x, y, pool) if pool and k not in got else None
+                        if hit is not None and hit[3] <= within:
+                            got[k] = hit
+                choices.append(got)
+            common = set.intersection(*(set(c) for c in choices))
+            if common:
+                k = min(common, key=lambda k: (sum(c[k][3] for c in choices), k))
+                return [c[k] for c in choices]
+        return snaps
+
+    BESIDE = 0.15                  # tracks this many miles further off than the nearest are at the same place
+    LEG_GAIN = 15.0                # a leg leaves the track nearest its ends for one beside it only to save more miles than this: legs once settled stay put
+    BESIDE_JOINED = 2.0            # and count as the same track when they join within this many miles
+
+    def _edges_by(self, lon: float, lat: float, within: float) -> List[int]:
+        """_edges_in for a box `within` miles round a point, remembered: every railroad's route asks for the same few."""
+        memo, k = self.load_net().__dict__.setdefault('_by', {}), (lon, lat, within)
+        if k not in memo:
+            if len(memo) > 400:
+                memo.clear()
+            dy, dx = within / 69.0, within / max(10.0, 69.0 * math.cos(math.radians(lat)))
+            memo[k] = self._edges_in([(lon - dx, lat - dy), (lon + dx, lat + dy)])
+        return memo[k]
+
+    def _beside(self, lon: float, lat: float, snap, mark: Optional[str] = None) -> List:
+        """The snap, and those on other tracks beside it that it doesn't join nearby. Sacramento's nearest track is the light rail, 38 miles by
+        rail from the main line on the next platform; Homewood's is Metra's electric line (29 Dec 2026)."""
+        net, reach = self.load_net(), snap[3] + self.BESIDE
+        memo, key = net.__dict__.setdefault('_beside', {}), (lon, lat, snap[0], mark)
+        if key not in memo:
+            out, near = [snap], []
+            for e in self._edges_by(lon, lat, reach):
+                a = net.attrs[net.eat[e]]
+                if a[0] in ('M', 'O') and e != snap[0] and not (mark and mark not in a[2] and not (len(a) > 3 and mark in a[3])):
+                    hit = net.snap_edges(lon, lat, [e])
+                    if hit is not None and hit[3] <= reach:
+                        near.append(hit)
+            near.sort(key=lambda h: (h[3], h[0]))
+            while near and len(out) < 4:
+                seen = net.around(out[-1], self.BESIDE_JOINED)
+                near = [h for h in near if h[0] != out[-1][0] and net.eu[h[0]] not in seen and net.ev[h[0]] not in seen]
+                if near:
+                    out.append(near[0])
+            memo[key] = out
+        return memo[key]
+
+    def _paths(self, pts, snaps: List, w: List[float], emul=None, ew=None, mark: Optional[str] = None,
+               gain: float = 0.0) -> Optional[List]:
+        """RailNet.path from each place to the next, [(miles, line, edges)...], by whichever of the tracks beside each place costs least
+        over the whole way; None if they aren't joined. gain: leave the nearest tracks only to save more than this many miles."""
+        net = self.load_net()
+
+        def run(chosen):
+            out = []
+            for s_, t in zip(chosen, chosen[1:]):
+                res = net.path(s_, t, w, emul, with_edges=True, ew=ew)
+                if res is None:
+                    return None
+                out.append(res)
+            return out
+        cands = [[s_] if self.tie_at(x, y) else self._beside(x, y, s_, mark) for (x, y), s_ in zip(pts, snaps)]
+        if any(len(c) > 1 for c in cands):
+            off = lambda c: [s_[3] - c[0][3] for s_ in c]
+            cost, froms = off(cands[0]), []                       # cost so far to each track of the place we are at, and by which one before
+            for k in range(1, len(cands)):
+                here, extra = cands[k], off(cands[k])
+                if k == len(cands) - 1:                           # the last place: any of its tracks will do, so one search
+                    got = net.best_pair(cands[k - 1], cost, here, extra, w, emul, ew)
+                    if got is None:
+                        return None
+                    pick = [got[1]]
+                    froms.append({got[1]: got[0]})
+                else:
+                    got = [net.best_pair(cands[k - 1], cost, [t], [x], w, emul, ew) for t, x in zip(here, extra)]
+                    if not any(got):
+                        return None
+                    froms.append({j: g[0] for j, g in enumerate(got) if g})
+                    cost = [g[2] if g else float('inf') for g in got]
+            for f in reversed(froms):
+                pick.append(f[pick[-1]])
+            better = run([c[i] for c, i in zip(cands, reversed(pick))])
+            plain = run(snaps) if gain else None
+            return plain if plain and better and sum(r[0] for r in plain) - sum(r[0] for r in better) <= gain else better
+        return run(snaps)
+
     def catalog(self) -> Dict[str, List[Dict]]:
         """Every waypoint Log Studio knows: Amtrak stations (with the track owner and line at each, and the trains
         that stop there), NARN's named yards, the other places you've used (places.json), and every NARN line /
@@ -1419,6 +1670,7 @@ class LogMap:
         with self.lock:
             keep = {k: v for k, v in self.places.get(name, {}).items() if k in ('track', 'counts_as')}
             self.places[name] = {'lon': round(lon, 6), 'lat': round(lat, 6), 'source': 'manual', **keep}
+            lk.PLACE_SPOTS[name] = (round(lat, 6), round(lon, 6))
             self._write_json('places.json', self.places)
             self.failed.pop(name, None)
             self.version += 1
@@ -1427,6 +1679,7 @@ class LogMap:
         """Drop a saved lookup or correction so the place is looked up again."""
         with self.lock:
             self.places.pop(name, None)
+            lk.PLACE_SPOTS.pop(name, None)
             self._write_json('places.json', self.places)
             self.failed.pop(name, None)
             self.version += 1
@@ -1779,6 +2032,185 @@ class LogMap:
             out.append(cum[lo])
         return {'cum': out, 'total': cum[-1]}
 
+    # ---- day and night along a leg (the "Day / night" map)
+    def _pace(self, leg: 'lk.Leg', total: float) -> Tuple[str, List[Tuple[float, float, float]]]:
+        """How the leg's running time falls along its route, before any known times: (how, [(miles, minutes when it gets
+        there, minutes when it leaves)]). By its Amtrak timetable (with the stops), else line speeds, else steady."""
+        prof = self.schedule_profile(leg)
+        if prof and len(prof['stops']) > 2:
+            st = prof['stops']
+            at = self.along_route(leg, [x[1] for x in st[1:-1]])
+            if at:
+                out = [(0.0, 0.0, 0.0)]
+                for (_, _, a, d, z), m in zip(st[1:-1], at['cum']):
+                    if m is not None and out[-1][0] < m < total and a + z >= out[-1][2]:
+                        out.append((m, float(a + z), float(max(a, d) + z)))
+                end = float(st[-1][2] + st[-1][4])
+                if len(out) > 1 and end > out[-1][2]:
+                    return 'timetable', out + [(total, end, end)]
+        sp = self.speed_profile(leg)
+        if sp and sp[-1][0] > 0 and sp[-1][1] > 0:
+            k = total / sp[-1][0]                      # its miles, on the drawn line's own scale
+            return 'line speed', [(m * k, t, t) for m, t in sp]
+        return 'steady speed', [(0.0, 0.0, 0.0), (total, total, total)]
+
+    @staticmethod
+    def train_span(leg: 'lk.Leg') -> Tuple:
+        """When the train itself left and arrived: its own {times} where the leg has them (the car boarded or left at
+        another time, standing still), else the leg's."""
+        dep, arr = leg.dep, leg.arr
+        if dep is None or arr is None or not (leg.o.hold or leg.d.hold):
+            return dep, arr
+        a, b = lk.leg_times(leg, use_hold_origin=True, use_hold_dest=True)
+        while b is not None and a is not None and b <= a and b + timedelta(days=1) <= arr:
+            b += timedelta(days=1)                      # "{0324}" written without its "+1"
+        return (a, b) if a is not None and b is not None and dep <= a < b <= arr else (dep, arr)
+
+    def clock_along(self, leg: 'lk.Leg') -> Optional[Dict]:
+        """When the leg passed each part of its route: {'line', 'cum' (miles at each point), 'knots' [(miles, arrived,
+        left)], 'how', 'known' (how many times between the ends are from the log)}. The train's departure, arrival and
+        every time in the Waypoint studio or in Via are kept; between two of them the time is shared out by _pace."""
+        r = self.route(leg, lookup=False)
+        line = (r or {}).get('line') or []
+        t_dep, t_arr = self.train_span(leg)
+        if len(line) < 2 or t_dep is None or t_arr is None or t_arr <= t_dep:
+            return None
+        cum = [0.0]
+        for a, b in zip(line, line[1:]):
+            cum.append(cum[-1] + _hav(a[0], a[1], b[0], b[1]))
+        total = cum[-1]
+        fixed = [(0.0, t_dep, t_dep)]
+        if r.get('routed') and total > 0:
+            pts = [(p.name, self.log.timing_time(leg, p.name, p.arr),
+                    self.log.timing_time(leg, p.name, p.dep or p.arr)) for p in leg.timing_points if p.arr]
+            if not pts:
+                pts = [(w.name, t, t) for w, t in ((w, self.log.timing_time(leg, w.name, w.time))
+                                                   for w in leg.waypoints if w.time)]
+            at = self.along_route(leg, [p[0] for p in pts]) if pts else None
+            for (_, a, d), m in zip(pts, at['cum'] if at else []):
+                if m is not None and fixed[-1][0] < m < total and fixed[-1][2] <= a <= d <= t_arr:
+                    fixed.append((m, a, d))
+        known = len(fixed) - 1
+        fixed.append((total, t_arr, t_arr))
+        how, pace = self._pace(leg, total) if r.get('routed') and total > 0 else \
+            ('steady speed', [(0.0, 0.0, 0.0), (total, total, total)])
+
+        def pace_at(m, leaving):
+            for (m0, _, d0), (m1, a1, d1) in zip(pace, pace[1:]):
+                if m < m1 or (m == m1 and not leaving):
+                    return d0 + (a1 - d0) * ((m - m0) / (m1 - m0) if m1 > m0 else 1.0)
+                if m == m1:
+                    return d1
+            return pace[-1][2]
+        knots = [fixed[0]]
+        for (m0, _, t0), (m1, t1, t1b) in zip(fixed, fixed[1:]):
+            s0, s1 = pace_at(m0, True), pace_at(m1, False)
+            if s1 > s0:
+                for m, a, d in pace:
+                    if m0 < m < m1:
+                        knots.append((m, t0 + (t1 - t0) * min(1.0, max(0.0, (a - s0) / (s1 - s0))),
+                                      t0 + (t1 - t0) * min(1.0, max(0.0, (d - s0) / (s1 - s0)))))
+            knots.append((m1, t1, t1b))
+        return {'line': line, 'cum': cum, 'knots': knots, 'how': how, 'known': known}
+
+    def tz_at(self, lon: float, lat: float):
+        """The time zone (a tzinfo) at a point: the nearest Amtrak station's, looked up once per tenth of a degree."""
+        cache = self.__dict__.setdefault('_tz_cache', {})
+        key = (round(lon, 1), round(lat, 1))
+        if key not in cache:
+            pts = self.__dict__.get('_tz_points')
+            if pts is None:
+                pts = self._tz_points = [(float(r['lon']), float(r['lat']), r['tz']) for r in lk._STATIONS
+                                         if r.get('lat') and r.get('lon') and r.get('tz')]
+            best = min(pts, key=lambda p: (p[1] - key[1]) ** 2 + ((p[0] - key[0]) * 0.76) ** 2, default=None)
+            cache[key] = lk._tzinfo(best[2] if best else lk.DEFAULT_TZ)
+        return cache[key]
+
+    def sun_pieces(self, leg: 'lk.Leg', mode: str = 'sun') -> Dict:
+        """The leg's route cut by day and night ('sun') or by the part of the day ('parts', SUN_MODES): {'pieces':
+        [(part | '', [(lon, lat)...], miles)], 'share': {part: 0-1}, 'how', 'known'}. A piece ends where the train was
+        when the month's day began or ended there (DAYLIGHT), or its clock there passed 1000, 1300, 1700 or 2200."""
+        r = self.route(leg, lookup=False)
+        line = (r or {}).get('line') or []
+        sig = ((r or {}).get('sig'), leg.origin, leg.dest, leg.date, leg.timing, leg.via, leg.service, bool(self.speeds()))
+        cache = self.__dict__.setdefault('_sun_cache', {})
+        ck = (leg.leg_id, mode)
+        if cache.get(ck, (None,))[0] == sig:
+            return cache[ck][1]
+        c = self.clock_along(leg)
+        if c is None:
+            out = {'pieces': [('', line, (r or {}).get('miles') or 0.0)] if line else [], 'share': {}, 'how': '', 'known': 0}
+            cache[ck] = (sig, out)
+            return out
+        cum, knots = c['cum'], c['knots']
+        pieces: List[Tuple[str, List, float]] = []
+        k = 0
+        if mode == 'parts':
+            kind_at = lambda t, p: day_part(t, p[0], self.tz_at(p[0], p[1]))
+        else:
+            kind_at = lambda t, p: 'day' if daylight(t, p[0]) > 0 else 'night'
+
+        def when(m, leaving):                    # knots are walked once, as the route is
+            nonlocal k
+            while k < len(knots) - 2 and (m > knots[k + 1][0] or (leaving and m == knots[k + 1][0])):
+                k += 1
+            (m0, _, t0), (m1, t1, _) = knots[k], knots[k + 1]
+            return t0 + (t1 - t0) * (min(1.0, max(0.0, (m - m0) / (m1 - m0))) if m1 > m0 else 1.0)
+
+        def add(kind, a, b, mi):
+            if pieces and pieces[-1][0] == kind:
+                pieces[-1] = (kind, pieces[-1][1] + [b], pieces[-1][2] + mi)
+            else:
+                pieces.append((kind, [a, b], mi))
+
+        def cut(a, b, t0, t1, mi):               # one straight bit of the route, looked at every 10 minutes or closer
+            at = lambda f: (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f) if 0.0 < f < 1.0 else (b if f else a)
+            of = lambda f: kind_at(t0 + (t1 - t0) * f, at(f))
+            n = max(1, int(-(-(t1 - t0).total_seconds() // 600)))
+            start, kind = 0.0, of(0.0)
+            for i in range(1, n + 1):
+                lo, hi = (i - 1) / n, i / n
+                while of(hi) != kind:            # the part changes in here: halve down to where
+                    x, y = max(lo, start), hi
+                    for _ in range(24):
+                        z = (x + y) / 2
+                        x, y = (z, y) if of(z) == kind else (x, z)
+                    if y > start:
+                        add(kind, at(start), at(y), mi * (y - start))
+                    start, kind = y, of(y)
+                    if y >= hi:
+                        break
+            if start < 1.0 or not mi:
+                add(kind, at(start), b, mi * (1.0 - start))
+        if cum[-1] <= 0:
+            add(kind_at(knots[0][2] + (knots[-1][1] - knots[0][2]) / 2, line[0]), tuple(line[0]), tuple(line[-1]), 0.0)
+        else:
+            for i in range(len(line) - 1):
+                t0 = when(cum[i], True)
+                cut(tuple(line[i]), tuple(line[i + 1]), t0, max(t0, when(cum[i + 1], False)), cum[i + 1] - cum[i])
+        tot = sum(p[2] for p in pieces)
+        share = {k_: 0.0 for k_ in SUN_MODES[mode]}
+        for kind, _, mi in pieces:
+            share[kind] += mi / tot if tot else 1.0 / len(pieces)
+        out = {'pieces': pieces, 'share': share, 'how': c['how'], 'known': c['known']}
+        cache[ck] = (sig, out)
+        return out
+
+    def sun_help(self, legs=None, mode: str = 'sun') -> str:
+        """What a "Day / night" map shows, with the cutoffs of the months the legs ran in."""
+        months = sorted({lk.parse_date(l.date).month for l in (self.log.legs if legs is None else legs)})
+        cut = ('from your Waypoint studio and Via times, then the Amtrak timetable, then line speeds. Day is '
+               + daylight_text(months) + ', in the middle of a time zone; 4 minutes later for each degree further west.')
+        if mode == 'parts':
+            return ('Day: morning to 1000, midday to 1300, afternoon to 1700, then evening. Night: late evening before '
+                    '2200, then night. By the clock where the train was. '
+                    + ('In November to January the day ends around 1700 or sooner, so there is little or no evening. '
+                       if set(months) & {11, 12, 1} else '')
+                    + 'Track run in several parts of the day: the earliest is the line, the next one the wide band under '
+                      'it. A leg is cut where the train was when the part changed, ' + cut)
+        return ('Orange: run by day. Purple: run by night. A purple band with orange on it: track run both ways. '
+                'A leg that spans both is cut where the train was at sunrise or sunset, ' + cut)
+
     # ---- routes
     def operator_table(self) -> Dict[str, List[str]]:
         table = dict(OPERATOR_MARKS)
@@ -1807,8 +2239,69 @@ class LogMap:
                 return None
         return out or None
 
+    # ---- fallen flags as something to prefer (owner, 29 Dec 2026: "a fallen flag option in navigator (e.g. prefer MILW)")
+    FLAG_OFF = 3.0                 # what track that wasn't the flag's costs, for 'prefer MILW' and the Navigator's flag routes
+
+    def flag_codes(self, text: str) -> Optional[set]:
+        """'MILW', 'Milwaukee Road', 'flag UP', 'GN and NP' -> fallen flag codes; None if any part is unknown."""
+        self._load_joint()
+        t = re.sub(r'(?i)^(?:fallen\s+)?flag(?:\s*:\s*|\s+)', '', (text or '').strip())
+        known: Dict[str, str] = {}
+        for c, n in FLAG_NAMES.items():
+            if c != FLAG_POST1950:
+                for k in (n, re.sub(r'\s*\(.*?\)', '', n), c):          # 'Burlington (CB&Q)', 'Burlington', 'CB&Q'
+                    known[k.strip().lower()] = c
+        one = lambda x: known.get(re.sub(r'(?i)^the\s+', '', x.strip()).lower())
+        if one(t):
+            return {one(t)}
+        got = [one(x) for x in re.split(r'\s*(?:,|/|\s&\s|\band\b)\s*', t) if x.strip()]
+        return set(got) if got and all(got) else None
+
+    def prefer_of(self, text: str) -> Tuple[Optional[set], Optional[set]]:
+        """What 'prefer X' means: (reporting marks, None) or (None, fallen flags). Today's railroads come first; 'flag X' is always the flag."""
+        if re.match(r'(?i)^(?:fallen\s+)?flag(?:\s*:|\s)', text.strip()):
+            return None, self.flag_codes(text)
+        rr = self.railroad(text)
+        return (rr, None) if rr else (None, self.flag_codes(text))
+
+    @staticmethod
+    def flag_title(code: str) -> str:
+        """'Milwaukee Road (MILW)', 'Burlington (CB&Q)'."""
+        n = FLAG_NAMES.get(code, code)
+        return n if code in n else f'{n} ({code})'
+
+    def flag_steer(self, code: str) -> str:
+        """The steering line that prefers a flag: 'prefer MILW', or 'prefer flag UP' where today's railroad has the mark."""
+        return f'prefer {code}' if not self.railroad(code) else f'prefer flag {code}'
+
+    def flag_track(self, codes: Iterable[str]) -> Tuple[bytearray, List[float], int]:
+        """(1 for each edge that was these flags', what each edge costs for the router, a fingerprint). A joint company's track
+        (joint_companies.csv) is each owner's."""
+        fl = self.edge_flags()
+        memo = self.__dict__.setdefault('_flag_track', {})
+        key = tuple(sorted(codes))
+        if key not in memo or memo[key][0] is not fl:
+            want = {i for i, c in enumerate(self._flag_codes) if c and (c in key or set(key) & set(self.joint_owners(c)))}
+            on = bytearray(1 if f in want else 0 for f in fl)
+            memo[key] = (fl, on, [1.0 if x else self.FLAG_OFF for x in on], zlib.crc32(bytes(on)))
+        return memo[key][1:]
+
+    def flag_options(self) -> List[Tuple[str, str]]:
+        """The Navigator's list of flags: ('flag:MILW', 'Milwaukee Road (MILW) · 680 mi known'), those with track in the table."""
+        fl = self.edge_flags()
+        if fl is None:
+            return []
+        net, mi = self.load_net(), {}
+        for e in range(len(fl)):
+            if fl[e]:
+                mi[fl[e]] = mi.get(fl[e], 0.0) + net.emi[e]
+        rows = [(self._flag_codes[i], m) for i, m in mi.items() if self._flag_codes[i] != FLAG_POST1950 and m >= 1]
+        return [(f'flag:{c}', f'{self.flag_title(c)} · {m:,.0f} mi known')
+                for c, m in sorted(rows, key=lambda r: FLAG_NAMES.get(r[0], r[0]).lower())]
+
     def steer_point(self, text: str, lookup: bool):
         """A hidden waypoint -> (lon, lat, source); None when not found (yet)."""
+        text = lk.unmask(text)
         m = re.fullmatch(r'\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*', text)
         if m:
             lat, lon = float(m.group(1)), float(m.group(2))
@@ -1862,6 +2355,7 @@ class LogMap:
                 return None
             pts.append((n, c[0], c[1], c[2], False))
         prefer: set = set()
+        flags: set = set()                 # fallen flags to prefer
         avoid_rr: set = set()
         avoid_pl = []
         lines: set = set()
@@ -1872,11 +2366,15 @@ class LogMap:
             if k in ('start', 'end'):
                 continue
             if k == 'prefer':
-                rr = self.railroad(t)
+                rr, ff = self.prefer_of(t)
                 if rr:
                     prefer |= rr
+                elif ff and self.available() and not any(self.flag_track(ff)[0]):
+                    errors.append(f'"{it["raw"]}": no track is marked {" or ".join(sorted(ff))} in the fallen flags yet')
+                elif ff:
+                    flags |= ff
                 else:
-                    errors.append(f'"{it["raw"]}": I don’t know the railroad "{t}" (use its marks, e.g. NS, CSXT, CN)')
+                    errors.append(f'"{it["raw"]}": I don’t know the railroad "{t}" (use its marks, e.g. NS, CSXT, CN, or a fallen flag, e.g. MILW)')
             elif k == 'avoid':
                 rr = self.railroad(t) if it['radius'] is None else None
                 if rr:
@@ -1919,7 +2417,7 @@ class LogMap:
             sched = self.schedule_stops(leg)
             if sched:
                 pts = [pts[0]] + [(c, x, y, 'schedule', False) for c, x, y in sched] + [pts[-1]]
-        return {'points': pts, 'prefer': prefer, 'avoid_rr': avoid_rr, 'avoid_places': avoid_pl,
+        return {'points': pts, 'prefer': prefer, 'flags': flags, 'avoid_rr': avoid_rr, 'avoid_places': avoid_pl,
                 'lines': lines, 'line_names': line_names, 'errors': errors, 'hidden': hidden,
                 'ends': ends}
 
@@ -1934,8 +2432,15 @@ class LogMap:
                 continue
             seen.add(k)
             if k == 'prefer':
-                rr = self.railroad(t)
-                out.append((bool(rr), f'prefer {", ".join(sorted(rr))}' if rr else f'"{t}": unknown railroad'))
+                rr, ff = self.prefer_of(t)
+                if ff:
+                    some = not self.available() or any(self.flag_track(ff)[0])
+                    who = ' and '.join(self.flag_title(c) for c in sorted(ff))
+                    out.append((some, f'prefer what was {who} about 1950' if some else f'{who}: no track is marked so in the fallen flags yet'))
+                else:
+                    was = self.flag_codes(t) if rr else None             # UP is both
+                    out.append((bool(rr), f'prefer {", ".join(sorted(rr))}' + (f' as it is today (for the {FLAG_NAMES.get(min(was), t)} of 1950: prefer flag {min(was)})'
+                                                                               if was else '') if rr else f'"{t}": unknown railroad'))
             elif k == 'avoid' and it['radius'] is None and self.railroad(t):
                 out.append((True, f'keep off {", ".join(sorted(self.railroad(t)))} lines'))
             elif k in ('start', 'end'):
@@ -1971,6 +2476,8 @@ class LogMap:
         ties = [self.tie_at(x, y) for _, x, y, _, _ in p['points']]
         if any(ties):
             parts.append(ties)
+        if p.get('flags'):                 # and which track that was: the table grows
+            parts.append(['flags', sorted(p['flags']), self.FLAG_OFF, self.flag_track(p['flags'])[2]])
         key = json.dumps(parts)
         return hashlib.md5(key.encode('utf-8')).hexdigest()[:12]
 
@@ -2001,6 +2508,20 @@ class LogMap:
             self.version += 1
             return r
 
+    def route_miles(self, leg: 'lk.Leg') -> Dict:
+        """Miles over the rail network for a leg as it stands in an editor (its ends, Via and steering), without keeping
+        the route: {'miles' (None when it can't be routed), 'why', 'errors' (steering lines that didn't work)}."""
+        try:
+            p = self.plan(leg, True)
+            if p is None:
+                return {'miles': None, 'why': 'one of the places is not on the map', 'errors': []}
+            with self.lock:
+                t = self._trace(leg, p)
+        except Exception as e:
+            return {'miles': None, 'why': str(e), 'errors': []}
+        return {'miles': round(t['total'], 1) if t['ok'] and t['total'] else None,
+                'why': '' if t['ok'] and t['total'] else 'no track route found between the ends', 'errors': p['errors']}
+
     def _trace(self, leg: 'lk.Leg', p: Dict, with_edges: bool = False) -> Dict:
         """Route a planned leg over the network: {'total', 'line', 'ok', 'far', 'edges' ([(edge, miles, piece)] if asked)}."""
         net = self.load_net()
@@ -2014,22 +2535,21 @@ class LogMap:
                 emul[e] = 10.0
         free_end = {i for i, pt in enumerate(pts) if pt[0].startswith(('start: ', 'end: '))
                     and 'Amtrak' not in pt[3] and i in (0, len(pts) - 1)}
-        snaps = [self.snap_point(net, c[0], c[1], amtrak and i not in free_end) for i, c in enumerate(coords)]
+        snaps = self._together(coords, [self.snap_point(net, c[0], c[1], amtrak and i not in free_end) for i, c in enumerate(coords)])
         allow_future = {net.eat[s_[0]] for s_ in snaps if s_ is not None and net.attrs[net.eat[s_[0]]][0] == 'F'}
         w = net.weights(amtrak, self.marks_for(leg), prefer=p['prefer'] or None,
                         avoid=p['avoid_rr'] or None, lines=p['lines'] or None,
                         allow_future=allow_future or None)
+        ew = self.flag_track(p['flags'])[1] if p.get('flags') else None
         line: List[List[float]] = []
         edges: List[Tuple[int, float]] = []
         total = 0.0
         ok = all(s_ is not None for s_ in snaps)
         far = [names[i] for i, s_ in enumerate(snaps) if s_ and s_[3] > 5]
         if ok:
-            for a_, b_ in zip(snaps, snaps[1:]):
-                res = net.path(a_, b_, w, emul, with_edges=with_edges)
-                if res is None:
-                    ok = False
-                    break
+            got = self._paths(coords, snaps, w, emul, ew, gain=self.LEG_GAIN)
+            ok = got is not None
+            for res in got or []:
                 total += res[0]
                 seg = [[round(x, 5), round(y, 5)] for x, y in res[1]]
                 line.extend(seg if not line else seg[1:])
@@ -2139,7 +2659,7 @@ class LogMap:
             self.failed.clear()
             for attr in ('_tt', '_stops', '_switch_cache', '_switch_w', '_nav_w', '_own_cache', '_catalog', '_commuter',
                          '_speeds', '_mpm', '_flags', '_joint', '_ff_places', '_own_saved', '_pending_snaps',
-                         '_edges_by_key', '_flag_pal'):
+                         '_edges_by_key', '_flag_pal', '_sun_cache'):
                 self.__dict__.pop(attr, None)
             self.net = None
             self.clear_caches()
@@ -3167,7 +3687,7 @@ class LogMap:
                 net = self.load_net()
                 w = self.__dict__.get('_switch_w') or net.weights(False, None)
                 self._switch_w = w
-                sa, sb = self.snap_point(net, a[0], a[1]), self.snap_point(net, b[0], b[1])
+                sa, sb = self._together([a, b], [self.snap_point(net, a[0], a[1]), self.snap_point(net, b[0], b[1])])
                 if sa and sb and sa[3] < 3 and sb[3] < 3:
                     res = net.path(sa, sb, w, with_edges=True)
                     if res and res[0] <= max(3 * straight, straight + 10):
@@ -3541,6 +4061,10 @@ class LogMap:
         (every leg they rode: a career map)."""
         if not month or month == 'all':
             return list(self.log.legs)
+        if month.startswith('find:'):                 # a search of the finder's
+            import finder
+            want = set(finder.scope_legs(self.log, month))
+            return [l for l in self.log.legs if l.leg_id in want]
         if month.startswith('person:'):
             who = month[7:]
             return [l for l in self.log.legs if who in self.log.people(l)]
@@ -3575,10 +4099,114 @@ class LogMap:
             return month[4:]
         if month.startswith('legs:'):
             return 'Chosen legs'
+        if month.startswith('find:'):
+            import finder
+            return finder.scope_words(self.log, month)
         if month.startswith('person:'):
             return f'{month[7:]} · every ride'
         y, m = month.split('-')
         return f'{["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][int(m) - 1]} {y}'
+
+    # Which places a map names (owner, 27 Dec 2026: "a rule for when maps should stop labeling waypoints and stop labeling non-hub leg-end points"). It goes by what
+    # is in view, so zooming in brings the names back. First the waypoints go, once fewer than VIA_FIT of them would have room for theirs (their circles too: without
+    # a name they say nothing). Then the ends of legs, on a map with more than ENDS_MANY of them where fewer than ENDS_FIT would have room: only the hubs keep
+    # theirs, and the others' dots shrink. The hubs are named whatever else is there.
+    VIA_FIT, ENDS_FIT, ENDS_MANY = 0.6, 0.85, 12
+
+    def hubs(self) -> List[str]:
+        """config "map_hubs", else the home cities and New York."""
+        got = self.log.config.get('map_hubs')
+        return list(got) if got else list(dict.fromkeys([*(self.log.config.get('home_cities') or ['Philadelphia, PA', 'Washington, DC']), 'New York, NY']))
+
+    def _name_places(self, visits: Dict[str, int], where: Dict, vias: Dict, frame: Tuple, keep: Iterable[str] = (),
+                     called: Optional[Dict[str, str]] = None) -> Tuple[List[str], List[str]]:
+        """(dots, labels) of the places legs start and end (visits, where: name -> x, y) and the waypoints. keep: named like the hubs.
+        called: waypoints that go by another name (their masks)."""
+        called = called or {}
+        from html import escape as esc
+        x0, y0, x1, y1 = frame
+        seen = lambda p: x0 <= p[0] <= x1 and y0 <= p[1] <= y1
+        order = sorted(visits, key=lambda k: -visits[k])
+        first = [k for k in order if k in set(self.hubs()) and seen(where[k])] or [k for k in order if seen(where[k])][:3]        # no hub in view: the busiest
+        first += [k for k in order if k in set(keep) and k not in first and seen(where[k])]
+        rad = lambda k: min(6.5, 2.6 + 0.8 * math.sqrt(visits[k]))
+        dot = lambda x, y, r=4.0: (x - r, y - r, x + r, y + r)
+
+        def spots(text: str, x: float, y: float, r: float, fs: float, wide: float, below: float = 3, more: bool = False):
+            """Where its name could stand, the best first: (x, y, anchor, box)."""
+            tw = wide * fs * len(text)
+            out = [(x + r + 3, y + fs * 0.35, 'start'), (x - r - 3, y + fs * 0.35, 'end'), (x, y - r - 4, 'middle'), (x, y + r + fs + 1, 'middle')]
+            if more:
+                out[1:1] = [(x + r + 2, y - r + 1, 'start'), (x + r + 2, y + r + fs * 0.6, 'start')]
+                out += [(x - r - 2, y - r + 1, 'end'), (x - r - 2, y + r + fs * 0.6, 'end')]
+            for bx, by, anchor in out:
+                left = bx if anchor == 'start' else bx - tw if anchor == 'end' else bx - tw / 2
+                box = (left - 1, by - fs * (0.8 if more else 1), left + tw + 1, by + below)
+                if box[0] >= x0 and box[2] <= x1 and box[1] >= y0 and box[3] <= y1:
+                    yield bx, by, anchor, box
+        clear = lambda b, boxes: all(b[2] < q[0] or b[0] > q[2] or b[3] < q[1] or b[1] > q[3] for q in boxes)
+        write = lambda text, s_, fs, extra='': f'<text x="{s_[0]:.1f}" y="{s_[1]:.1f}" text-anchor="{s_[2]}" font-size="{fs}"{extra}>{esc(text)}</text>'
+
+        def put(text: str, x: float, y: float, r: float, fs: float, boxes: List, wide: float, extra: str = '') -> str:
+            for s_ in spots(text, x, y, r, fs, wide):
+                if clear(s_[3], boxes):
+                    boxes.append(s_[3])
+                    return write(text, s_, fs, extra)
+            return ''
+
+        def hub_names(fs: float) -> Dict[str, Tuple]:
+            """A spot for every one of `first`, found for all together: one after another, two would shut a third out between them."""
+            choice = {k: list(spots(k.split(',')[0], *where[k], rad(k), fs, 0.58, 1, True)) for k in first}
+            for around in ([dot(*where[k], rad(k) - 0.5) for k in first], []):       # clear of their dots, or else only of one another
+                best, left = {}, [4000]
+
+                def go(i: int, got_: Dict):
+                    nonlocal best
+                    left[0] -= 1
+                    if len(got_) > len(best):
+                        best = dict(got_)
+                    if i == len(first) or left[0] < 0 or len(got_) + len(first) - i <= len(best):
+                        return
+                    for s_ in choice[first[i]]:
+                        if clear(s_[3], around + [v[3] for v in got_.values()]):
+                            go(i + 1, {**got_, first[i]: s_})
+                    go(i + 1, got_)
+                go(0, {})
+                if len(best) == len(first):
+                    break
+            return best
+
+        def lay(ends: bool, ways: bool) -> Tuple[List[str], int, List[str], int]:
+            """The labels: (hubs and ends, how many of the ends got one, waypoints, how many of them)."""
+            fs = 11.5 if ends else 12.5
+            at = hub_names(fs)                                       # the hubs go first, and give way only to one another
+            top_ = [write(k.split(',')[0], s_, fs, '' if ends else ' font-weight="600"') for k, s_ in at.items()]
+            if not ends:
+                return top_, 0, [], 0
+            boxes = [dot(*where[k], rad(k)) for k in first] + [s_[3] for s_ in at.values()] + [dot(*where[k]) for k in order if k not in first]
+            more = [put(k.split(',')[0], *where[k], rad(k), 11.5 if visits[k] >= 4 else 10.5, boxes, 0.56) for k in order if k not in first]
+            way = [put(called.get(n, n).split(',')[0], x, y, 3.2, 10, boxes, 0.55, ' font-style="italic" fill="#555"') for n, (x, y) in vias.items()] if ways else []
+            return [t for t in top_ + more if t], sum(map(bool, top_ + more)), [t for t in way if t], sum(map(bool, way))
+
+        n_ends, n_vias = sum(seen(where[k]) for k in order), sum(seen(p) for p in vias.values())
+        ends = ways = True
+        got = lay(ends, ways)
+        if n_ends > self.ENDS_MANY and got[1] < self.ENDS_FIT * n_ends:
+            ends = ways = False
+            got = lay(False, False)
+        elif n_vias and got[3] < self.VIA_FIT * n_vias:
+            ways = False
+            got = lay(True, False)
+        self.last_names = 'hubs' if not ends else 'ends' if vias and not ways else ''
+        dots = []
+        for k in (order if ends else [k for k in order if k not in first] + first[::-1]):
+            x, y = where[k]
+            r = rad(k) if ends or k in first else 2.4
+            dots.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" fill="#222" stroke="#fff" stroke-width="{1.3 if r > 2.4 else 0.9}"><title>{esc(k)} · {visits[k]} arrivals and '
+                        f'departures</title></circle>')
+        for n, (x, y) in (vias.items() if ways else ()):
+            dots.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.2" fill="#fff" stroke="#222" stroke-width="1.4"><title>via {esc(called.get(n, n))}</title></circle>')
+        return dots, got[0] + got[2]
 
     def svg(self, month: Optional[str], highlight: Optional[str] = None, width: int = 1100,
             title: Optional[str] = None, view: Optional[Dict] = None, by_owner: bool = False,
@@ -3790,10 +4418,11 @@ class LogMap:
         strokes = []
         leg_colour: Dict[str, str] = {}
         leg_offset: Dict[str, float] = {}
+        under: List[Tuple] = []            # (leg, line, colour): a wide band below the lines ('sun', 'parts')
         if mode == 'kind':
             stack = {'special': 0, 'other': 1, 'amtrak': 2}     # scheduled Amtrak on top
             for l, r, c in drawn:
-                tip = (f'{l.leg_id} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}\n'
+                tip = (f'{self.log.no(l.leg_id)} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}\n'
                        f'{CAT_LABEL[c]} · {lk.fmt_miles(l.miles)} mi logged · {r["miles"]:,.0f} mi on the map')
                 strokes.append((stack[c], CAT_COLOUR[c], offset[c], r['line'], not r.get('routed'), l, tip))
                 leg_colour[l.leg_id], leg_offset[l.leg_id] = CAT_COLOUR[c], offset[c]
@@ -3814,7 +4443,7 @@ class LogMap:
                 amtk = op == 'Amtrak'
                 off = (-2.2 if amtk else 2.2) if both else 0.0
                 col = cmap[key_of[op]]
-                tip = (f'{l.leg_id} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}\n'
+                tip = (f'{self.log.no(l.leg_id)} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}\n'
                        f'run by {op} · {lk.fmt_miles(l.miles)} mi logged')
                 strokes.append((1 if amtk else 0, col, off, r['line'], not r.get('routed'), l, tip))
                 leg_colour[l.leg_id], leg_offset[l.leg_id] = col, off
@@ -3836,7 +4465,7 @@ class LogMap:
             for l, r, c in drawn:
                 d_ = lk.parse_date(l.date)
                 m_ = f'{d_.year}-{d_.month:02d}'
-                tip = (f'{l.leg_id} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}\n'
+                tip = (f'{self.log.no(l.leg_id)} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}\n'
                        f'{self.month_label(m_)} · {lk.fmt_miles(l.miles)} mi logged')
                 amtk = self.log.operator_of(l) == 'Amtrak'
                 strokes.append((1 if amtk else 0, mcol[m_], 0.0, r['line'], not r.get('routed'), l, tip))
@@ -3863,10 +4492,10 @@ class LogMap:
                 if own and own['routed'] and own.get('flag_pieces'):
                     for code, piece in own['flag_pieces']:
                         nm = FLAG_NAMES.get(code, code) if code else 'railroad not identified'
-                        tip = f'{nm}\n{l.leg_id} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}'
+                        tip = f'{nm}\n{self.log.no(l.leg_id)} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}'
                         strokes.append((1 if code else 0, flag_cmap.get(code, FLAG_UNKNOWN), 0.0, piece, False, l, tip))
                 else:
-                    tip = f'{l.leg_id} · {l.o.name} → {l.d.name}\nno track route found'
+                    tip = f'{self.log.no(l.leg_id)} · {l.o.name} → {l.d.name}\nno track route found'
                     strokes.append((0, FLAG_UNKNOWN, 0.0, r['line'], True, l, tip))
             keys_f = list(order_f) + ([''] if flagged.get('', 0) >= 0.5 else [])
             rr_rows = self._legend_cut([{
@@ -3875,6 +4504,53 @@ class LogMap:
                 'owners': self.joint_owners(k) if k else [],
                 'label': f'{self.flag_label(k)} · {100 * flagged[k] / all_f:.0f}%'} for k in keys_f])
             legend_items = [(r['colour'], r['label']) for r in rr_rows if not r['why']]
+        elif mode in SUN_MODES:                                   # by day and night, along each leg
+            parts = SUN_MODES[mode]
+            rank = {k: len(parts) - i for i, k in enumerate(parts)}         # the earliest part of the day on top
+            sun = {k: [0.0, 0] for k in parts + ('',)}
+            cells: Dict[str, set] = {k: set() for k in parts}
+            cell = lambda p: (round(p[0], 2), round(p[1], 2))
+            lower = []
+            for l, r, c in drawn:
+                sp = self.sun_pieces(l, mode)
+                mi = logged(l, r['miles'])
+                if not sp['share']:
+                    sun[''][0] += mi
+                    sun[''][1] += 1
+                for kind, part in sp['share'].items():
+                    sun[kind][0] += mi * part
+                    sun[kind][1] += 1 if part > 0.005 else 0
+                split = sum(1 for v in sp['share'].values() if v > 0.005) > 1
+                how = ((f'{sp["known"]} time{"s" if sp["known"] != 1 else ""} on the way, then ' if sp['known'] else '')
+                       + f'the {sp["how"]}' if sp['how'] in ('timetable', 'line speed') else 'a steady speed')
+                for kind, piece, pmi in sp['pieces']:
+                    part = f': about {mi * sp["share"][kind]:,.0f} of {mi:,.0f} mi' if split else ''
+                    tip = (f'{SUN_LABEL[kind].capitalize()}{part}\n'
+                           f'{self.log.no(l.leg_id)} · {l.date} · {l.service}\n{l.o.name} → {l.d.name}'
+                           + (f'\nplaced by {how}' if split else ''))
+                    strokes.append((rank.get(kind, 0), SUN_COLOUR[kind], 0.0, piece, not r.get('routed'), l, tip))
+                    if kind and r.get('routed'):
+                        cells[kind].update(cell(p) for p in piece)
+                        lower.append((l, kind, piece))
+                leg_colour[l.leg_id] = SUN_COLOUR[max(parts, key=lambda k: sp['share'][k]) if sp['share'] else '']
+                leg_offset[l.leg_id] = 0.0
+            # track run in more than one part of the day (both by day and by night): the line is the earliest part,
+            # on a wide band of the next one
+            for l, kind, piece in lower:
+                above = [cells[k] for k in parts if rank[k] > rank[kind]]
+                run: List = []
+                for p in (list(piece) + [None]) if above else []:
+                    if p is not None and sum(cell(p) in c_ for c_ in above) == 1:
+                        run.append(p)
+                        continue
+                    if len(run) > 3:
+                        under.append((l, run, SUN_COLOUR[kind]))
+                    run = []
+            all_s = sum(v[0] for v in sun.values()) or 1.0
+            def figure(k):                                        # six parts only fit with one figure each
+                mi_, pc_ = f'{sun[k][0]:,.0f} mi', f'{100 * sun[k][0] / all_s:.0f}%'
+                return f'{mi_} · {pc_}' if len(parts) == 2 else pc_ if sun[''][1] else mi_
+            legend_items = [(SUN_COLOUR[k], f'{SUN_LABEL[k]} · {figure(k)}') for k in parts + ('',) if sun[k][1]]
         else:                                                     # by track owner
             owned: Dict[str, Dict] = {}
             per_leg = []
@@ -3894,11 +4570,11 @@ class LogMap:
                 leg_offset[l.leg_id] = 0.0
                 if own and own['routed'] and own['pieces']:
                     for key, piece in own['pieces']:
-                        tip = (f'{owned.get(key, {}).get("name", key)} track\n{l.leg_id} · {l.date} · {l.service}\n'
+                        tip = (f'{owned.get(key, {}).get("name", key)} track\n{self.log.no(l.leg_id)} · {l.date} · {l.service}\n'
                                f'{l.o.name} → {l.d.name}')
                         strokes.append((1 if key == 'AMTK' else 0, cmap.get(key, OWNER_OTHER), 0.0, piece, False, l, tip))
                 else:
-                    tip = f'{l.leg_id} · {l.o.name} → {l.d.name}\nno track route found'
+                    tip = f'{self.log.no(l.leg_id)} · {l.o.name} → {l.d.name}\nno track route found'
                     strokes.append((0, OWNER_OTHER, 0.0, r['line'], True, l, tip))
             rr_rows = self._legend_cut([{
                 'key': k, 'name': owned[k]['name'], 'code': k, 'colour': cmap[k], 'miles': owned[k]['miles'],
@@ -3930,6 +4606,10 @@ class LogMap:
         w_cas, w_line = ('2.6', '1.3') if network else ('5.2', '2.8')     # thin over the network, so it shows
         o.append(f'<g fill="none" stroke="#ffffff" stroke-width="{w_cas}" stroke-linecap="round" '
                  'stroke-linejoin="round">' + ''.join(cas) + '</g>')
+        if under and not hl:
+            for col in dict.fromkeys(u[2] for u in under):
+                o.append(f'<g fill="none" stroke="{col}" stroke-width="6.6" stroke-linecap="butt" stroke-linejoin="round">'
+                         + ''.join(f'<path d="{d_of(screen(ln))}"/>' for _, ln, c_ in under if c_ == col) + '</g>')
         o.append(f'<g fill="none" stroke-width="{w_line}" stroke-linecap="round" stroke-linejoin="round">'
                  + ''.join(lines) + '</g>')
         if hl:
@@ -3945,6 +4625,11 @@ class LogMap:
                             o.append(f'<path d="{pd}" fill="none" stroke="{flag_cmap.get(key, FLAG_UNKNOWN)}" '
                                      f'stroke-width="4.4" stroke-linecap="butt" stroke-linejoin="round">'
                                      f'<title>{esc(FLAG_NAMES.get(key, key) if key else "not identified")}</title></path>')
+                    elif mode in SUN_MODES:
+                        for kind, piece, _ in self.sun_pieces(l, mode)['pieces']:
+                            o.append(f'<path d="{d_of(screen(piece))}" fill="none" stroke="{SUN_COLOUR[kind]}" '
+                                     f'stroke-width="4.4" stroke-linecap="butt" stroke-linejoin="round">'
+                                     f'<title>{SUN_LABEL[kind]}</title></path>')
                     elif own and own['routed'] and own['pieces']:
                         colour = {g['marks']: g['colour'] for g in own['owners']}
                         for key, piece in own['pieces']:
@@ -3987,7 +4672,7 @@ class LogMap:
                         o.append(f'<rect x="{px_ - 3:.1f}" y="{py_ - 3:.1f}" width="6" height="6" fill="#fff" '
                                  f'stroke="#1b1b1b" stroke-width="1.3"><title>timing point: {esc(tp.render())}'
                                  f'</title></rect>')
-                        lab = f'{tp.name.split(",")[0]} {when}'
+                        lab = f'{self.log.stop_label(l, tp.name).split(",")[0]} {when}'
                         bx = (px_ + 5, py_ - 15, px_ + 7 + 5.3 * len(lab), py_ - 2)
                         if any(not (bx[2] < b_[0] or bx[0] > b_[2] or bx[3] < b_[1] or bx[1] > b_[3]) for b_ in tp_boxes):
                             continue
@@ -4019,53 +4704,18 @@ class LogMap:
                 key = self.log.city_of(nm) if hasattr(self.log, 'city_of') else nm
                 visits[key] = visits.get(key, 0) + 1
                 where.setdefault(key, P(*(c_[:2] if c_ else pt)))
-        boxes = [(x - 4, y - 4, x + 4, y + 4) for x, y in where.values()]
-        dots, labels = [], []
-
-        def free(b):
-            if b[0] < 4 or b[2] > W - 4 or b[1] < top - 6 or b[3] > H - bottom:
-                return False
-            return all(b[2] < o_[0] or b[0] > o_[2] or b[3] < o_[1] or b[1] > o_[3] for o_ in boxes)
-
-        for key, k in sorted(visits.items(), key=lambda t: -t[1]):
-            x, y = where[key]
-            rad = min(6.5, 2.6 + 0.8 * math.sqrt(k))
-            dots.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{rad:.1f}" fill="#222" stroke="#fff" '
-                        f'stroke-width="1.3"><title>{esc(key)} · {k} arrivals and departures</title></circle>')
-            text = key.split(',')[0]
-            fs = 11.5 if k >= 4 else 10.5
-            tw = 0.56 * fs * len(text)
-            for bx, by, anchor in ((x + rad + 3, y + fs * 0.35, 'start'), (x - rad - 3, y + fs * 0.35, 'end'),
-                                   (x, y - rad - 4, 'middle'), (x, y + rad + fs + 1, 'middle')):
-                left = bx if anchor == 'start' else bx - tw if anchor == 'end' else bx - tw / 2
-                b = (left - 1, by - fs, left + tw + 1, by + 3)
-                if free(b):
-                    boxes.append(b)
-                    labels.append(f'<text x="{bx:.1f}" y="{by:.1f}" text-anchor="{anchor}" font-size="{fs}">'
-                                  f'{esc(text)}</text>')
-                    break
-        # waypoints you listed (Via …): small open circles, labelled if there's room
+        # waypoints you listed (Via …), but for the places a leg starts or ends at
         vias: Dict[str, Tuple[float, float]] = {}
+        called: Dict[str, str] = {}                         # a masked waypoint goes by its mask here too
         for l, r, c in ([] if network else drawn):
             for wp in l.waypoints:
                 c_ = self.place(wp.name, lookup=False)
                 if c_ and wp.name not in vias and self.log.city_of(wp.name) not in where:
                     vias[wp.name] = P(c_[0], c_[1])
-        for name, (x, y) in vias.items():
-            dots.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.2" fill="#fff" stroke="#222" '
-                        f'stroke-width="1.4"><title>via {esc(name)}</title></circle>')
-            text = name.split(',')[0]
-            fs = 10
-            tw = 0.55 * fs * len(text)
-            for bx, by, anchor in ((x + 6, y + 3.5, 'start'), (x - 6, y + 3.5, 'end'),
-                                   (x, y - 7, 'middle'), (x, y + 14, 'middle')):
-                left = bx if anchor == 'start' else bx - tw if anchor == 'end' else bx - tw / 2
-                b = (left - 1, by - fs, left + tw + 1, by + 3)
-                if free(b):
-                    boxes.append(b)
-                    labels.append(f'<text x="{bx:.1f}" y="{by:.1f}" text-anchor="{anchor}" font-size="{fs}" '
-                                  f'font-style="italic" fill="#555">{esc(text)}</text>')
-                    break
+                if wp.shown:
+                    called.setdefault(wp.name, wp.shown)
+        keep = {self.log.city_of(x) for l, r, c in drawn if l.leg_id == highlight for x in (l.o.name, l.d.name)} if highlight else set()
+        dots, labels = self._name_places(visits, where, vias, (4, top - 6, W - 4, H - bottom), keep, called)
         o.append(''.join(dots))
         o.append('<g fill="#222" stroke="#f4f1ea" stroke-width="3" paint-order="stroke" '
                  'stroke-linejoin="round">' + ''.join(labels) + '</g>')
@@ -4189,14 +4839,17 @@ class LogMap:
     def post_header_svg(self, leg_ids, mode: str = 'operator', person: Optional[str] = None,
                         portrait: Optional[str] = None, layout: str = 'auto', show_name: bool = True,
                         show_stats: bool = True, show_legend: bool = True, credit: bool = True,
-                        theme: str = 'offwhite', width: int = 1500, group: Optional[List] = None) -> str:
+                        theme: str = 'offwhite', width: int = 1500, group: Optional[List] = None,
+                        consist: Optional[Dict] = None) -> str:
         """A post header, exactly 3 times as wide as it is tall: the legs' date range (and the passenger's name, legs
         and miles, the map's legend), the passenger's picture (a data: URI, or None) and a map of the legs coloured by
         `mode` (MAP_MODES). layout 'auto' tries the map on either side, on top and below, with the picture beside the
         text or above it, and keeps the arrangement that draws the legs biggest while leaving the picture and text a
         good size; 'right' / 'left' / 'top' / 'bottom' force one. What it chose is in self.last_header.
         group: [(name, picture URI or None)] for a group header (up to 5, in that order): a row of round pictures
-        (initials where there's no picture) with each name under its picture (show_name), instead of one passenger."""
+        (initials where there's no picture) with each name under its picture (show_name), instead of one passenger.
+        consist: optional dict from locos.header_consist_spec(...) to embed the leg's coupled consist + locomotive
+        along a clean bottom rail band."""
         W = int(width)
         H = W // 3
         pad = round(0.048 * H)
@@ -4250,10 +4903,34 @@ class LogMap:
         def used(sw: float, sh: float) -> float:   # area the legs themselves get when fitted into the slot
             return sw * sw / a if a >= sw / sh else sh * sh * a
 
-        inner_h = H - 2 * pad
+        has_consist = bool(consist and ((consist.get('c_uri') or '') or (consist.get('c_parts') or [])
+                                        or ((consist.get('l_svg') or consist.get('locos_list')) and not consist.get('omit'))))
+        consist_band_h, consist_gap, consist_th = 0.0, 0.0, 0.0
+        n_assets = int(consist.get('total_assets') or 0) if consist else 0
+        has_extra = bool(consist and not consist.get('omit') and (
+            consist.get('host_cars') or consist.get('host_svg') or len(consist.get('locos_list') or []) > 1
+        ))
+        w_frac = 0.95 if n_assets >= 7 else (0.92 if n_assets >= 5 else (0.84 if has_extra else 0.68))
+        consist_max_w = w_frac * (W - 2 * pad)
+        if has_consist:
+            try:
+                import locos as _locos
+                consist_max_h = min(0.105 * H, 32.0)
+                _, _ctw, _cth, _ = _locos.consist_svg_group(consist, pad, 0.0, consist_max_w, consist_max_h)
+                if _cth > 0:
+                    consist_th = _cth
+                    consist_band_h = _cth + round(0.012 * H)
+                    consist_gap = round(0.55 * pad)
+                else:
+                    has_consist = False
+            except Exception:
+                has_consist = False
+
+        inner_h = H - 2 * pad - (consist_band_h + consist_gap if has_consist else 0.0)
+        base_h = inner_h if has_consist else H
         cands = []
         for side in ('right', 'left'):
-            min_info = 0.6 * H
+            min_info = 0.6 * base_h
             sh = inner_h
             sw = min(W - 3 * pad - min_info, max(0.62 * sh, a * sh))
             iw = W - 3 * pad - sw
@@ -4269,8 +4946,8 @@ class LogMap:
                 cands.append({'layout': side, 'how': how, 'sw': sw, 'sh': sh, 'iw': iw, 'P': P, 'k': k})
         for side in ('top', 'bottom'):
             sw = W - 2 * pad
-            strip_min = 0.26 * H
-            sh = min(inner_h - pad - strip_min, max(0.42 * H, sw / a))
+            strip_min = 0.26 * base_h
+            sh = min(inner_h - pad - strip_min, max(0.42 * base_h, sw / a))
             strip = inner_h - pad - sh
             P = strip if has_pic else 0.0
             lw = 0.26 * W if legend_rows else 0.0        # the legend goes at the far end of the strip
@@ -4286,10 +4963,10 @@ class LogMap:
             n = len(grp)
             nl = max(len(name_lines(nm)) for nm, _ in grp) if show_name else 0
             longest = max(len(x) for nm, _ in grp for x in name_lines(nm)) if show_name else 0
-            d = max(1.0, min(w / (n + 0.22 * (n - 1)), 0.4 * H))
+            d = max(1.0, min(w / (n + 0.22 * (n - 1)), 0.4 * base_h))
             nfs, need_h = 0.0, d
             for _ in range(80):
-                nfs = min(max(11.0, 0.17 * d), 0.042 * H)
+                nfs = min(max(11.0, 0.17 * d), 0.042 * base_h)
                 if longest:
                     nfs = min(nfs, 1.18 * d / (0.5 * longest))
                 need_h = d + (0.12 * d + nl * nfs * 1.22 if nl else 0.0)
@@ -4302,7 +4979,7 @@ class LogMap:
             n_g = len(grp)
             cands = []
             for side in ('right', 'left'):
-                min_info = min(1.25, 0.55 + 0.14 * n_g) * H
+                min_info = min(1.25, 0.55 + 0.14 * n_g) * base_h
                 sh = inner_h
                 sw = min(W - 3 * pad - min_info, max(0.62 * sh, a * sh))
                 iw = W - 3 * pad - sw
@@ -4313,7 +4990,7 @@ class LogMap:
                                   'k': fit(iw, th), 'th': th})
             for side in ('top', 'bottom'):
                 sw = W - 2 * pad
-                sh = min(inner_h - pad - 0.34 * H, max(0.42 * H, sw / a))
+                sh = min(inner_h - pad - 0.34 * base_h, max(0.42 * base_h, sw / a))
                 strip = inner_h - pad - sh
                 lw = 0.22 * W if legend_rows else 0.0
                 t0, f0, b0, _ = lines[0]
@@ -4525,9 +5202,170 @@ class LogMap:
             o.append(text_block(x_, iy, ix + iw - x_ - (lw + pad if lw else 0), ih, with_legend=False))
             if lw:
                 o.append(legend_column(ix + iw - lw, iy, lw, ih))
+        if has_consist:
+            import locos as _locos
+            by = pad + inner_h + consist_gap
+            cx0 = pad + (W - 2 * pad - consist_max_w) / 2.0
+            c_svg, _, _, _ = _locos.consist_svg_group(
+                consist, cx0, by, consist_max_w, consist_th,
+                center=True, rail_color=T['edge'], rail_span=(pad, W - pad),
+            )
+            if c_svg:
+                o.append(c_svg)
         o.append('</svg>')
+        _loco_sum = ''
+        if has_consist and not consist.get('omit'):
+            _l1 = (consist.get('loco_short') or '').strip()
+            _l2 = (consist.get('loco2_short') or '').strip()
+            if consist.get('double_head') and _l1 and _l2:
+                _loco_sum = f'2× {_l1}' if _l1 == _l2 else f'{_l1} + {_l2}'
+            else:
+                _loco_sum = _l1
         self.last_header = {'layout': L, 'how': how, 'aspect': a, 'legs': len(legs), 'scale': k,
-                            'dates': header_dates(legs), 'people': len(grp) if grp else (1 if person else 0)}
+                            'dates': header_dates(legs), 'people': len(grp) if grp else (1 if person else 0),
+                            'consist': (consist.get('code') or '') if has_consist else '',
+                            'loco': _loco_sum,
+                            'leg_id': (consist.get('leg_id') or '') if has_consist else ''}
+        return ''.join(o)
+
+    def consist_header_svg(self, consist: Optional[Dict], theme: str = 'offwhite', width: int = 900,
+                           aspect: str = 'banner', show_details: bool = True, show_caption: bool = True) -> str:
+        """Standalone thread header SVG for one leg's full coupled consist + locomotive on a clean background
+        (default off-white #f6f3ec). aspect='banner' makes a sleek compact banner; aspect='3to1' makes an exact
+        3:1 header matching post_header_svg."""
+        import locos as _locos
+        W = int(width)
+        T = HEADER_THEMES.get(theme) or HEADER_THEMES['offwhite']
+        esc = lambda t: (str(t).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+                         .replace('"', '&quot;'))
+        pad_x = round(0.03 * W)
+        avail_w = W - 2 * pad_x
+        is_3to1 = (aspect == '3to1')
+        if not consist:
+            H = W // 3 if is_3to1 else max(110, round(0.16 * W))
+            fs = max(14.0, round(0.026 * W))
+            self.last_header = {'layout': aspect, 'how': 'consist', 'aspect': W / max(1, H), 'legs': 0,
+                                'dates': '', 'people': 0, 'consist': '', 'loco': '', 'leg_id': ''}
+            return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+                    f'font-family="Helvetica Neue, Helvetica, Arial, sans-serif">'
+                    f'<rect width="{W}" height="{H}" fill="{T["bg"]}"/>'
+                    f'<text x="{W / 2:.1f}" y="{H / 2 + fs * 0.35:.1f}" font-size="{fs:.1f}" font-weight="700" '
+                    f'text-anchor="middle" fill="{T["faint"]}">Pick a leg to render its consist</text></svg>')
+
+        leg_id = consist.get('leg_id') or ''
+        leg_obj = None
+        if leg_id and self.log is not None:
+            try:
+                leg_obj = self.log.leg(leg_id)
+            except Exception:
+                leg_obj = None
+        date_str = header_dates([leg_obj]) if leg_obj is not None else (consist.get('date') or '')
+        service = (consist.get('service') or '').strip()
+        o_name = (consist.get('origin') or '').split(',')[0].strip()
+        d_name = (consist.get('dest') or '').split(',')[0].strip()
+        mi = lk._num(consist.get('miles'))
+        city = getattr(self.log, 'city_of', None) if self.log is not None else None
+        home = (city(consist.get('origin') or '') == city(consist.get('dest') or '')) if city and o_name and d_name else (o_name == d_name and bool(o_name))
+        route_str = f'{o_name} {"↔" if home else "→"} {d_name}' if (o_name and d_name) else (o_name or d_name)
+        if mi:
+            route_str = f'{route_str} · {mi:,.0f} mi' if route_str else f'{mi:,.0f} mi'
+
+        # Top editorial lines (optional)
+        top_lines: List[Tuple[str, float, bool, str]] = []
+        if show_details:
+            title = f'{date_str}  ·  {service}' if (date_str and service) else (date_str or service or leg_id)
+            if title:
+                top_lines.append((title, round(0.029 * W if is_3to1 else 0.025 * W, 1), True, 'ink'))
+            if route_str:
+                top_lines.append((route_str, round(0.0185 * W if is_3to1 else 0.0165 * W, 1), False, 'soft'))
+
+        # Bottom caption line (optional)
+        loco_name = (consist.get('loco_name') or '').strip()
+        loco_short = (consist.get('loco_short') or '').strip()
+        loco2_short = (consist.get('loco2_short') or '').strip()
+        is_dh = bool(consist.get('double_head') and not consist.get('omit') and loco2_short)
+        if is_dh:
+            power_cap = f'2× {loco_name}' if (consist.get('loco_id') == consist.get('loco2_id')) else f'{loco_short} + {loco2_short}'
+            loco_info = f'2× {loco_short}' if (loco_short == loco2_short) else f'{loco_short} + {loco2_short}'
+        else:
+            power_cap = loco_name
+            loco_info = '' if consist.get('omit') else loco_short
+
+        cap_text = ''
+        if show_caption:
+            cars = consist.get('cars') or []
+            cars_str = ' · '.join(cars) if cars else (consist.get('code') or '')
+            if cars_str and power_cap and not consist.get('omit'):
+                cap_text = f'{cars_str}   —   {power_cap}'
+            elif cars_str:
+                cap_text = cars_str
+            elif power_cap:
+                cap_text = power_cap
+
+        def fit_fs(txt: str, fs0: float, bold: bool = False) -> float:
+            w0 = _tw(txt, fs0, bold)
+            return fs0 * min(1.0, (avail_w / w0) if w0 > 0 else 1.0)
+
+        top_fitted = [(t, fit_fs(t, fs, b), b, col) for t, fs, b, col in top_lines]
+        top_h = sum(fs * 1.32 for _, fs, _, _ in top_fitted) if top_fitted else 0.0
+        cap_fs = fit_fs(cap_text, round(0.016 * W if is_3to1 else 0.0145 * W, 1), False) if cap_text else 0.0
+        cap_h = (cap_fs * 1.35) if cap_text else 0.0
+
+        n_assets = int(consist.get('total_assets') or 0)
+        has_extra = bool(not consist.get('omit') and (
+            consist.get('host_cars') or consist.get('host_svg') or len(consist.get('locos_list') or []) > 1
+        ))
+        w_frac = 0.96 if n_assets >= 7 else (0.94 if n_assets >= 5 else (0.86 if has_extra else 0.70))
+        train_max_w = w_frac * avail_w
+        train_x0 = pad_x + (avail_w - train_max_w) / 2.0
+        max_train_h = min(round((0.065 if is_3to1 else 0.052) * W, 1), 38.0)
+        _, _tw_d, th, _ = _locos.consist_svg_group(consist, train_x0, 0.0, train_max_w, max_train_h, center=True)
+        if th <= 0:
+            th = round(0.042 * W)
+
+        gap_top = round(0.020 * W) if top_fitted else 0.0
+        gap_bot = round(0.015 * W) if cap_text else 0.0
+        content_h = top_h + gap_top + th + gap_bot + cap_h
+        pad_y = round(0.024 * W)
+        if is_3to1:
+            H = W // 3
+            if content_h + 2 * pad_y > H:
+                th = max(20.0, H - 2 * pad_y - top_h - gap_top - gap_bot - cap_h)
+                content_h = top_h + gap_top + th + gap_bot + cap_h
+            y0 = max(pad_y * 0.6, (H - content_h) / 2.0)
+        else:
+            H = max(int(round(content_h + 2 * pad_y)), int(round(0.095 * W)))
+            y0 = (H - content_h) / 2.0
+
+        o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+             f'font-family="Helvetica Neue, Helvetica, Arial, sans-serif">',
+             f'<rect width="{W}" height="{H}" fill="{T["bg"]}"/>']
+        yy = y0
+        for t, fs, b, col in top_fitted:
+            bw = 'font-weight="700" ' if b else ''
+            o.append(f'<text x="{W / 2:.1f}" y="{yy + fs * 0.92:.1f}" font-size="{fs:.1f}" {bw}'
+                     f'text-anchor="middle" fill="{T[col]}">{esc(t)}</text>')
+            yy += fs * 1.32
+        yy += gap_top
+        c_svg, c_tw, c_th, rail_y = _locos.consist_svg_group(
+            consist, train_x0, yy, train_max_w, th,
+            center=True, rail_color=T['edge'], rail_span=(pad_x, W - pad_x),
+        )
+        if c_svg:
+            o.append(c_svg)
+        else:
+            nfs = max(12.0, round(0.017 * W))
+            o.append(f'<text x="{W / 2:.1f}" y="{yy + th / 2 + nfs * 0.35:.1f}" font-size="{nfs:.1f}" '
+                     f'text-anchor="middle" fill="{T["faint"]}">No consist or locomotive image available for '
+                     f'{esc((self.log.no(leg_id) if leg_id else "") or "this leg")}</text>')
+        yy += th + gap_bot
+        if cap_text:
+            o.append(f'<text x="{W / 2:.1f}" y="{yy + cap_fs * 0.92:.1f}" font-size="{cap_fs:.1f}" '
+                     f'text-anchor="middle" fill="{T["faint"]}">{esc(cap_text)}</text>')
+        o.append('</svg>')
+        self.last_header = {'layout': aspect, 'how': 'consist', 'aspect': W / max(1, H), 'legs': 1,
+                            'dates': date_str, 'people': 0, 'consist': consist.get('code') or '',
+                            'loco': loco_info, 'leg_id': leg_id}
         return ''.join(o)
 
     # ---- line speeds (track_speeds.pkl.gz): used quietly for estimates; no warnings come from them
@@ -4617,8 +5455,7 @@ class LogMap:
         """Where a place joins usable track (in service; the carrier's rights if a mark is given), within `within`
         miles; lines before yard track. None if there's none that close."""
         net = self.load_net()
-        dy, dx = within / 69.0, within / max(10.0, 69.0 * math.cos(math.radians(lat)))
-        near = self._edges_in([(lon - dx, lat - dy), (lon + dx, lat + dy)])
+        near = self._edges_by(lon, lat, within)
         ok = []
         for e in near:
             a = net.attrs[net.eat[e]]
@@ -4636,9 +5473,8 @@ class LogMap:
         net = self.load_net()
 
         def marks_near(lon, lat):
-            dy, dx = within / 69.0, within / max(10.0, 69.0 * math.cos(math.radians(lat)))
             out = set()
-            for e in self._edges_in([(lon - dx, lat - dy), (lon + dx, lat + dy)]):
+            for e in self._edges_by(lon, lat, within):
                 at = net.attrs[net.eat[e]]
                 if at[0] in ('M', 'O'):
                     out.update(at[2])
@@ -4658,7 +5494,7 @@ class LogMap:
                'owners': [], 'handoffs': [], 'lines': [], 'ends_mi': (None, None), 'pieces': [], 'minutes': None,
                'fastest': fastest}
         pts = [a] + list(via or []) + [b]
-        snaps = [self._nav_snap(p[0], p[1], mark) for p in pts]
+        snaps = self._together(pts, [self._nav_snap(p[0], p[1], mark) for p in pts], mark, (True, False))
         who = f'{mark} track' if mark else 'track in service'
         if any(s_ is None for s_ in snaps):
             k = next(i for i, s_ in enumerate(snaps) if s_ is None)
@@ -4668,15 +5504,47 @@ class LogMap:
         sa, sb = snaps[0], snaps[-1]
         ew = self.minutes_per_mile() if fastest else None
         miles, line, edges = 0.0, [], []
-        for s1, s2 in zip(snaps, snaps[1:]):
-            res = net.path(s1, s2, self.nav_weights(mark), with_edges=True, ew=ew)
-            if res is None:
-                out['why'] = f'no connected {who} between them'
-                return out
+        got = self._paths(pts, snaps, self.nav_weights(mark), ew=ew, mark=mark)
+        if got is None:
+            out['why'] = f'no connected {who} between them'
+            return out
+        for res in got:
             miles += res[0]
             line.extend(res[1] if not line else res[1][1:])
             edges.extend(res[2])
         return self._nav_pack(out, miles, line, edges, mark, (sa[3], sb[3]))
+
+    def nav_flag_route(self, a: Tuple[float, float], b: Tuple[float, float], code: str,
+                       via: Optional[List[Tuple[float, float]]] = None) -> Dict:
+        """The route from a to b that keeps to what a fallen flag owned about 1950 where that makes sense (other track costs FLAG_OFF
+        times as much), as nav_route gives them. 'mark' is 'flag:MILW'; also 'flag', 'steer' (the line for a leg), 'pct' and 'off_miles' (on
+        and off its track) and 'unknown' (miles of track whose flag isn't in the table)."""
+        net = self.load_net()
+        out = {'ok': False, 'why': '', 'mark': f'flag:{code}', 'flag': code, 'steer': self.flag_steer(code), 'miles': 0.0, 'line': [], 'pct': None,
+               'off_miles': 0.0, 'unknown': 0.0, 'owners': [], 'handoffs': [], 'lines': [], 'ends_mi': (None, None), 'pieces': [], 'minutes': None,
+               'fastest': False}
+        on, ew, _ = self.flag_track({code})
+        if not any(on):
+            out['why'] = f'no track is marked {code} in the fallen flags yet'
+            return out
+        pts = [a] + list(via or []) + [b]
+        snaps = self._together(pts, [self._nav_snap(p[0], p[1]) for p in pts], None, (True, False))
+        if any(s_ is None for s_ in snaps):
+            out['why'] = 'no track in service within 3 miles of one of the places'
+            return out
+        miles, line, edges = 0.0, [], []
+        got = self._paths(pts, snaps, self.nav_weights(), ew=ew)
+        if got is None:
+            out['why'] = 'no connected track in service between them'
+            return out
+        for res in got:
+            miles += res[0]
+            line.extend(res[1] if not line else res[1][1:])
+            edges.extend(res[2])
+        self._nav_pack(out, miles, line, edges, None, (None, None))
+        got = sum(mi for e, mi, _ in edges if on[e])
+        out.update(pct=100.0 * got / (miles or 1.0), off_miles=miles - got, unknown=max(0.0, miles - sum(m for _, m in out['flags'])))
+        return out
 
     def _nav_pack(self, out: Dict, miles: float, line, edges, mark: Optional[str], ends_mi) -> Dict:
         """Fill a Navigator route result from a path's miles, line and [(edge, miles, piece)…]."""
@@ -4714,7 +5582,7 @@ class LogMap:
                 progress=None, via: Optional[List[str]] = None, steer: str = '', service: str = '',
                 date: str = '') -> Dict:
         """Everything the Navigator shows for a pair of places: the shortest route, and for every railroad with
-        track near both ends (plus any asked for), its own best route. {'o', 'd', 'errors', 'shortest',
+        track near both ends (plus any asked for; 'flag:MILW' asks for a fallen flag's), its own best route. {'o', 'd', 'errors', 'shortest',
         'carriers': [routes, most on-rights first]}."""
         res = {'o': None, 'd': None, 'errors': [], 'shortest': None, 'fastest': None, 'carriers': [],
                'via': [], 'steered': None}
@@ -4744,7 +5612,7 @@ class LogMap:
             for i, m in enumerate(marks):
                 if progress:
                     progress(i, len(marks), m)
-                r = self.nav_route(a, b, m, via=vpts)
+                r = self.nav_flag_route(a, b, m[5:], vpts) if m.startswith('flag:') else self.nav_route(a, b, m, via=vpts)
                 res['carriers'].append(r)
         if (steer or '').strip() or (service or '').strip():
             res['steered'] = self.nav_steered(o_text, d_text, [t for _, _, t in res['via']], steer, service, date,
@@ -5294,7 +6162,7 @@ class LogMap:
             if r and r.get('steer_errors'):
                 st, text = 'steer', '; '.join(filter(None, [text, 'steering problem: ' + '; '.join(r['steer_errors'])]))
             c = category(self.log, l)
-            rows.append({'leg': l.leg_id, 'date': l.date, 'service': l.service, 'kind': CAT_LABEL[c],
+            rows.append({'leg': l.leg_id, 'no': self.log.no(l), 'date': l.date, 'service': l.service, 'kind': CAT_LABEL[c],
                          'colour': CAT_COLOUR[c], 'route': f'{l.o.name} → {l.d.name}',
                          'logged': lk.fmt_miles(l.miles),
                          'mapped': (f'{r["miles"]:,.0f}' if r else '') + (' ◆' if getattr(l, 'map_via', '').strip() else ''),

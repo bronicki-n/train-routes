@@ -2026,7 +2026,7 @@ def ws_load(leg_id: str) -> str:
     sub = (f'Leaves {_hhmm(leg.o.time) or "----"}, arrives {_hhmm(leg.d.time) or "----"}'
            + (f' +{leg.d.time[2]}' if leg.d.time and leg.d.time[2] else '')
            + f' · {lk.fmt_miles(leg.miles)} mi · {leg.duration}'
-           + (f' · in the post: Via {", ".join(w.name for w in leg.waypoints)}' if leg.waypoints else ''))
+           + (f' · in the post: Via {", ".join(getattr(w, "label", w.name) for w in leg.waypoints)}' if leg.waypoints else ''))
     return dumps({'leg': leg_id, 'rows': rows, 'saved': lk.render_timing(leg.timing_points),
                   'head': f'{leg.leg_id} · {leg.date} · {leg.service} · {leg.o.name} → {leg.d.name}', 'sub': sub,
                   'origin': [leg.o.name, _hhmm(leg.o.time)], 'dest': [leg.d.name, _hhmm(leg.d.time)],

@@ -126,7 +126,7 @@ function renderNav() {
       <label class="w2">To<input id="nv_d" placeholder="Town, code, yard or lat, lon" value="${esc(n.d)}" autocomplete="off"></label></div>
       <div id="nv_via"></div>
       <details id="nv_more" ${n.steer || n.service ? 'open' : ''} style="margin-top:8px"><summary class="muted">Steering and train</summary><div class="form" style="margin-top:8px">
-        <label class="w4">Hidden map steering (prefer / avoid / line: / start: / end: / a place; one a line)<textarea id="nv_steer" style="min-height:64px">${esc(n.steer)}</textarea></label>
+        <label class="w4">Hidden map steering (prefer a railroad or a fallen flag, as prefer MILW / avoid / line: / start: / end: / a place; one a line)<textarea id="nv_steer" style="min-height:64px">${esc(n.steer)}</textarea></label>
         <label class="w2">Service (an Amtrak number follows its stops)<input id="nv_svc" value="${esc(n.service)}" autocomplete="off"></label></div><div class="steer" id="nv_sn"></div></details>
       <div class="row" style="margin-top:12px"><button class="btn" id="nv_go">Find routes</button><button class="btn ghost" id="nv_swap">Swap ends</button><button class="btn ghost" id="nv_addvia">+ Via point</button>
         <button class="btn ghost" id="nv_tt">Trains and running times</button><button class="btn ghost" id="nv_clear">Clear</button></div>
@@ -172,7 +172,7 @@ function navFind(ask) {
     if (!NV.on.size) ok.filter(x => x.good || n.asked.includes(x.mark)).forEach(x => NV.on.add(x.key));
     if (steered) NV.on.add('steered');
     if (ask && ok.some(x => x.key === 'mark:' + ask)) { NV.top = 'mark:' + ask; NV.on.add(NV.top); } else NV.top = steered ? 'steered' : 'shortest';
-    if (ask && !ok.some(x => x.key === 'mark:' + ask)) toast(`${ask} has no route between them: ${(r.rows.find(x => x.mark === ask) || {}).note || 'no track near one end'}.`, true);
+    if (ask && !ok.some(x => x.key === 'mark:' + ask)) toast(`${ask.replace(/^flag:/, '')} has no route between them: ${(r.rows.find(x => x.mark === ask) || {}).note || 'no track near one end'}.`, true);
     navOut();
   });
 }
@@ -186,7 +186,7 @@ function navOut() {
   $('#nv_out').innerHTML = `${NV.rows.length ? `<div class="panel"><div class="wide"><table><thead><tr><th></th><th>Route</th><th class="n">Miles</th><th>At line speed</th><th class="n">vs shortest</th><th class="n">Own rights</th><th>Whose track, in order (mi)</th></tr></thead><tbody id="nv_rows">${shown.map(row).join('')}</tbody></table></div>
       ${under.length ? `<p class="muted">Under 95% on their own rights: ${under.map(r => `${esc(short(r))} ${r.pct}%`).join(', ')}</p>` : ''}${no.length ? `<p class="muted">No route: ${no.map(r => `${esc(short(r))} (${esc(r.note)})`).join('; ')}</p>` : ''}
       <div class="row"><label class="row muted"><input type="checkbox" id="nv_only" ${n.only ? 'checked' : ''} ${tick}> Only 95%+ on own rights</label>
-        <input id="nv_mark" placeholder="Try a railroad: CSX, BNSF…" style="width:230px" autocomplete="off"></div></div>
+        <input id="nv_mark" placeholder="Try a railroad or fallen flag: CSX, MILW…" style="width:300px" autocomplete="off"></div></div>
       <div class="row" style="margin-bottom:6px"><button class="btn ghost" id="nv_in" aria-label="Zoom in">+</button><button class="btn ghost" id="nv_zo" aria-label="Zoom out">−</button><button class="btn ghost" id="nv_fit">Fit</button>
         <button class="btn" id="nv_leg">Make it a leg</button><button class="btn ghost" id="nv_png">Save the map</button></div>
       <div class="map zoomable" id="nv_map" data-zoom="nav"></div><div class="panel" id="nv_det" style="margin-top:12px"></div>` : ''}
@@ -197,7 +197,7 @@ function navOut() {
       if (tr) { NV.top = tr.dataset.row; NV.on.add(NV.top); document.querySelectorAll('#nv_rows tr').forEach(x => { x.classList.toggle('on', x === tr); x.querySelector('input').checked = NV.on.has(x.dataset.row); }); navMap(); } };
     $('#nv_only').onchange = e => { n.only = e.target.checked; dsave(); navOut(); };
     NV.marks = NV.marks || J('nav_marks');
-    quick($('#nv_mark'), () => NV.marks.map(m => [m[0], m[1], [m[0]], 0]), {onPick: it => navFind(it[0])});
+    quick($('#nv_mark'), () => NV.marks.map(m => [m[0], m[1], [m[0].replace('flag:', '')], 0]), {onPick: it => navFind(it[0])});
     $('#nv_in').onclick = () => zoomAt($('#nv_map'), null, .5); $('#nv_zo').onclick = () => zoomAt($('#nv_map'), null, 2);
     $('#nv_fit').onclick = () => { NV.view = null; navMap(); };
     $('#nv_png').onclick = () => svgPng(NV.svg, `Route ${n.o} to ${n.d}`.replace(/[^\w -]+/g, '') + '.png');
@@ -209,7 +209,7 @@ function navOut() {
 /* the picked route as a new leg's form */
 function navLeg() {
   const n = DS.nav; const r = NV.rows.find(x => x.key === NV.top) || {}, steer = n.steer.split(/[;\n]+/).map(x => x.trim()).filter(Boolean);
-      if (r.mark && !steer.some(x => x.toLowerCase() === `prefer ${r.mark}`.toLowerCase())) steer.push(`prefer ${r.mark}`);
+      if (r.steer && !steer.some(x => x.toLowerCase() === r.steer.toLowerCase())) steer.push(r.steer);
       openLegForm('', {title: 'New leg from the Navigator', form: {o_name: placeOf(n.o), d_name: placeOf(n.d), via: n.via.filter(Boolean).map(placeOf).join('; '), map_via: steer.join('; '), service: n.service, miles: r.miles ? String(Math.round(r.miles)) : ''}}); 
 }
 function navTimes() {
@@ -222,11 +222,11 @@ function navMap() {
   const r = J('nav_draw', JSON.stringify({rows: NV.rows.filter(x => x.ok && NV.on.has(x.key)), top: NV.top, view: NV.view}));
   box.innerHTML = NV.svg = r.svg;
   const d = r.detail, top = NV.rows.find(x => x.key === NV.top);
-  $('#nv_det').innerHTML = !d || !top ? '<p class="muted">Pick a route in the table for its details.</p>' : `<h2>${esc(top.label)}</h2><p>${d.miles.toLocaleString('en-US')} mi${d.time ? ` · ${esc(d.time)} at line speed` : ''}${d.pct != null ? ` · ${d.pct.toFixed(1)}% on ${esc(d.mark)} rights` : ''}</p>
+  $('#nv_det').innerHTML = !d || !top ? '<p class="muted">Pick a route in the table for its details.</p>' : `<h2>${esc(top.label)}</h2><p>${d.miles.toLocaleString('en-US')} mi${d.time ? ` · ${esc(d.time)} at line speed` : ''}${d.pct != null ? ` · ${d.pct.toFixed(1)}% on ${d.flag ? `what was ${esc(d.flag)}` : `${esc(d.mark)} rights`}` : ''}</p>
     <div class="grid2"><div>${table(['Owner', 'Miles', 'Share'], d.owners.map(g => [`<span class="swatch" style="background:${esc(g.colour)}"></span> ${esc(g.name)}`, g.miles.toFixed(1), Math.round(g.pct) + '%']), [1, 2])}
       ${d.flags.length ? `<h2 style="margin-top:14px">Fallen flags, c. 1950</h2>${table(['Flag', 'Miles'], d.flags.map(([k, m]) => [esc(k), num(m)]).concat(d.noflag >= 1 ? [['<span class="muted">not in the table</span>', num(d.noflag)]] : []), [1])}` : ''}</div>
       <div><b>Lines, in order</b><ol style="margin:6px 0 0;padding-left:26px">${d.lines.map(([l, k, m]) => `<li>${esc(l)} <span class="muted">${esc(k)}, ${num(m)} mi</span></li>`).join('')}</ol>
-      ${d.mark ? `<p class="muted">On a leg, the steering <b>prefer ${esc(d.mark)}</b> favours this railroad's track. Make it a leg adds it for you.</p>` : ''}</div></div>`;
+      ${d.mark ? `<p class="muted">On a leg, the steering <b>${esc(d.steer)}</b> favours ${d.flag ? 'what was its track' : "this railroad's track"}. Make it a leg adds it for you.</p>` : ''}</div></div>`;
 }
 ZOOM.nav = v => { NV.view = v; navMap(); };
 

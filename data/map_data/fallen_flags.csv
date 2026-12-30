@@ -249,8 +249,8 @@ MERRIAM PARK,CPKC,lat>=46.0,SOO,sure,"Duluth Rice's Point track misnamed MERRIAM
 HELLGATE LINE,CSXT,lon>=-73.924&lon<=-73.895&lat>=40.790&lat<=40.818&lat>=40.808,NH,sure,Oak Point Yard & Harlem River Branch northeast of Port Morris/Oak Point: New Haven (Wikipedia Oak Point Yard); 5th condition overrides L201 [audit 2026-11-28]
 (UNNAMED),AMTK,lon>=-73.945&lon<=-73.905&lat>=40.744&lat<=40.753,PRR,sure,Sunnyside Yard and Harold Interlocking approach tracks: PRR (Pennsylvania Tunnel & Terminal RR); explicit rule restores link broken when NYCN viaduct was tagged [audit 2026-11-28]
 (UNNAMED),LI,lon>=-73.93&lon<=-73.89&lat>=40.735&lat<=40.753,PRR,sure,LIRR Main Line Harold-Woodside: PRR subsidiary 1900-1966; explicit rule restores link broken when NYCN viaduct was tagged [audit 2026-11-28]
-LURGAN BRANCH (NS),NS,"lon>=-77.767&lon<=-76.861&lat>=39.640&lat<=40.270&from=-77.72242,39.64975&cut=-77.50679,40.04959",PRR,sure,Shippensburg - Chambersburg - Greencastle - Hagerstown: former PRR Cumberland Valley RR (split of L129 at Shippensburg) (Wikipedia Lurgan Branch; Cumberland Valley Railroad) [audit 2026-11-28]
-(UNNAMED),CSXT,"lon>=-70.853&lon<=-69.958&lat>=43.218&lat<=43.923&from=-69.96816,43.91121&cut=-70.29674,43.62613",MEC,sure,Rigby Yard - Portland - Freeport - Brunswick: Maine Central (incl. wholly owned Portland Terminal Co.; split of L130 at Rigby Yard) (Wikipedia Portland Terminal Company) [audit 2026-11-28]
+LURGAN BRANCH (NS),NS,"lon>=-77.767&lon<=-76.861&lat>=39.640&lat<=40.270&from=-77.72242,39.64975&cut=-77.50679,40.04959",PRR,sure,Shippensburg - Chambersburg - Greencastle - Hagerstown: former PRR Cumberland Valley RR (split of B07_20250626 at Shippensburg) (Wikipedia Lurgan Branch; Cumberland Valley Railroad) [audit 2026-11-28]
+(UNNAMED),CSXT,"lon>=-70.853&lon<=-69.958&lat>=43.218&lat<=43.923&from=-69.96816,43.91121&cut=-70.29674,43.62613",MEC,sure,Rigby Yard - Portland - Freeport - Brunswick: Maine Central (incl. wholly owned Portland Terminal Co.; split of L098_20250629 at Rigby Yard) (Wikipedia Portland Terminal Company) [audit 2026-11-28]
 PORTLAND SECONDARY,NS,"lon>=-75.220&lon<=-75.077&lat>=40.675&lat<=40.931&from=-75.20988,40.68525&cut=-75.18154,40.78102",PRR,sure,Phillipsburg - Martins Creek: former PRR Belvidere-Delaware RR (Bel-Del; split of L149 at Martins Creek) (Wikipedia Belvidere Delaware Railroad) [audit 2026-11-28]
 SUNBURY,NS,"lon>=-75.942&lon<=-75.655&lat>=41.221&lat<=41.545&from=-75.72496,41.35586&cut=-75.67343,41.41440&cut=-75.80830,41.28961",D&H,sure,Hudson - Pittston - Taylor - Scranton: former Delaware & Hudson (split of L154 at Hudson) (Wikipedia Sunbury Line) [audit 2026-11-28]
 TOLEDO TERMINAL,CSXT,lon>=-83.625&lon<=-83.377&lat>=41.528&lat<=42.072&lat<41.59,C&O,sure,Walbridge Yard north to Toledo Terminal belt: former C&O (Hocking Valley); 5th condition overrides L197 [audit 2026-11-28]
@@ -905,7 +905,7 @@ ST JOSEPH,BNSF,lon>=-96.730&lon<=-94.553&lat>=39.098&lat<=40.818,CB&Q,sure,Falle
 KANSAS CITY DISTRICT,BNSF/NS,lon>=-94.058&lon<=-94.029&lat>=39.181&lat<=39.202,WAB,sure,Fallen Flags Studio 2026-12-04
 LAFAYETTE DISTRICT,CN/NS,lon>=-88.269&lon<=-88.224&lat>=39.974&lat<=40.000,WAB,sure,Fallen Flags Studio 2026-12-04
 BROOKFIELD,BNSF/NS,,CB&Q,sure,"North Kansas City - Birmingham MO: the CB&Q's Kansas City & Cameron line (Hannibal & St. Joseph); the Wabash ran over it from Birmingham into Kansas City (CB&Q controlled NKC-Birmingham, the Wabash Birmingham-Maxwell). Wikipedia 'North Missouri Railroad'; chicagorailfan.com 'Kansas City's passenger trains' [agent 2026-12-04]"
-BROOKFIELD,BNSF,lon>=-94.585&lon<=-94.539&lat>=39.116&lat<=39.156,CB&Q,sure,"North Kansas City (Avondale - Knoche): CB&Q yard tracks on the Kansas City & Cameron line [agent 2026-12-04]"
+BROOKFIELD,BNSF,lon>=-94.585&lon<=-94.539&lat>=39.116&lat<=39.156,CB&Q,sure,North Kansas City (Avondale - Knoche): CB&Q yard tracks on the Kansas City & Cameron line [agent 2026-12-04]
 (UNNAMED),BNSF,lon>=-94.579&lon<=-94.568&lat>=39.122&lat<=39.129,CB&Q,likely,"North Kansas City, Avondale: CB&Q yard tracks between the Brookfield and St Joseph lines (were inferred CB&Q from the lines feeding them) [agent 2026-12-04]"
 BLUFF LINE,BNSF/KCTL,lon>=-94.613&lon<=-94.583&lat>=39.073&lat<=39.116,KCT,likely,"Kansas City: the KCT's West Bluff connection, built in the 1914 terminal plan for the CB&Q, Wabash and Rock Island, south from the Hannibal Bridge past the old Union Depot (Railway Age 64:10, 8 Mar 1918) [agent 2026-12-04]"
 MAIN TRACKS,BNSF/KCTL,lon>=-94.615&lon<-94.53&lat>=39.067&lat<=39.124,KCT,sure,"Kansas City: Kansas City Terminal Ry main tracks, Union Station west to the High Line and east toward Sheffield (the four-tracked Kansas City Belt Ry main line; the Belt became part of the KCT in 1910). Railway Age 64:10, 8 Mar 1918; KCT corporate history [agent 2026-12-04]"
@@ -913,7 +913,44 @@ MAIN TRACKS,BNSF/KCTL,lon>=-94.53&lon<=-94.469&lat>=39.1079&lat<=39.124,KCT,sure
 MAIN TRACKS,KCTL,lon>=-94.612&lon<=-94.579&lat>=39.081&lat<=39.121,KCT,sure,"Kansas City: Kansas City Terminal Ry main tracks, Union Station north along the West Bluff toward 12th St and the Hannibal Bridge approach (Railway Age 64:10, 8 Mar 1918) [agent 2026-12-04]"
 KEARNEY INDUSTRIAL LEAD,KAW,,CB&Q,sure,"Birmingham - Liberty - Kearney MO: the Kansas City & Cameron RR, built 1867 by the Hannibal & St. Joseph (CB&Q from 1883); Kearney - Cameron abandoned 1962; leased by BNSF to the Kaw River RR since 2005 (BNSF Kearney Subdivision MP 199.86-215.55). Wikipedia 'Hannibal and St. Joseph Railroad'; STB FD 34693 (Sub-No. 1), Fed. Reg. 16 May 2025; BRHS list 2001 (was inferred WAB) [agent 2026-12-04]"
 KEARNEY INDUSTRIAL LEAD,BNSF/KAW,,CB&Q,sure,"Birmingham MO: south end of the Kansas City & Cameron line (H&StJ / CB&Q), see the KAW row (was inferred WAB) [agent 2026-12-04]"
-(UNNAMED),KAW,lon>=-94.435&lon<=-94.360&lat>=39.225&lat<=39.380,CB&Q,likely,"Liberty and Kearney MO: a siding and an industry spur on the old CB&Q Kansas City & Cameron line [agent 2026-12-04]"
-CLAYCOMO INDUSTRIAL LEAD,BNSF,,POST1950,likely,"Claycomo MO: lead to the Ford Kansas City Assembly Plant; ground broken Jan 1951 on land the Wabash bought in 1949 for an industrial park (claycomo.org; Ford plant fact sheet). Probably built 1951 for the plant; builder not confirmed (was inferred WAB) [agent 2026-12-04]"
+(UNNAMED),KAW,lon>=-94.435&lon<=-94.360&lat>=39.225&lat<=39.380,CB&Q,likely,Liberty and Kearney MO: a siding and an industry spur on the old CB&Q Kansas City & Cameron line [agent 2026-12-04]
+CLAYCOMO INDUSTRIAL LEAD,BNSF,,POST1950,likely,Claycomo MO: lead to the Ford Kansas City Assembly Plant; ground broken Jan 1951 on land the Wabash bought in 1949 for an industrial park (claycomo.org; Ford plant fact sheet). Probably built 1951 for the plant; builder not confirmed (was inferred WAB) [agent 2026-12-04]
 (UNNAMED),BNSF/NS,lon>=-94.487&lon<=-94.462&lat>=39.184&lat<=39.206,POST1950,likely,"Claycomo MO: tracks at the Ford Kansas City Assembly Plant (begun 1951), served by BNSF and NS (yard part was inferred WAB) [agent 2026-12-04]"
 ST JOSEPH,BNSF/NS,lon>=-94.592&lon<=-94.570&lat>=39.112&lat<=39.133,CB&Q,sure,Fallen Flags Studio 2026-12-06
+VERMILLION CONNECTION,NS,lon>=-82.399&lon<=-82.373&lat>=41.394&lat<=41.425,NKP,sure,Fallen Flags Studio 2026-12-18
+HARLEM RIVER LEAD,CSXT,lon>=-73.940&lon<=-73.902&lat>=40.790&lat<=40.816,NH,likely,Fallen Flags Studio 2026-12-22
+HUDSON RIVER LEAD,CSXT,lon>=-73.943&lon<=-73.920&lat>=40.796&lat<=40.850,POST1950,likely,Fallen Flags Studio 2026-12-22
+(UNNAMED),CPKC,lon>=-75.949&lon<=-75.922&lat>=41.218&lat<=41.241,PRR,guess,Fallen Flags Studio 2026-12-22
+(UNNAMED),SEPA,lon>=-75.193&lon<=-75.142&lat>=39.942&lat<=39.972,POST1950,sure,Fallen Flags Studio 2026-12-25 (Lite)
+ISLAND CONNECTOR,NS,lon>=-80.066&lon<=-80.006&lat>=40.445&lat<=40.496,PRR,sure,Fallen Flags Studio 2026-12-25 (Lite)
+YOUNGSTOWN CONNECTING TRACK,NS,lon>=-80.649&lon<=-80.611&lat>=41.072&lat<=41.111,NYC,guess,Fallen Flags Studio 2026-12-25 (Lite)
+BUFFALO CONNECTION,CSXT,lon>=-80.805&lon<=-80.729&lat>=41.862&lat<=41.905,NYC,sure,Fallen Flags Studio 2026-12-25 (Lite)
+ELBOW LAKE,CPKC,lon>=-97.613&lon<=-95.367&lat>=45.657&lat<=46.637,SOO,likely,Fallen Flags Studio 2026-12-28 (Lite)
+CARRINGTON,CPKC,lon>=-99.934&lon<=-97.593&lat>=46.617&lat<=47.778,SOO,sure,Fallen Flags Studio 2026-12-28 (Lite)
+PAYNESVILLE,CPKC,lon>=-95.387&lon<=-93.250&lat>=45.006&lat<=45.677,SOO,likely,Fallen Flags Studio 2026-12-28 (Lite)
+PORTAL,CPKC,lon>=-102.559&lon<=-99.914&lat>=47.758&lat<=49.009,SOO,sure,Fallen Flags Studio 2026-12-28 (Lite)
+MARQUETTE,CPKC,lon>=-91.314&lon<=-90.635&lat>=42.487&lat<=43.858,MILW,sure,Fallen Flags Studio 2026-12-28
+CHICAGO (CPRS),CPKC,lon>=-90.194&lon<=-88.319&lat>=42.045&lat<=42.164,MILW,sure,Fallen Flags Studio 2026-12-28
+MARQUETTE,CPKC,lon>=-90.663&lon<=-90.170&lat>=42.046&lat<=42.485,MILW,sure,Fallen Flags Studio 2026-12-28
+MOBRIDGE,BNSF,lon>=-102.652&lon<=-98.481&lat>=45.428&lat<=46.010,MILW,sure,Fallen Flags Studio 2026-12-29
+FORSYTH,BNSF,lon>=-108.298&lon<=-104.717&lat>=45.897&lat<=47.099,NP,sure,Fallen Flags Studio 2026-12-29
+APPLETON,BNSF,lon>=-98.501&lon<=-95.608&lat>=45.195&lat<=45.477,MILW,sure,Fallen Flags Studio 2026-12-29
+HETTINGER,BNSF,lon>=-105.319&lon<=-102.632&lat>=45.990&lat<=46.825,MILW,sure,Fallen Flags Studio 2026-12-29
+WAYZATA,BNSF,lon>=-94.969&lon<=-93.232&lat>=44.936&lat<=45.162,GN,sure,Fallen Flags Studio 2026-12-29
+LAUREL,BNSF,lon>=-109.837&lon<=-109.038&lat>=46.280&lat<=46.827,GN,sure,Fallen Flags Studio 2026-12-29
+LAUREL,BNSF,lon>=-110.909&lon<=-110.208&lat>=47.147&lat<=47.367,GN,sure,Fallen Flags Studio 2026-12-29
+LAUREL,BNSF,lon>=-110.225&lon<=-109.781&lat>=46.813&lat<=47.160,GN,sure,Fallen Flags Studio 2026-12-29
+GREAT FALLS,BNSF,lon>=-111.727&lon<=-111.300&lat>=47.491&lat<=47.855,GN,sure,Fallen Flags Studio 2026-12-29
+MORRIS,BNSF,lon>=-96.559&lon<=-94.949&lat>=45.111&lat<=46.251,GN,sure,Fallen Flags Studio 2026-12-29
+LAUREL,BNSF,lon>=-109.040&lon<=-108.732&lat>=45.962&lat<=46.295,GN,sure,Fallen Flags Studio 2026-12-29
+LAUREL,BNSF,lon>=-111.324&lon<=-110.906&lat>=47.362&lat<=47.513,GN,sure,Fallen Flags Studio 2026-12-29
+GREAT FALLS,BNSF,lon>=-111.984&lon<=-111.815&lat>=48.033&lat<=48.261,GN,sure,Fallen Flags Studio 2026-12-29
+LAUREL,BNSF,lon>=-108.723&lon<=-108.648&lat>=45.734&lat<=45.954,GN,sure,Fallen Flags Studio 2026-12-29
+GREAT FALLS,BNSF,lon>=-111.848&lon<=-111.724&lat>=47.848&lat<=48.042,GN,sure,Fallen Flags Studio 2026-12-29
+FIRST,BNSF,lon>=-108.506&lon<=-108.301&lat>=45.775&lat<=45.902,NP,sure,Fallen Flags Studio 2026-12-29
+FIRST,BNSF,lon>=-108.874&lon<=-108.496&lat>=45.636&lat<=45.790,NP,sure,Fallen Flags Studio 2026-12-29
+GREAT FALLS,BNSF,lon>=-111.826&lon<=-111.741&lat>=48.262&lat<=48.390,GN,sure,Fallen Flags Studio 2026-12-29
+GREAT FALLS,BNSF,lon>=-111.864&lon<=-111.776&lat>=48.385&lat<=48.515,GN,sure,Fallen Flags Studio 2026-12-29
+(UNNAMED),BNSF,lon>=-108.318&lon<=-108.278&lat>=45.884&lat<=45.917,NP,sure,Fallen Flags Studio 2026-12-29
+LAUREL,BNSF,lon>=-108.723&lon<=-108.694&lat>=45.673&lat<=45.698,GN,sure,Fallen Flags Studio 2026-12-29
+FORSYTH,BNSF,lon>=-108.321&lon<=-108.298&lat>=45.882&lat<=45.904,NP,sure,Fallen Flags Studio 2026-12-29

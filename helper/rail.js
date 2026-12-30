@@ -30,6 +30,7 @@ class Heap {                                     // by cost with the distance le
 }
 
 const CELL = .2, SPEEDLESS = 5;
+const FLAG_OFF = 3, BESIDE = .15, BESIDE_JOINED = 2, LEG_GAIN = 15;      // logmap.py's of the same names: keep them alike
 class Net {
   constructor(buf, info) {
     Object.assign(this, readBlocks(buf)); this.q = info.q; this.E = this.eu.length; this.N = info.nodes; this.info = info;
@@ -126,6 +127,45 @@ class Net {
     }
     return out;
   }
+  /* For each node, the number of the connected piece of track it is on: all track, or only what is in service */
+  islands(service) {
+    this._isl ??= {}; const k = service ? 's' : 'a'; if (this._isl[k]) return this._isl[k];
+    const at = new Int32Array(this.N).fill(-1), todo = [], shut = this.attrs.map(a => service && (a.net === 'X' || a.net === 'F')); let n = 0;
+    for (let s = 0; s < this.N; s++) {
+      if (at[s] >= 0) continue; at[s] = n; todo.push(s);
+      while (todo.length) { const x = todo.pop(); for (let i = this.aoff[x]; i < this.aoff[x + 1]; i++) { const e = this.adj[i], y = this.eu[e] === x ? this.ev[e] : this.eu[e]; if (at[y] < 0 && !shut[this.eat[e]]) { at[y] = n; todo.push(y); } } }
+      n++;
+    }
+    return this._isl[k] = at;
+  }
+  /* The nodes within so many track miles of a snap, over track in service */
+  around(s, limit) {
+    const dist = new Map(), done = new Set(), open = [[s.f * this.emi[s.e], this.eu[s.e]], [(1 - s.f) * this.emi[s.e], this.ev[s.e]]];
+    while (open.length) {
+      let b = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[b][0]) b = i; const [d, n] = open.splice(b, 1)[0]; if (done.has(n) || d > limit) continue; done.add(n);
+      for (let i = this.aoff[n]; i < this.aoff[n + 1]; i++) { const e = this.adj[i], a = this.attrs[this.eat[e]].net; if (a === 'X' || a === 'F') continue; const m = this.eu[e] === n ? this.ev[e] : this.eu[e], x = d + this.emi[e]; if (!done.has(m) && x <= limit && x < (dist.get(m) ?? 1e9)) { dist.set(m, x); open.push([x, m]); } }
+    }
+    return done;
+  }
+  /* What an edge costs a mile: its kind of track, places kept away from, line speed, and a fallen flag preferred */
+  coster(w, emul, fast, flag) { const {eat, mpm} = this; return e => { let x = w[eat[e]]; if (emul) x *= emul.get(e) || 1; if (fast) x *= mpm[e]; return flag && !flag[e] ? x * FLAG_OFF : x; }; }
+  least(w, fast) { let hk = Infinity; for (const x of w) if (x < hk) hk = x; return .95 * Math.min(1, hk) * (fast ? this.mpmMin : 1); }
+  /* [which of the snaps A, which of B, the cost] of the cheapest way from any of A to any of B, each with a cost of its own: one search */
+  bestPair(A, aCost, B, bCost, w, emul, fast, flag) {
+    const {eu, ev, emi, nx, ny, adj, aoff, cost, pn, stamp, done, heap} = this, run = ++this.run, wt = this.coster(w, emul, fast, flag), hk = this.least(w, fast), tx = nx[eu[B[0].e]], ty = ny[eu[B[0].e]], ends = new Map(); let best = null, slack = 0;
+    B.forEach((b, j) => {
+      for (const [n, f] of [[eu[b.e], b.f], [ev[b.e], 1 - b.f]]) { if (!ends.has(n)) ends.set(n, []); ends.get(n).push([bCost[j] + wt(b.e) * f * emi[b.e], j]); slack = Math.max(slack, hav(nx[n], ny[n], tx, ty)); }
+      A.forEach((a, i) => { if (a.e === b.e && aCost[i] < Infinity) { const x = aCost[i] + bCost[j] + wt(a.e) * Math.abs(a.f - b.f) * emi[a.e]; if (!best || x < best[2]) best = [i, j, x]; } });
+    });
+    heap.clear(); const push = (n, c, i) => { if (stamp[n] !== run || c < cost[n]) { stamp[n] = run; cost[n] = c; pn[n] = i; heap.push(c + hk * Math.max(0, hav(nx[n], ny[n], tx, ty) - slack), c, n); } };
+    A.forEach((a, i) => { if (aCost[i] < Infinity) { const m = wt(a.e) * emi[a.e]; push(eu[a.e], aCost[i] + a.f * m, i); push(ev[a.e], aCost[i] + (1 - a.f) * m, i); } });
+    while (heap.F.length) {
+      if (best && heap.F[0] >= best[2]) break; const [c, n] = heap.pop(); if (done[n] === run) continue; done[n] = run;
+      for (const [x, j] of ends.get(n) || []) if (!best || c + x < best[2]) best = [pn[n], j, c + x];
+      for (let i = aoff[n]; i < aoff[n + 1]; i++) { const e = adj[i], m = eu[e] === n ? ev[e] : eu[e]; if (done[m] !== run) push(m, c + wt(e) * emi[e], pn[n]); }
+    }
+    return best;
+  }
   /* A leg's costs per kind of track */
   weights(amtrak, marks, {prefer, avoid, lines, future} = {}) {
     if (prefer && prefer.size) marks = prefer; else prefer = null;
@@ -145,10 +185,9 @@ class Net {
     return this.navW.get(mark);
   }
   /* The cheapest path between two snaps: {miles, edges: [[edge, miles, points]...]}, or null */
-  path(a, b, w, emul = null, fast = false) {
-    const {eu, ev, emi, eat, nx, ny, adj, aoff, cost, mi, pn, pe, stamp, done, heap, N} = this, run = ++this.run, DST = N, ew = fast ? this.mpm : null;
-    let hk = Infinity; for (const x of w) if (x < hk) hk = x; hk = .95 * Math.min(1, hk) * (fast ? this.mpmMin : 1);
-    const ea = a.e, eb = b.e, tx = nx[eu[eb]], ty = ny[eu[eb]], wt = e => { let x = w[eat[e]]; if (emul) x *= emul.get(e) || 1; return ew ? x * ew[e] : x; };
+  path(a, b, w, emul = null, fast = false, flag = null) {
+    const {eu, ev, emi, nx, ny, adj, aoff, cost, mi, pn, pe, stamp, done, heap, N} = this, run = ++this.run, DST = N, hk = this.least(w, fast);
+    const ea = a.e, eb = b.e, tx = nx[eu[eb]], ty = ny[eu[eb]], wt = this.coster(w, emul, fast, flag);
     heap.clear();
     const push = (n, c, m, p, e) => { if (stamp[n] !== run || c < cost[n]) { stamp[n] = run; cost[n] = c; mi[n] = m; pn[n] = p; pe[n] = e; heap.push(n === DST ? c : c + hk * hav(nx[n], ny[n], tx, ty), c, n === DST ? -2 : n); } };
     const ma = emi[ea], mb = emi[eb], wa = wt(ea), wb = wt(eb);
@@ -195,22 +234,83 @@ class Rail {
     for (const p of Object.values(this.ref.places)) if (p.track && Math.abs((p.lon || 0) - lon) < 1e-6 && Math.abs((p.lat || 0) - lat) < 1e-6) { const s = this.net.snapLine(lon, lat, p.track); if (s) return s; break; }
     return this.net.snap(lon, lat, amtrak);
   }
+  edgesBy(lon, lat, within) {
+    this._by ??= new Map(); const k = `${lon},${lat},${within}`; if (this._by.has(k)) return this._by.get(k); if (this._by.size > 400) this._by.clear();
+    const dy = within / 69, dx = within / Math.max(10, 69 * Math.cos(lat * Math.PI / 180)), r = this.net.edgesIn(lon - dx, lat - dy, lon + dx, lat + dy); this._by.set(k, r); return r;
+  }
+  mayUse(e, mark) { const a = this.net.attrs[this.net.eat[e]]; return a.net !== 'X' && a.net !== 'F' && !(mark && !a.acc.has(mark) && !a.own.has(mark)); }
+  tied(lon, lat) { return Object.values(this.ref.places).some(p => p.track && Math.abs((p.lon || 0) - lon) < 1e-6 && Math.abs((p.lat || 0) - lat) < 1e-6); }
+  /* The snaps of the places a route runs through, moved where need be so that track joins them all: the nearest to Denver Union Station is
+     the airport line, which nothing joins. tiers: true = by track in service, false = by any. */
+  together(pts, snaps, mark = null, tiers = [false], within = 3) {
+    if (snaps.length < 2 || snaps.some(s => !s)) return snaps; const net = this.net;
+    for (const service of tiers) {
+      const at = net.islands(service), of = s => at[net.eu[s.e]]; if (new Set(snaps.map(of)).size === 1) return snaps;
+      const choices = pts.map(([x, y], i) => {
+        const pools = new Map(), got = new Map([[of(snaps[i]), snaps[i]]]);
+        for (const e of this.edgesBy(x, y, within)) if (this.mayUse(e, mark)) { const k = at[net.eu[e]]; if (!pools.has(k)) pools.set(k, [[], []]); pools.get(k)['MO'.includes(net.attrs[net.eat[e]].net) ? 0 : 1].push(e); }
+        for (const [k, two] of pools) for (const pool of two) if (pool.length && !got.has(k)) { const h = net.snapEdges(x, y, pool); if (h && h.d <= within) got.set(k, h); }
+        return got;
+      });
+      const far = k => choices.reduce((a, c) => a + c.get(k).d, 0), common = [...choices[0].keys()].filter(k => choices.every(c => c.has(k))).sort((a, b) => far(a) - far(b) || a - b);
+      if (common.length) return choices.map(c => c.get(common[0]));
+    }
+    return snaps;
+  }
+  /* The snap, and those on other tracks beside it that it doesn't join nearby: Sacramento's nearest is the light rail */
+  beside(lon, lat, snap, mark) {
+    this._bs ??= new Map(); const id = `${lon},${lat},${snap.e},${mark}`; if (this._bs.has(id)) return this._bs.get(id);
+    const net = this.net, reach = snap.d + BESIDE, out = [snap]; let near = [];
+    for (const e of this.edgesBy(lon, lat, reach)) if (e !== snap.e && 'MO'.includes(net.attrs[net.eat[e]].net) && this.mayUse(e, mark)) { const h = net.snapEdges(lon, lat, [e]); if (h && h.d <= reach) near.push(h); }
+    near.sort((a, b) => a.d - b.d || a.e - b.e);
+    while (near.length && out.length < 4) { const last = out[out.length - 1], seen = net.around(last, BESIDE_JOINED); near = near.filter(h => h.e !== last.e && !seen.has(net.eu[h.e]) && !seen.has(net.ev[h.e])); if (near.length) out.push(near[0]); }
+    this._bs.set(id, out); return out;
+  }
+  /* Net.path from each place to the next, by whichever of the tracks beside each costs least over the whole way; null if they aren't joined.
+     gain: leave the nearest tracks only to save more than this many miles. */
+  paths(pts, snaps, w, {emul = null, fast = false, flag = null, mark = null, gain = 0} = {}) {
+    const net = this.net, run = ss => { const out = []; for (let i = 0; i + 1 < ss.length; i++) { const r = net.path(ss[i], ss[i + 1], w, emul, fast, flag); if (!r) return null; out.push(r); } return out; };
+    const cands = pts.map(([x, y], i) => this.tied(x, y) ? [snaps[i]] : this.beside(x, y, snaps[i], mark)); if (!cands.some(c => c.length > 1)) return run(snaps);
+    const off = c => c.map(s => s.d - c[0].d), froms = []; let cost = off(cands[0]), pick = null;
+    for (let k = 1; k < cands.length; k++) {
+      const here = cands[k], extra = off(here);
+      if (k === cands.length - 1) { const g = net.bestPair(cands[k - 1], cost, here, extra, w, emul, fast, flag); if (!g) return null; pick = [g[1]]; froms.push({[g[1]]: g[0]}); }
+      else { const got = here.map((t, j) => net.bestPair(cands[k - 1], cost, [t], [extra[j]], w, emul, fast, flag)); if (!got.some(Boolean)) return null; froms.push(Object.fromEntries(got.map((g, j) => [j, g && g[0]]))); cost = got.map(g => g ? g[2] : Infinity); }
+    }
+    for (const f of froms.reverse()) pick.push(f[pick[pick.length - 1]]); pick.reverse();
+    const better = run(cands.map((c, i) => c[pick[i]])), plain = gain ? run(snaps) : null, len = r => r.reduce((a, x) => a + x.miles, 0);
+    return plain && better && len(plain) - len(better) <= gain ? plain : better;
+  }
+  /* 1 for each edge that was these fallen flags' about 1950; a joint company's track is each owner's */
+  flagTrack(codes) {
+    this._ft ??= new Map(); const id = [...codes].sort().join(); if (this._ft.has(id)) return this._ft.get(id);
+    const joint = this.ref.ref.flagJoint || {}, want = this.net.info.flagCodes.map(c => !!c && (codes.has(c) || (joint[c] || []).some(o => codes.has(o)))), on = new Uint8Array(this.net.E); let any = false;
+    for (let e = 0; e < on.length; e++) if (want[this.net.flag[e]]) on[e] = any = 1; const r = any ? on : null; this._ft.set(id, r); return r;
+  }
   navSnap(lon, lat, mark, within = 3) {
-    const net = this.net, dy = within / 69, dx = within / Math.max(10, 69 * Math.cos(lat * Math.PI / 180));
-    const ok = net.edgesIn(lon - dx, lat - dy, lon + dx, lat + dy).filter(e => { const a = net.attrs[net.eat[e]]; return a.net !== 'X' && a.net !== 'F' && !(mark && !a.acc.has(mark) && !a.own.has(mark)); });
+    const net = this.net;
+    const ok = this.edgesBy(lon, lat, within).filter(e => { const a = net.attrs[net.eat[e]]; return a.net !== 'X' && a.net !== 'F' && !(mark && !a.acc.has(mark) && !a.own.has(mark)); });
     for (const pool of [ok.filter(e => 'MO'.includes(net.attrs[net.eat[e]].net)), ok]) { const h = pool.length ? net.snapEdges(lon, lat, pool) : null; if (h && h.d <= within) return h; }
     return null;
   }
   candidates(a, b, within = 3) {
-    const net = this.net, near = ([lon, lat]) => { const dy = within / 69, dx = within / Math.max(10, 69 * Math.cos(lat * Math.PI / 180)), s = new Set(); for (const e of net.edgesIn(lon - dx, lat - dy, lon + dx, lat + dy)) { const t = net.attrs[net.eat[e]]; if (t.net === 'M' || t.net === 'O') { t.acc.forEach(m => s.add(m)); t.own.forEach(m => s.add(m)); } } return s; };
+    const net = this.net, near = ([lon, lat]) => { const s = new Set(); for (const e of this.edgesBy(lon, lat, within)) { const t = net.attrs[net.eat[e]]; if (t.net === 'M' || t.net === 'O') { t.acc.forEach(m => s.add(m)); t.own.forEach(m => s.add(m)); } } return s; };
     const A = near(a), B = near(b); return [...A].filter(m => B.has(m)).sort();
   }
   route(pts, mark = null, fast = false) {
-    const snaps = pts.map(p => this.navSnap(p[0], p[1], mark)), who = mark ? `${mark} track` : 'track in service', bad = snaps.indexOf(null);
+    if (mark && mark.startsWith('flag:')) return this.flagRoute(pts, mark.slice(5));
+    const snaps = this.together(pts, pts.map(p => this.navSnap(p[0], p[1], mark)), mark, [true, false]), who = mark ? `${mark} track` : 'track in service', bad = snaps.indexOf(null);
     if (bad >= 0) return {ok: false, mark, why: `no ${who} within 3 miles of the ${bad === 0 ? 'start' : bad === pts.length - 1 ? 'end' : 'Via point ' + bad}`};
-    let miles = 0; const edges = [];
-    for (let i = 0; i + 1 < snaps.length; i++) { const r = this.net.path(snaps[i], snaps[i + 1], this.net.navWeights(mark), null, fast); if (!r) return {ok: false, mark, why: `no connected ${who} between them`}; miles += r.miles; edges.push(...r.edges); }
-    return this.pack(miles, edges, mark, [snaps[0].d, snaps[snaps.length - 1].d]);
+    const got = this.paths(pts, snaps, this.net.navWeights(mark), {fast, mark}); if (!got) return {ok: false, mark, why: `no connected ${who} between them`};
+    return this.pack(got.reduce((a, r) => a + r.miles, 0), got.flatMap(r => r.edges), mark, [snaps[0].d, snaps[snaps.length - 1].d]);
+  }
+  /* Keeps to what a fallen flag owned about 1950 where that makes sense: other track costs FLAG_OFF times as much */
+  flagRoute(pts, code) {
+    const mark = 'flag:' + code, steer = this.ref.flagSteer(code), on = this.flagTrack(new Set([code])); if (!on) return {ok: false, mark, flag: code, steer, why: `no track is marked ${code} in the fallen flags yet`};
+    const snaps = this.together(pts, pts.map(p => this.navSnap(p[0], p[1], null)), null, [true, false]); if (snaps.includes(null)) return {ok: false, mark, flag: code, steer, why: 'no track in service within 3 miles of one of the places'};
+    const got = this.paths(pts, snaps, this.net.navWeights(null), {flag: on}); if (!got) return {ok: false, mark, flag: code, steer, why: 'no connected track in service between them'};
+    const miles = got.reduce((a, r) => a + r.miles, 0), edges = got.flatMap(r => r.edges), r = this.pack(miles, edges, null), mine = edges.reduce((a, [e, m]) => a + (on[e] ? m : 0), 0);
+    return Object.assign(r, {mark, flag: code, steer, pct: 100 * mine / (miles || 1), off: miles - mine, unknown: Math.max(0, miles - r.flags.reduce((a, f) => a + f[1], 0))});
   }
   pack(miles, edges, mark, ends = [null, null]) {
     const net = this.net, hand = [], lines = [], flags = {}, groups = {}; let on = 0, minutes = 0; const line = [];
@@ -242,10 +342,10 @@ class Rail {
       const which = i === 0 ? 'start' : i === names.length - 1 ? 'end' : ''; if (ends[which]) { const [t, x, y, src] = ends[which]; pts.push({n: `${which}: ${t}`, x, y, src, free: !src.includes('Amtrak')}); continue; }
       const c = ref.place(names[i]); if (!c) return null; pts.push({n: names[i], x: c[0], y: c[1], src: c[2]});
     }
-    const prefer = new Set(), avoid = new Set(), lines = new Set(), keepOff = [], hidden = [];
+    const prefer = new Set(), flags = new Set(), avoid = new Set(), lines = new Set(), keepOff = [], hidden = [];
     for (const it of items) {
       if (it.kind === 'start' || it.kind === 'end') continue;
-      if (it.kind === 'prefer') { const r = ref.railroad(it.text); if (r) r.forEach(m => prefer.add(m)); else errors.push(`"${it.raw}": unknown railroad`); continue; }
+      if (it.kind === 'prefer') { const r = ref.preferOf(it.text); if (r.marks) r.marks.forEach(m => prefer.add(m)); else if (!r.flags) errors.push(`"${it.raw}": unknown railroad`); else if (!this.flagTrack(r.flags)) errors.push(`"${it.raw}": no track is marked so in the fallen flags yet`); else r.flags.forEach(c => flags.add(c)); continue; }
       if (it.kind === 'avoid') { const r = it.radius == null ? ref.railroad(it.text) : null; if (r) { r.forEach(m => avoid.add(m)); continue; } const c = ref.point(it.text); if (!c) return null; keepOff.push([c[0], c[1], it.radius || 10]); continue; }
       if (it.kind === 'line') { const r = this.net.linesMatching(it.text); if (r.length) r.forEach(x => lines.add(x)); else errors.push(`"${it.raw}": no line by that name`); continue; }
       const c = ref.point(it.text); if (!c) return null; hidden.push({n: it.text, x: c[0], y: c[1], src: c[2]});
@@ -256,7 +356,7 @@ class Rail {
       pts.splice(best[1], 0, h); lo = best[1] + 1;
     }
     if (!hidden.length && !(q.via || []).length) { const s = this.stopsBetween(q).map(c => ref.byCode.get(c)).filter(r => r && r.lat && r.lon).map(r => ({n: r.code, x: +r.lon, y: +r.lat, src: 'schedule'})); pts.splice(1, 0, ...s); }
-    return {pts, prefer, avoid, lines, keepOff, errors, hidden, ends};
+    return {pts, prefer, flags, avoid, lines, keepOff, errors, hidden, ends};
   }
   stopsBetween(q) {
     const nums = trainNumbers(q.service || ''); if (!nums.length) return [];
@@ -269,20 +369,24 @@ class Rail {
     const p = this.plan(q); if (!p) return {ok: false, why: 'a place in the steering isn’t known', errors: []};
     const net = this.net, op = this.ref.operator(q.service || ''), amtrak = !!trainNumbers(q.service || '').length && op === 'Amtrak', emul = new Map();
     for (const [x, y, r] of p.keepOff) for (const e of net.edgesNear(x, y, r)) emul.set(e, 10);
-    const snaps = p.pts.map(t => this.snapPoint(t.x, t.y, amtrak && !t.free)), marks = this.ref.opMarks[op];
+    const at = p.pts.map(t => [t.x, t.y]), snaps = this.together(at, p.pts.map(t => this.snapPoint(t.x, t.y, amtrak && !t.free))), marks = this.ref.opMarks[op];
     const points = [...p.hidden.map(h => [h.x, h.y, h.n]), ...Object.entries(p.ends).map(([k, v]) => [v[1], v[2], `${k}: ${v[0]}`])];
     if (snaps.includes(null)) return {ok: false, why: 'no track near one of those points', errors: p.errors, points};
     const future = new Set(snaps.map(s => net.eat[s.e]).filter(i => net.attrs[i].net === 'F'));
     const w = net.weights(amtrak, marks ? new Set(marks) : null, {prefer: p.prefer, avoid: p.avoid.size ? p.avoid : null, lines: p.lines.size ? p.lines : null, future: future.size ? future : null});
-    let miles = 0; const edges = [];
-    for (let i = 0; i + 1 < snaps.length; i++) { const r = net.path(snaps[i], snaps[i + 1], w, emul.size ? emul : null); if (!r) return {ok: false, why: 'no connected track through those points', errors: p.errors, points}; miles += r.miles; edges.push(...r.edges); }
-    return Object.assign(this.pack(miles, edges, null), {errors: p.errors, points});
+    const got = this.paths(at, snaps, w, {emul: emul.size ? emul : null, flag: p.flags.size ? this.flagTrack(p.flags) : null, gain: LEG_GAIN}); if (!got) return {ok: false, why: 'no connected track through those points', errors: p.errors, points};
+    return Object.assign(this.pack(got.reduce((a, r) => a + r.miles, 0), got.flatMap(r => r.edges), null), {errors: p.errors, points});
   }
   describe(text) {
     const out = [], seen = new Set(), ref = this.ref;
     for (const it of parseSteer(text)) {
       const {kind: k, text: t} = it; if ((k === 'start' || k === 'end') && seen.has(k)) { out.push([false, `“${it.raw}”: only the first ${k}: line is used`]); continue; } seen.add(k);
-      if (k === 'prefer') { const r = ref.railroad(t); out.push([!!r, r ? 'prefer ' + [...r].sort().join(', ') : `“${t}”: unknown railroad`]); continue; }
+      if (k === 'prefer') {
+        const r = ref.preferOf(t), was = r.marks && ref.flagCodes(t), who = r.flags && [...r.flags].sort().map(c => ref.flagTitle(c)).join(' and '); let ok = !!r.marks, say = `“${t}”: unknown railroad`;
+        if (r.flags) { ok = !!this.flagTrack(r.flags); say = ok ? `prefer what was ${who} about 1950` : `${who}: no track is marked so in the fallen flags yet`; }
+        else if (ok) say = 'prefer ' + [...r.marks].sort().join(', ') + (was ? ` as it is today (for the ${ref.flagName([...was][0])} of 1950: prefer flag ${[...was][0]})` : '');
+        out.push([ok, say]); continue;
+      }
       if (k === 'avoid' && it.radius == null && ref.railroad(t)) { out.push([true, `keep off ${[...ref.railroad(t)].sort().join(', ')} lines`]); continue; }
       if (k === 'line') { const n = [...new Set(this.net.linesMatching(t).map(i => titleCase(this.net.attrs[i].name)))].sort(); out.push([!!n.length, n.length ? `follow ${n.slice(0, 3).join(', ')}${n.length > 3 ? ` (+${n.length - 3} more)` : ''}` : `“${t}”: no line by that name`]); continue; }
       const c = ref.point(t), what = {start: 'begin the line at', end: 'end the line at', avoid: 'keep away from', point: 'pass'}[k];
@@ -305,10 +409,10 @@ class Rail {
   }
   row(key, r, short, q) {
     const n = this.ref.names, m = r.mark, base = short.ok ? short.miles : 0, notes = [];
-    const label = {steered: 'Steered, as a leg would be drawn', shortest: 'Shortest', fastest: 'Fastest at line speed'}[key] || (n[m] && n[m] !== m ? `${n[m]} (${m})` : m);
-    if (!r.ok) notes.push(r.why); else { if (r.ends[0] > .5) notes.push(`starts ${r.ends[0].toFixed(1)} mi from its track`); if (r.ends[1] > .5) notes.push(`ends ${r.ends[1].toFixed(1)} mi from its track`); if (m && r.off >= .1) notes.push(`${r.off.toFixed(1)} mi without ${m} rights`); }
+    const label = {steered: 'Steered, as a leg would be drawn', shortest: 'Shortest', fastest: 'Fastest at line speed'}[key] || (r.flag ? `Preferring ${this.ref.flagTitle(r.flag)}, c. 1950` : n[m] && n[m] !== m ? `${n[m]} (${m})` : m);
+    if (!r.ok) notes.push(r.why); else { if (r.ends[0] > .5) notes.push(`starts ${r.ends[0].toFixed(1)} mi from its track`); if (r.ends[1] > .5) notes.push(`ends ${r.ends[1].toFixed(1)} mi from its track`); if (r.flag) { if (r.unknown >= 1) notes.push(`${Math.round(r.unknown)} mi of it isn’t in the fallen flags table`); } else if (m && r.off >= .1) notes.push(`${r.off.toFixed(1)} mi without ${m} rights`); }
     if (r.errors && r.errors.length) notes.push(...r.errors);
-    return {key, mark: m || null, label, ok: r.ok, note: notes.join('; '), good: !m || (r.pct || 0) >= GOOD, colour: NAV_COLOUR[key] || null, miles: r.miles, minutes: r.minutes, pct: r.pct, more: key === 'shortest' || !base || !r.ok ? null : r.miles - base,
+    return {key, mark: m || null, flag: r.flag || '', steer: r.steer || (m ? `prefer ${m}` : ''), label, ok: r.ok, note: notes.join('; '), good: !m || (r.pct || 0) >= GOOD, colour: NAV_COLOUR[key] || null, miles: r.miles, minutes: r.minutes, pct: r.pct, more: key === 'shortest' || !base || !r.ok ? null : r.miles - base,
       line: r.line, owners: r.owners, hand: r.hand && r.hand.map(([k, v]) => [k.split('/').map(x => n[x] || x).join('/'), v, k]), lines: r.lines, flags: r.flags, points: r.points, service: key === 'steered' ? q.service : ''};
   }
   /* ---- trains */

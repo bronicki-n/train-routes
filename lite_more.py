@@ -608,7 +608,19 @@ NAV = {'res': None, 'q': None}
 
 
 def nav_marks() -> str:
-    return dumps(A.MAP.network_marks())
+    """[[what to ask for, name]]: today's railroads, then the fallen flags ('flag:MILW')."""
+    flags = A.MAP.flag_options() if hasattr(A.MAP, 'flag_options') else []
+    return dumps(list(A.MAP.network_marks()) + [(k, f'{n} · fallen flag') for k, n in flags])
+
+
+def _flag_title(code: str) -> str:
+    return A.MAP.flag_title(code) if hasattr(A.MAP, 'flag_title') else code
+
+
+def _free_colour(own: str, taken) -> str:
+    rgb = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+    near = lambda c: min((sum((a - b) ** 2 for a, b in zip(rgb(c), rgb(t))) ** 0.5 for t in taken if len(t) == 7), default=999)
+    return own if len(own) == 7 and near(own) > 70 else max(('#00897b', '#3949ab', '#8d6e63', '#c2185b', '#7cb342'), key=near)
 
 
 def nav_steer(text: str) -> str:
@@ -658,16 +670,19 @@ def nav_find(q_json: str) -> str:
     names = A.MAP.mark_names()
     short = res['shortest']
     smi = short['miles'] if short['ok'] else 0
-    colours = {**logmap.rail_colours([r['mark'] for r in res['carriers']])}
+    colours = {**logmap.rail_colours([r['mark'] for r in res['carriers'] if not r.get('flag')])}
+    for r in res['carriers']:                    # a flag's own colour, unless it looks like another route's (MILW and BNSF are both orange)
+        if r.get('flag'):
+            colours[r['mark']] = _free_colour(A.MAP.flag_palette().get(r['flag'], '#777777'), [*NAV_COL.values(), *colours.values()])
     nm = lambda k: '/'.join(names.get(m, m) for m in k.split('/'))
     rows = []
     for key, r in _nav_routes().items():
         m = r.get('mark')
         label = {'steered': 'Steered, as a leg would be drawn' + (f' ({q["service"].strip()})' if (q.get('service') or '').strip() else ''),
                  'shortest': 'Shortest available', 'fastest': 'Fastest at line speed'}.get(key) or \
-            (f'Within {names.get(m, m)} ({m}) rights' if names.get(m, m) != m else f'Within {m} rights')
+            (f'Preferring {_flag_title(r["flag"])}, c. 1950' if r.get('flag') else f'Within {names.get(m, m)} ({m}) rights' if names.get(m, m) != m else f'Within {m} rights')
         row = {'key': key, 'mark': m, 'label': label, 'colour': NAV_COL.get(key) or colours.get(m, '#777'), 'ok': r['ok'],
-               'good': key in NAV_COL, 'note': r['why'] if not r['ok'] else ''}
+               'good': key in NAV_COL, 'flag': r.get('flag', ''), 'steer': r.get('steer') or (f'prefer {m}' if m else ''), 'note': r['why'] if not r['ok'] else ''}
         if r['ok']:
             notes = []
             a, b = r.get('ends_mi') or (None, None)
@@ -675,7 +690,10 @@ def nav_find(q_json: str) -> str:
                 notes.append(f'starts {a:.1f} mi from its track')
             if b and b > 0.5:
                 notes.append(f'ends {b:.1f} mi from its track')
-            if r['pct'] is not None and r['off_miles'] >= 0.1:
+            if r.get('flag'):
+                if r['unknown'] >= 1:
+                    notes.append(f'{r["unknown"]:,.0f} mi of it isn\'t in the fallen flags table')
+            elif r['pct'] is not None and r['off_miles'] >= 0.1:
                 notes.append(f'{r["off_miles"]:,.1f} mi without {m} rights')
             more = r['miles'] - smi
             row.update(miles=round(r['miles'], 1), time=lk.fmt_duration(r['minutes']) if r.get('minutes') else '',
@@ -685,7 +703,7 @@ def nav_find(q_json: str) -> str:
                        owners=' → '.join(f'{nm(k)} {mi:,.0f}' for k, mi in r['handoffs']),
                        lines=' → '.join(n for n, _k, _m in r['lines']), note='; '.join(notes))
         rows.append(row)
-    n_ok = sum(1 for r in res['carriers'] if r['ok'] and (r['pct'] or 0) >= NAV_GOOD)
+    n_ok = sum(1 for r in res['carriers'] if r['ok'] and not r.get('flag') and (r['pct'] or 0) >= NAV_GOOD)
     st = res.get('steered')
     status = (f'Shortest {short["miles"]:,.1f} mi · {n_ok} railroad{"s" if n_ok != 1 else ""} can do it {NAV_GOOD:.0f}%+ on '
               f'their own rights' if short['ok'] else f'No route: {short["why"]}')
@@ -722,7 +740,7 @@ def nav_draw(spec_json: str) -> str:
     if top and top['ok']:
         fl = top.get('flags', [])
         det = {'miles': top['miles'], 'time': lk.fmt_duration(top['minutes']) if top.get('minutes') else '',
-               'mark': top.get('mark'), 'pct': top['pct'], 'owners': top['owners'], 'lines': top['lines'],
+               'mark': top.get('mark'), 'flag': _flag_title(top['flag']) if top.get('flag') else '', 'steer': top.get('steer') or (f'prefer {top["mark"]}' if top.get('mark') else ''), 'pct': top['pct'], 'owners': top['owners'], 'lines': top['lines'],
                'flags': [[logmap.FLAG_NAMES.get(k, k), m] for k, m in fl],
                'noflag': max(0.0, top['miles'] - sum(m for _k, m in fl))}
     return dumps({'svg': svg, 'detail': det})
