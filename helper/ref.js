@@ -84,17 +84,26 @@ class Ref {
       let cand = here.filter(r => c && ((r._n ??= normName(r.station)) === c || (r._c ??= normName(r.city)) === c || r._n.startsWith(c + ' ')));
       const want = sub ? new Set(tokens(sub)) : new Set();
       if (want.size) cand = (cand.length ? cand : here).filter(r => { const t = new Set(tokens(r.station)); return [...want].every(x => t.has(x)); });
-      if (cand.length > 1) { const pref = this.def.get(c + '|' + state), a = cand.filter(r => r.code === pref), b = cand.filter(r => normName(r.station) === c); cand = a.length ? a : b.length ? b : cand; }
-      return cand[0] || null;
+      return this.mainOf(cand, c, state);
     }
     if (!state && ps.length === 1) {
       const want = first; if (!want.length) return null;
       const has = t => { const s = new Set(tokens(t)); return want.every(x => s.has(x)); };
       const hits = S.filter(r => has(r.station) || (r.wiki_url && has(r.wiki_url.split('/').pop().replace(/_/g, ' '))));
-      return hits.length === 1 ? hits[0] : null;
+      if (hits.length === 1) return hits[0];
+      const c = normName(ps[0]), here = c ? S.filter(r => (r._c ??= normName(r.city)) === c) : []; if (new Set(here.map(r => r.state)).size === 1) return this.mainOf(here, c, here[0].state);      // a bare city that is in one state only
     }
     return null;
   }
+  /* The one of a city's stations that its name alone means: never the airport's or the fairground's while it has another */
+  mainOf(cand, c, state) {
+    if (cand.length > 1) { const pref = this.def.get(c + '|' + state), a = cand.filter(r => r.code === pref), b = cand.filter(r => normName(r.station) === c), x = cand.filter(r => !/\bairport\b|\bfair\b/i.test(r.station)); cand = a.length ? a : b.length ? b : x.length ? x : cand; }
+    return cand[0] || null;
+  }
+  /* How to write a station so that it is found again: 'Newark, NJ' for Penn, 'Newark Liberty International Airport, NJ' for the airport */
+  label(r) { this._lb ??= new Map(); if (!this._lb.has(r.code)) this._lb.set(r.code, (r.state ? [`${r.city}, ${r.state}`, `${r.station}, ${r.state}`, `${r.station}, ${r.city}, ${r.state}`] : []).find(n => (this.station(n) || {}).code === r.code) || r.code); return this._lb.get(r.code); }
+  /* A station's code, then those of its city's others when the text names just the city */
+  codesOf(text, r) { return [r.code, ...(normName((text || '').split(',')[0]) === normName(r.city) ? this.stations.filter(x => x.code !== r.code && x.city === r.city && x.state === r.state).map(x => x.code) : [])]; }
   _comm() {
     if (!this.comm) {
       this.comm = this.ref.commuter.map(r => ({id: r[0], agency: r[1], name: r[2], city: r[3], state: r[4], lat: +r[5], lon: +r[6], tok: cTokens(r[2]), town: cTokens(r[3] || '')}));
@@ -140,7 +149,7 @@ class Ref {
     const code = text.trim(); if (/^(?:[A-Z]{3}|[a-z]{3})$/.test(code)) { const r = this.byCode.get(code.toUpperCase()); if (r && r.lat) return [+r.lon, +r.lat, 'Amtrak ' + r.code]; }
     return this.futurePoint(text) || this.place(text);
   }
-  town(text) { const t = (text || '').trim(), r = /^[A-Za-z]{3}$/.test(t) && this.byCode.get(t.toUpperCase()); return r ? `${r.city}, ${r.state}` : t; }
+  town(text) { const t = (text || '').trim(), r = /^[A-Za-z]{3}$/.test(t) && this.byCode.get(t.toUpperCase()); return r ? this.label(r) : t; }
   /* 'CN', 'Norfolk Southern', 'NS & CSX' -> reporting marks; null if any part is unknown */
   railroad(text) {
     this.opLower ??= Object.fromEntries(Object.entries(this.opMarks).map(([k, v]) => [k.toLowerCase(), v]));

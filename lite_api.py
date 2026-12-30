@@ -1190,10 +1190,10 @@ def type_index() -> str:
         it = places.setdefault(value, [value, label or value, set(), 0])
         it[2].update(k for k in keys if k)
         it[3] = max(it[3], n, used.get(value, 0))
-    for s in lk._STATIONS:
+    for s in LOG.busiest_stations() if hasattr(LOG, 'busiest_stations') else lk._STATIONS:
         city, st, code = (s.get('city') or '').strip(), (s.get('state') or '').strip(), (s.get('code') or '').strip()
         if city and st:
-            v = f'{city}, {st}'
+            v = lk.station_label(s) if hasattr(lk, 'station_label') else f'{city}, {st}'      # NWK is 'Newark, NJ', EWR isn't
             add(v, f'{v} · {s.get("station") or ""} ({code})' if code else v, (code, s.get('station'), city))
     for v in LOG.stations():
         add(v)

@@ -652,7 +652,7 @@ def _town(text: str) -> str:
     if re.fullmatch(r'[A-Za-z]{3}', t):
         st = next((x for x in lk._STATIONS if x['code'] == t.upper()), None)
         if st:
-            return f'{st["city"]}, {st["state"]}'
+            return lk.station_label(st) if hasattr(lk, 'station_label') else f'{st["city"]}, {st["state"]}'
     return t
 
 

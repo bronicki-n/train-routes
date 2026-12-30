@@ -361,8 +361,8 @@ class Rail {
   stopsBetween(q) {
     const nums = trainNumbers(q.service || ''); if (!nums.length) return [];
     const o = this.ref.station(q.o), d = this.ref.station(q.d); if (!o || !d) return [];
-    let best = [], found = false;
-    for (const t of nums) { for (const seq of this.stops.get(t) || []) { const i = seq.indexOf(o.code), j = seq.indexOf(d.code); if (i >= 0 && i < j && (!found || j - i - 1 > best.length)) { best = seq.slice(i + 1, j); found = true; } } if (found) break; }
+    let best = [], found = false; const at = (text, r) => { const c = this.ref.codesOf(text, r); return c.find(x => nums.some(t => (this.stops.get(t) || []).some(s => s.includes(x)))) || r.code; }, from = at(q.o, o), to = at(q.d, d);
+    for (const t of nums) { for (const seq of this.stops.get(t) || []) { const i = seq.indexOf(from), j = seq.indexOf(to); if (i >= 0 && i < j && (!found || j - i - 1 > best.length)) { best = seq.slice(i + 1, j); found = true; } } if (found) break; }
     return best;
   }
   steered(q) {
@@ -426,7 +426,7 @@ class Rail {
     const r = ref.station(t); if (r) return r; const c = ref.point(t); if (!c) return null;
     let best = null; for (const s of ref.stations) if (s.lat && s.lon) { const d = hav(c[0], c[1], +s.lon, +s.lat); if (d <= 8 && (!best || d < best[0])) best = [d, s]; } return best && best[1];
   }
-  cityOf(c) { const r = this.ref.byCode.get(c) || {}; return r.city && r.state ? `${r.city}, ${r.state}` : c; }
+  cityOf(c) { const r = this.ref.byCode.get(c) || {}; return r.city && r.state ? this.ref.label(r) : c; }
   trainMiles(codes) {
     const id = codes.join(); if (this.milesMemo.has(id)) return this.milesMemo.get(id);
     const net = this.net, snaps = codes.map(c => this.ref.byCode.get(c)).filter(r => r && r.lat && r.lon).map(r => this.snapPoint(+r.lon, +r.lat, true)).filter(Boolean); let tot = snaps.length > 1 ? 0 : null;
@@ -434,7 +434,7 @@ class Rail {
     this.milesMemo.set(id, tot); return tot;
   }
   /* Every Amtrak train that calls at the first place and later the second (and at Via stations, in order) */
-  trainsBetween(q) {
+  trainsBetween(q, others = true) {
     const o = this.assistStation(q.o), d = this.assistStation(q.d), miss = [[q.o, o], [q.d, d]].filter(x => !x[1]).map(x => `“${x[0]}”`);
     if (miss.length) return {trains: [], note: `No Amtrak station at or within 8 miles of ${miss.join(' or ')}.`};
     if (o.code === d.code) return {trains: [], note: 'Both ends are the same Amtrak station.'};
@@ -455,6 +455,13 @@ class Rail {
     }
     rows.sort((a, b) => a.dep < b.dep ? -1 : a.dep > b.dep ? 1 : a.minutes - b.minutes);
     const pats = new Set(); for (const r of rows) { const id = r.codes.join(); if (this.milesMemo.has(id) || pats.size < 14) { pats.add(id); r.miles = this.trainMiles(r.codes); } }
+    if (others) {                                    // a city's name alone: its other stations' trains too, those that skip the main one
+      const have = new Set(rows.map(r => r.train)), called = c => this.ref.byCode.get(c).station;
+      for (const a of this.ref.codesOf(q.o, o)) for (const b of this.ref.codesOf(q.d, d)) if ((a !== o.code || b !== d.code) && a !== b) {
+        const more = this.trainsBetween({...q, o: a, d: b}, false).trains.filter(r => !have.has(r.train)); for (const r of more) { have.add(r.train); r.label += ` (${[[a, o], [b, d]].filter(x => x[0] !== x[1].code).map(x => called(x[0])).join(', ')})`; } rows.push(...more);
+      }
+      rows.sort((a, b) => a.dep < b.dep ? -1 : a.dep > b.dep ? 1 : a.minutes - b.minutes);
+    }
     const any = rows.find(r => r.miles); for (const r of rows) { r.miles ??= any ? any.miles : null; r.mph = r.miles ? r.miles / (r.minutes / 60) : null; }
     return {trains: rows, from: [o.code, this.cityOf(o.code)], to: [d.code, this.cityOf(d.code)], note: rows.length ? '' : `No Amtrak train in the timetable calls at ${o.code} and then ${d.code}${vias.length ? ' by way of the Via stations' : ''}.`};
   }

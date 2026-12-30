@@ -514,14 +514,19 @@ _STATIONS: List[Dict[str, str]] = []          # rows of stations.csv
 _STATION_CACHE: Dict[str, Optional[Dict[str, str]]] = {}
 DEFAULT_STATION = {('philadelphia', 'PA'): 'PHL', ('new york', 'NY'): 'NYP', ('boston', 'MA'): 'BOS',
                    ('richmond', 'VA'): 'RVR', ('washington', 'DC'): 'WAS', ('chicago', 'IL'): 'CHI',
-                   ('milwaukee', 'WI'): 'MKE', ('albany', 'NY'): 'ALB'}
+                   ('milwaukee', 'WI'): 'MKE', ('albany', 'NY'): 'ALB', ('newark', 'NJ'): 'NWK', ('oakland', 'CA'): 'OKJ',
+                   ('san diego', 'CA'): 'SAN', ('burbank', 'CA'): 'BBK', ('new haven', 'CT'): 'NHV'}
+# A city's name never means its airport or fairground station while it has another (owner, 29 Dec 2026: "Newark" was EWR, not Penn)
+_ASIDE = re.compile(r'\bairport\b|\bfair\b', re.I)
 
 
 _ABBREV = [(r'\bst\b', 'saint'), (r'\bft\b', 'fort'), (r'\bmt\b', 'mount'), (r'\bn\b', 'north'),
            (r'\bs\b', 'south'), (r'\be\b', 'east'), (r'\bw\b', 'west')]
 _NOISE = r'\b(amtrak|station|stations|union|depot|transportation|transit|intermodal|center|centre|terminal|the)\b'
 NAMED_STATIONS = {'penn station': 'NYP', 'new york penn': 'NYP', 'moynihan': 'NYP',
-                  '30th street': 'PHL', 'south station': 'BOS', 'staples mill': 'RVR'}
+                  '30th street': 'PHL', 'south station': 'BOS', 'staples mill': 'RVR',
+                  'newark': 'NWK', 'newark airport': 'EWR', 'newark liberty': 'EWR', 'newark liberty airport': 'EWR',
+                  'bwi airport': 'BWI', 'bwi marshall': 'BWI', 'bwi marshall airport': 'BWI'}
 
 
 def _norm(s: str) -> str:
@@ -570,18 +575,42 @@ def match_station(name: str) -> Optional[Dict[str, str]]:
             want = set(_tokens(sub))
             cands = [r for r in (cands or in_state) if want and want <= set(_tokens(r['station']))]
             # a yard, shop or ballpark in that city is not the station
-        if len(cands) > 1:
-            pref = DEFAULT_STATION.get((c, state))
-            cands = ([r for r in cands if r['code'] == pref] or [r for r in cands if _norm(r['station']) == c]
-                     or cands)
-        found = cands[0] if cands else None
+        found = _main_station(cands, c, state)
     if found is None and state is None and len(parts) == 1:   # 4. a bare name: 'Cincinnati Union Terminal'
         want = set(_tokens(parts[0]))
         hits = [r for r in _STATIONS if want and (want <= set(_tokens(r['station'])) or
                 (r['wiki_url'] and want <= set(_tokens(r['wiki_url'].rsplit('/', 1)[-1].replace('_', ' ')))))]
         found = hits[0] if len(hits) == 1 else None
+        if found is None and _norm(parts[0]):                 # 5. a bare city that is in one state only: 'Milwaukee'
+            c = _norm(parts[0])
+            here = [r for r in _STATIONS if _norm(r['city']) == c]
+            if len({r['state'] for r in here}) == 1:
+                found = _main_station(here, c, here[0]['state'])
     _STATION_CACHE[name] = found
     return found
+
+
+def _main_station(cands: List[Dict[str, str]], city: str, state: str) -> Optional[Dict[str, str]]:
+    """The one of a city's stations that its name alone means: DEFAULT_STATION's, else the one called just that, else the first
+    that isn't the airport's."""
+    if len(cands) > 1:
+        pref = DEFAULT_STATION.get((city, state))
+        cands = ([r for r in cands if r['code'] == pref] or [r for r in cands if _norm(r['station']) == city]
+                 or [r for r in cands if not _ASIDE.search(r['station'])] or cands)
+    return cands[0] if cands else None
+
+
+def station_label(r) -> str:
+    """How to write a station (its row, or its code) so that it is found again: 'Newark, NJ' for Penn, 'Newark Liberty International Airport, NJ'
+    for the airport. Use this, never f'{city}, {state}', which for all but a city's main station is another station."""
+    if not isinstance(r, dict):
+        r = next((x for x in _STATIONS if x['code'] == r), None) or {'code': str(r)}
+    key = '\0' + (r.get('code') or '')
+    if key not in _STATION_CACHE:
+        city, name, st = (str(r.get(k) or '').strip() for k in ('city', 'station', 'state'))
+        ways = [f'{city}, {st}', f'{name}, {st}', f'{name}, {city}, {st}'] if st else []
+        _STATION_CACHE[key] = next((w for w in ways if not w.startswith(',') and (match_station(w) or {}).get('code') == r.get('code')), r.get('code') or '')
+    return _STATION_CACHE[key]
 
 
 def station_tz(name: str) -> str:
@@ -1364,10 +1393,12 @@ class Log:
         _STATIONS.extend(_read_csv(self.path('stations.csv'), STATION_COLUMNS))
         _STATION_CACHE.clear()
         self.schedule: Dict[Tuple[str, str], List[Tuple[int, int]]] = {}
+        self.calls = set()                       # (train, station code): where each train stops
         sched_path = self.path('amtrak_schedule.csv')
         if os.path.exists(sched_path):
             with open(sched_path, newline='', encoding='utf-8') as f:
                 for r in csv.DictReader(f):
+                    self.calls.add((r['train'], r['code']))
                     if r['event'] == 'dep':
                         t = r['local_time']
                         self.schedule.setdefault((r['train'], r['code']), []).append(
@@ -1889,15 +1920,22 @@ class Log:
         return list(names)
 
     def waypoint_suggestions(self) -> List[str]:
-        """Every Amtrak station as 'City, ST', plus any waypoints you've typed before."""
+        """Every Amtrak station as 'City, ST' (a city's others by their own names), plus any waypoints you've typed before."""
         seen: Dict[str, None] = {}
         for l in reversed(self.legs):
             for w in l.waypoints:
                 seen.setdefault(w.name, None)
-        for r in _STATIONS:
+        for r in self.busiest_stations():
             if r.get('city') and r.get('state'):
-                seen.setdefault(f'{r["city"]}, {r["state"]}', None)
+                seen.setdefault(station_label(r), None)
         return list(seen)
+
+    def busiest_stations(self) -> List[Dict[str, str]]:
+        """stations.csv with the ones most trains call at first: 'newark' typed offers Penn before Delaware's."""
+        n: Dict[str, int] = {}
+        for _t, c in self.calls:
+            n[c] = n.get(c, 0) + 1
+        return sorted(_STATIONS, key=lambda r: (-n.get(r['code'], 0), station_label(r) != f'{r["city"]}, {r["state"]}'))
 
     def mask_suggestions(self) -> List[str]:
         """The names waypoints have been shown as before, latest first."""
@@ -3759,6 +3797,11 @@ class Log:
                 self.legs[i + 1].o.name if which == 'd' and i + 1 < len(self.legs) else '')
             if nb and nb.count(',') >= 2 and place_key(nb) == place_key(place.name):
                 return match_station(nb)   # the car was at a specific spot (Back Bay, or a yard: no station)
+        nums = leg.train_numbers
+        if nums and place.name.count(',') == 1 and not any((t, st['code']) in self.calls for t in nums):
+            # 'Burbank, CA' for a train that calls at the airport's station only
+            return next((r for r in _STATIONS if (r['city'], r['state']) == (st['city'], st['state']) and station_label(st) == place.name
+                         and any((t, r['code']) in self.calls for t in nums)), st)
         return st
 
     def schedule_asm_date(self, leg: Leg) -> Optional[str]:

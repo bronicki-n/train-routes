@@ -50,7 +50,8 @@ function suggest(text) {
     SUG = []; const seen = new Set(), add = (t, sub, w) => { if (t && !seen.has(t)) { seen.add(t); SUG.push({t, sub, w, hay: (t + ' ' + sub).toLowerCase()}); } };
     if (L) for (const p of L.names('places')) add(p.name, `${p.legs.length} leg${p.legs.length === 1 ? '' : 's'}`, 1000 + p.legs.length);
     for (const n of Object.keys(REF.places)) add(n, 'saved place', 900);
-    for (const p of REF.ref.points) add(p.kind === 'Amtrak station' ? stationName(p) : p.type, p.kind === 'Amtrak station' ? p.type : p.kind === 'NARN yard' ? 'yard' : p.kind.replace(' station', ''), p.kind === 'Amtrak station' ? 500 : p.kind === 'NARN yard' ? 100 : 200);
+    const calls = new Map(); for (const [, pats] of REF.ref.trainStops) for (const c of new Set(pats.flat())) calls.set(c, (calls.get(c) || 0) + 1);      // the busiest first: Newark Penn before Delaware's
+    for (const p of REF.ref.points) add(p.kind === 'Amtrak station' ? stationName(p) : p.type, p.kind === 'Amtrak station' ? p.type : p.kind === 'NARN yard' ? 'yard' : p.kind.replace(' station', ''), p.kind === 'Amtrak station' ? 500 + Math.min(390, calls.get(p.type) || 0) : p.kind === 'NARN yard' ? 100 : 200);
   }
   const q = text.trim().toLowerCase(); if (!q) return []; const w = q.split(/[\s,]+/).filter(Boolean), code = /^[a-z]{3}$/.test(q) && REF.byCode.get(q.toUpperCase());
   const hits = SUG.filter(x => w.every(y => x.hay.includes(y))).map(x => [x, x.w + (x.hay.startsWith(q) ? 5000 : 0)]).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);

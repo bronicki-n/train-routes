@@ -1806,7 +1806,7 @@ class LogMap:
 
         def name(c):
             r = by_code.get(c, {})
-            return f'{r["city"]}, {r["state"]}' if r.get('city') and r.get('state') else c
+            return lk.station_label(r) if r.get('city') and r.get('state') else c
 
         start = pick(o['code'], 'dep')
         if start is None:
@@ -5767,7 +5767,7 @@ class LogMap:
         return miles
 
     def amtrak_options(self, o_text: str, d_text: str, via: Optional[List[str]] = None, date: str = '',
-                       limit_miles: int = 14) -> Dict:
+                       limit_miles: int = 14, _others: bool = True) -> Dict:
         """Every Amtrak train in the timetable that calls at the origin and later the destination (and at the Via
         points that are Amtrak stations, in order): {'o', 'd' (station rows), 'trains': [{'train', 'name', 'label',
         'service', 'dep', 'arr' (HHMM local), 'plus' (days later it arrives), 'minutes' (time-zone aware), 'miles',
@@ -5788,7 +5788,7 @@ class LogMap:
 
         def nm(c):
             r = by_code.get(c, {})
-            return f'{r["city"]}, {r["state"]}' if r.get('city') and r.get('state') else c
+            return lk.station_label(r) if r.get('city') and r.get('state') else c
         tt = self._timetable()
         z = self._utc_off(o['code'], date) - self._utc_off(d['code'], date)
         seen = set()
@@ -5857,6 +5857,20 @@ class LogMap:
             if r['miles'] is None:                         # another train on the same pair: close enough
                 r['miles'] = next((x['miles'] for x in rows if x.get('miles')), None)
             r['mph'] = round(r['miles'] / (r['minutes'] / 60.0), 1) if r['miles'] else None
+        if _others:                                        # a city's name alone: its other stations' trains too, those that skip the main one
+            def also(text, r):
+                plain = lk._norm((text or '').split(',')[0]) == lk._norm(r['city'])
+                return [r['code']] + [x['code'] for x in lk._STATIONS if plain and x['code'] != r['code'] and (x['city'], x['state']) == (r['city'], r['state'])]
+            have = {r['train'] for r in rows}
+            for a in also(o_text, o):
+                for b in also(d_text, d):
+                    if (a, b) != (o['code'], d['code']) and a != b:
+                        more = [r for r in self.amtrak_options(a, b, via, date, 2, False)['trains'] if r['train'] not in have]
+                        have |= {r['train'] for r in more}
+                        for r in more:
+                            r['label'] += ' (' + ', '.join(by_code[x]['station'] for x, y in ((a, o), (b, d)) if x != y['code']) + ')'
+                        rows += more
+            rows.sort(key=lambda r: (r['dep'], r['minutes']))
         out['trains'] = rows
         if not rows:
             out['note'] = (f'no Amtrak train in the timetable calls at {o["code"]} and then {d["code"]}'

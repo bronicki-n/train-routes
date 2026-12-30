@@ -83,7 +83,7 @@ def place_names() -> str:
     for s in lk._STATIONS:
         city, st = (s.get('city') or '').strip(), (s.get('state') or '').strip()
         if city and st:
-            names.add(f'{city}, {st}')
+            names.add(lk.station_label(s))
         if (s.get('code') or '').strip():
             names.add(s['code'].strip())
     for fn in ('commuter_stations.csv', 'yard_names.csv'):
