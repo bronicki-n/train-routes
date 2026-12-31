@@ -1258,10 +1258,10 @@ def pairs(mode: str = 'legs') -> str:
     return dumps({**d, 'pairs': d['pairs'][:40]})
 
 
-def person_map(name: str, mode: str, view_json: str = '') -> str:
+def person_map(name: str, mode: str, view_json: str = '', arrows: bool = False) -> str:
     """The career map, colourable and zoomable like the Maps tab."""
     return A.MAP.svg('person:' + name, view=json.loads(view_json) if view_json else None, width=1100,
-                     mode=mode if mode in logmap.MAP_MODES else 'kind')
+                     mode=mode if mode in logmap.MAP_MODES else 'kind', **A.way(arrows))
 
 
 # ------------------------------------------------------------------ Family, whole
@@ -1461,7 +1461,7 @@ def _sb(name: str):
     return SB['log'], SB['map']
 
 
-def sb_view(name: str = '', mode: str = 'kind', view_json: str = '') -> str:
+def sb_view(name: str = '', mode: str = 'kind', view_json: str = '', arrows: bool = False) -> str:
     import sandbox
     names = sandbox.scenarios(A.LOG)
     name = name if name in names else names[0]
@@ -1484,7 +1484,7 @@ def sb_view(name: str = '', mode: str = 'kind', view_json: str = '') -> str:
                      'people': l.passengers, 'cars': ' › '.join(sb.car_name(x) for x in sb.cars_of(l)), 'cost': c.get('cost'),
                      'kind': costing.CLASSES.get(c.get('cls'), 'Needs a kind'), 'basis': c.get('basis') or '', 'added': prom.get(l.leg_id, '')})
     svg = sm.svg(None, view=json.loads(view_json) if view_json else None, width=1100, mode=mode if mode in logmap.MAP_MODES else 'kind',
-                 title=f'Sandbox · {name}') if sb.legs else ''
+                 title=f'Sandbox · {name}', **A.way(arrows)) if sb.legs else ''
     return dumps({'names': names, 'name': name, 'legs': legs, 'svg': svg, 'totals': costing.totals(cs),
                   'stats': {**st, 'moving': lk.fmt_duration(st['moving']), 'span': lk.fmt_duration(int(st['span'])),
                             'people': [sb.single_name(p) for p in st['people']], 'owners': st['owners'][:12]}, 'modes': logmap.MAP_MODES})

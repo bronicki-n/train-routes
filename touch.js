@@ -126,7 +126,7 @@ function touchLeg(id) {
     <h3>Map</h3>${mapBox('legmap')}
     <div class="row" style="margin-top:12px">${i > 0 ? `<button class="btn ghost" data-leg="${esc(LEGS[i - 1].id)}">‹ ${esc(legNo(LEGS[i - 1].id))}</button>` : ''}${i + 1 < LEGS.length ? `<button class="btn ghost" data-leg="${esc(LEGS[i + 1].id)}">${esc(legNo(LEGS[i + 1].id))} ›</button>` : ''}<span style="flex:1"></span><button class="btn ghost" data-lx="sand" data-lid="${esc(id)}">To the Sandbox</button>${act('header', 'Consist header')}${act('delete', 'Delete', 'style="color:var(--red)"')}</div>`;
   LEGDLG = d; drawPower(id); pictures($('#legbody'));
-  drawMap('#legmap', () => api.map_svg('leg:' + id, ['flag', 'operator', 'sun', 'parts'].includes(MAPST.mode) ? MAPST.mode : 'owner', id));
+  drawMap('#legmap', () => api.map_svg('leg:' + id, ['flag', 'operator', 'sun', 'parts'].includes(MAPST.mode) ? MAPST.mode : 'owner', id, !!MAPST.arrows));
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-gotrip]'), h = e.target.closest('[data-thr]'), r = e.target.closest('[data-roomsof]');
@@ -177,7 +177,7 @@ tripView = function (id) {
   if (isDesk()) return tripWas(id); localStorage.setItem('lite.trip', id); const t = JSON.parse(api.trip(id)); if (!t) return; const px = paxOf(t);
   $('#tripview').innerHTML = `<h2 class="ttl">${esc(t.name || t.id)}</h2><p class="s">${esc(t.id)} · ${esc(t.first)} – ${esc(t.last)}${t.status ? ' · ' + esc(t.status) : ''}</p>${kvs([['Miles', num(t.miles)], ['Pax-miles', px == null ? '' : num(px)], ['Cost', money(t.total)], ['Cars', esc(t.cars)], ['Aboard', esc(t.people)]])}${tripPeople(t)}
     ${mapBox('tripmap')}<h3>${manyOf(t.legs.length, 'leg')}</h3>${t.legs.map(legItem).join('')}${px == null ? '' : `<details style="margin-top:10px"><summary>Pax-miles by leg</summary>${table(['Leg', 'Miles', 'Pax-miles'], t.legs.map(l => [`${legLink(l.id)}<div class="muted">${esc(l.from)} → ${esc(l.to)}</div>`, esc(l.miles), num(l.pax)]), [1, 2])}</details>`}`;
-  drawMap('#tripmap', () => api.map_svg(t.scope, mini(), ''));
+  drawMap('#tripmap', () => api.map_svg(t.scope, mini(), '', !!MAPST.arrows));
 };
 
 // ---------------------------------------------------------------- People
@@ -196,7 +196,7 @@ function touchPerson(name) {
     ${kvs([['Miles', r.miles ? num(r.miles) : ''], ['Legs', p.legs.length || ''], ['Trips', r.trips ? num(r.trips) : ''], ['Last seen', last ? `${esc(last.to)}, ${esc(last.date)}` : ''], ['Threads', p.threads.length || '']])}
     ${p.legs.length ? mapBox('personmap') : ''}${rode ? `<h3>Closest to</h3>${rode}` : ''}${p.legs.length ? `<h3>Legs, newest first</h3><div id="pe_legs"></div>` : ''}
     ${p.threads.length ? `<h3>Threads, newest first</h3>${p.threads.slice().reverse().map(t => `<button class="item" data-thr="${esc(t.id)}"><span class="t">${esc(t.title || t.id)}<br><span class="s">${esc([t.date, t.status].filter(Boolean).join(' · '))}</span></span></button>`).join('')}` : ''}`;
-  if (p.legs.length) { const legs = p.legs.slice().reverse(), draw = n => { $('#pe_legs').innerHTML = legs.slice(0, n).map(legItem).join('') + (legs.length > n ? `<button class="btn ghost" id="pe_more" style="margin-top:8px">All ${legs.length}</button>` : ''); if ($('#pe_more')) $('#pe_more').onclick = () => draw(1e4); }; draw(8); drawMap('#personmap', () => api.map_svg('person:' + name, mini(), '')); }
+  if (p.legs.length) { const legs = p.legs.slice().reverse(), draw = n => { $('#pe_legs').innerHTML = legs.slice(0, n).map(legItem).join('') + (legs.length > n ? `<button class="btn ghost" id="pe_more" style="margin-top:8px">All ${legs.length}</button>` : ''); if ($('#pe_more')) $('#pe_more').onclick = () => draw(1e4); }; draw(8); drawMap('#personmap', () => api.map_svg('person:' + name, mini(), '', !!MAPST.arrows)); }
   pictures($('#personview')); if ($('#pe_l')) mark($('#pe_l'), `[data-pe="${CSS.escape(name)}"]`);
 }
 const personWas = personView;

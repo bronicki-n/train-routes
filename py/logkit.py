@@ -1052,6 +1052,34 @@ def elapsed_minutes(leg: Leg, **kw) -> int:
     return int(round((arr - dep).total_seconds() / 60))
 
 
+# ---------------------------------------------------------------- times from a speed (owner, 30 Dec 2026: "I wire a dep and a speed and
+# the leg editor, sandbox, or navigator wires me the pursuant duration. Models red ball and slow order ops")
+# Average mph from start to finish, not a top speed. In the log the hot freights and specials mostly run 60 to 71, the slowest 24 to 31.
+SPEED_PRESETS = {'Red ball': 65, 'Slow order': 25}          # config "speed_presets" replaces them
+SPEED_DAYS = 5                                              # the latest day (+5) a leg form can say it arrives
+
+
+def parse_speed(text: str, presets: Optional[Dict[str, float]] = None) -> Optional[float]:
+    """'45', '45 mph', 'red ball' -> average mph; None when it says none."""
+    t = ' '.join(str(text or '').lower().split())
+    for name, mph in (SPEED_PRESETS if presets is None else presets).items():
+        if t == ' '.join(name.lower().split()):
+            return _num(mph) or None
+    m = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mph)?', t)
+    v = float(m.group(1)) if m else 0.0
+    return v if 1 <= v <= 250 else None
+
+
+def run_at_speed(date: str, dep: Tuple[int, int, int], miles, mph: float, tz_from: str, tz_to: str) -> Dict:
+    """A train that leaves at dep (hour, minute, day) and averages mph over the miles: {'minutes', 'arr': (hour, minute, day)}, the arrival by
+    the clock where it arrives. A clock change on the way is allowed for."""
+    base = parse_date(date)
+    minutes = int(round(_num(str(miles).replace(',', '')) / mph * 60))
+    out = datetime(base.year, base.month, base.day, dep[0], dep[1], tzinfo=_tzinfo(tz_from)) + timedelta(days=dep[2])
+    at = (out.astimezone(timezone.utc) + timedelta(minutes=minutes)).astimezone(_tzinfo(tz_to))
+    return {'minutes': minutes, 'arr': (at.hour, at.minute, (at.date() - base).days)}
+
+
 # ---------------------------------------------------------------- layovers
 @dataclass
 class Layover:
@@ -1936,6 +1964,12 @@ class Log:
         for _t, c in self.calls:
             n[c] = n.get(c, 0) + 1
         return sorted(_STATIONS, key=lambda r: (-n.get(r['code'], 0), station_label(r) != f'{r["city"]}, {r["state"]}'))
+
+    def speed_presets(self) -> Dict[str, float]:
+        """{'Red ball': 65, ...}: the speeds with a name, for the leg editor and the Navigator."""
+        got = self.config.get('speed_presets')
+        got = {str(k): _num(v) for k, v in got.items() if 1 <= _num(v) <= 250} if isinstance(got, dict) else {}
+        return got or dict(SPEED_PRESETS)
 
     def mask_suggestions(self) -> List[str]:
         """The names waypoints have been shown as before, latest first."""

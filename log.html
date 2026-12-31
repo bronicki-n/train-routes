@@ -644,7 +644,7 @@ function openLeg(id) {
     <div class="map" style="margin-top:14px" id="legmap"><p class="muted" style="padding:10px">Drawing the map…</p></div>`;
   LEGDLG = d;
   drawPower(id);
-  setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, ['flag', 'operator'].includes(MAPST.mode) ? MAPST.mode : 'owner', id); }, 30);
+  setTimeout(() => { $('#legmap').innerHTML = api.map_svg('leg:' + id, ['flag', 'operator'].includes(MAPST.mode) ? MAPST.mode : 'owner', id, !!MAPST.arrows); }, 30);
 }
 let LEGDLG = null;
 // Power (owner, 7 Dec 2026): the leg's locomotive, run-through power (the same locomotive kept on from the leg before)
@@ -1704,7 +1704,7 @@ function tripView(id) {
     <p>${esc(t.people)}</p><p class="muted">${esc(t.cars)}</p>${tripPeople(t)}${table(['Leg', 'Date', 'Route', 'Miles', 'Cost'],
       t.legs.map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.dep)}–${esc(l.arr)} · ${esc(l.service)}</div>`, esc(l.miles), money(l.cost)]), [3, 4])}</div>
     <div class="map" id="tripmap"><p class="muted" style="padding:10px">Drawing…</p></div>`;
-  setTimeout(() => { $('#tripmap').innerHTML = api.map_svg(t.scope, mini(), ''); }, 30);
+  setTimeout(() => { $('#tripmap').innerHTML = api.map_svg(t.scope, mini(), '', !!MAPST.arrows); }, 30);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (b) { document.querySelectorAll('[data-trip]').forEach(x => x.setAttribute('aria-current', x === b)); tripView(b.dataset.trip); } });
 
@@ -1733,7 +1733,7 @@ function personView(name) {
     <div class="map" id="personmap"><p class="muted" style="padding:10px">Drawing…</p></div>
     <details style="margin-top:10px"><summary>Legs (${p.legs.length})</summary>${table(['Leg', 'Date', 'Route', 'Miles'], p.legs.slice().reverse().map(l => [legLink(l.id), esc(l.date), `${esc(l.from)} → ${esc(l.to)}<div class="muted">${esc(l.service)}</div>`, esc(l.miles)]), [3])}</details>
     <details><summary>Threads (${p.threads.length})</summary>${table(['Thread', 'Date', 'Status'], p.threads.slice().reverse().map(t => [t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a>` : esc(t.title), esc(t.date), esc(t.status)]))}</details></div>`;
-  setTimeout(() => { $('#personmap').innerHTML = api.map_svg('person:' + name, mini(), ''); }, 30);
+  setTimeout(() => { $('#personmap').innerHTML = api.map_svg('person:' + name, mini(), '', !!MAPST.arrows); }, 30);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-person]'); if (b) { e.preventDefault(); personView(b.dataset.person); } });
 
@@ -2219,7 +2219,7 @@ function renderHeaders() {
           : `<input id="hp" value="${esc(HDR.person)}" placeholder="Passenger (empty: no one)" style="width:260px">`}</div>
       <div class="row" style="margin-bottom:8px">${seg('layout', HSET.layouts)}</div>
       <div class="row" style="margin-bottom:8px">${seg('theme', themes)}${seg('mode', HSET.modes)}</div>
-      <div class="row" style="margin-bottom:8px">${chk('name', HDR.who === 'group' ? 'Names' : 'Name')}${chk('stats', 'Route and miles')}${chk('legend', 'Legend')}${chk('credit', 'Map credit')}
+      <div class="row" style="margin-bottom:8px">${chk('name', HDR.who === 'group' ? 'Names' : 'Name')}${chk('stats', 'Route and miles')}${chk('legend', 'Legend')}${chk('credit', 'Map credit')}${canWayArrows() ? chk('arrows', 'Direction arrows') : ''}
         ${pxSeg}<button class="btn" id="hexport">Export PNG</button></div>
       <div class="row" style="margin-bottom:6px">${chk('embed_consist', 'Embed consist + loco')}</div>
       <div id="hcbar" style="margin-bottom:8px"></div>
@@ -2471,6 +2471,9 @@ async function exportHeader() {
 let MSET = null;
 const MAPST = Object.assign({layer: 'legs', scope: 'all', mode: 'kind', view: null, region: 'Greater Philadelphia', around: null,
   net: {mode: 'flag', mark: 'AMTK', legs: false}}, JSON.parse(localStorage.getItem('lite.map') || '{}'));
+// Direction arrows (30 Dec 2026): each kind of map keeps its own choice; the leg, trip and person maps follow the main map's, as its colouring
+const canWayArrows = () => !!(MSET = MSET || JSON.parse(api.map_setup())).arrows;
+const arrowsBox = (id, on) => canWayArrows() ? `<label class="row muted"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} style="min-height:auto"> Direction arrows</label>` : '';
 const mSave = () => localStorage.setItem('lite.map', JSON.stringify(MAPST));
 function mapControls() {
   MSET = MSET || JSON.parse(api.map_setup());
@@ -2486,7 +2489,7 @@ function mapControls() {
         ${MAPST.net.mode === 'rights' ? `<input id="mmark" placeholder="Railroad: CSX, NS, Amtrak…" value="${esc((MSET.marks.find(m => m[0] === MAPST.net.mark) || [MAPST.net.mark, MAPST.net.mark])[1])}" style="width:260px">` : ''}</div>`
       : `<div class="row" style="margin-bottom:8px"><span class="muted">Colour by</span>${seg('mmode', MSET.modes, MAPST.mode)}</div>`}
     <div class="row" style="margin-bottom:6px"><button class="btn ghost" id="mzin" aria-label="Zoom in">+</button><button class="btn ghost" id="mzout" aria-label="Zoom out">−</button>
-      <button class="btn ghost" id="mfit">Fit</button><span class="muted" id="mzoom"></span></div>`;
+      <button class="btn ghost" id="mfit">Fit</button>${arrowsBox('marrows', MAPST.arrows)}<span class="muted" id="mzoom"></span></div>`;
   const mm = $('#mmode'), on = mm && mm.querySelector('[aria-pressed=true]');         // the picked colouring stays in view
   if (on) mm.scrollLeft = on.offsetLeft - mm.offsetLeft - (mm.clientWidth - on.offsetWidth) / 2;
   if (!net) { fillScopes(); quick($('#scope'), () => SCOPES, {onPick: it => setScope(it[0])}); $('#scope-all').onclick = () => setScope('all'); }
@@ -2495,11 +2498,11 @@ function mapControls() {
 }
 function renderMap() {
   if (!$('#mapctl').innerHTML) mapControls();
-  $('#bigmap').innerHTML = '<p class="muted" style="padding:10px">Drawing…</p>';
+  if ($('#bigmap svg')) $('#bigmap').style.opacity = .55; else $('#bigmap').innerHTML = '<p class="muted" style="padding:10px">Drawing…</p>';      // the old map stays till the new one is ready: nothing jumps
   setTimeout(() => {
-    const spec = {scope: MAPST.scope, mode: MAPST.mode, view: MAPST.view, layer: MAPST.layer, net: MAPST.net, region: MAPST.region, around: MAPST.around};
+    const spec = {scope: MAPST.scope, mode: MAPST.mode, view: MAPST.view, layer: MAPST.layer, net: MAPST.net, region: MAPST.region, around: MAPST.around, arrows: !!MAPST.arrows};
     const r = JSON.parse(api.map_draw(JSON.stringify(spec)));
-    $('#bigmap').innerHTML = r.svg;
+    $('#bigmap').innerHTML = r.svg; $('#bigmap').style.opacity = '';
     $('#mzoom').textContent = (r.error ? r.error + ' ' : '') + (r.zoomed ? `About ${num(r.across)} mi across.` : '') + ' Pinch or drag the map to zoom and move; double-tap zooms in.';
     let lg = '';
     if (r.net_legend) lg = `<div class="panel"><div>${r.net_legend.map(([c, t]) => `<span class="chip"><span style="display:inline-block;width:22px;height:4px;border-radius:2px;background:${esc(c)}"></span> ${esc(t)}</span>`).join('')}</div>
@@ -2531,6 +2534,8 @@ document.addEventListener('click', e => {
   if (e.target.id === 'mzin' || e.target.id === 'mzout') zoomAt($('#bigmap'), null, e.target.id === 'mzin' ? 0.5 : 2);
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'marrows') { MAPST.arrows = e.target.checked; mSave(); for (const k of ['trips', 'people', 'legs']) delete rendered[k]; renderMap(); }
+  if (e.target.id === 'ws_arrows') { MAPST.arrowsWs = e.target.checked; mSave(); drawWsMap(); }
   if (e.target.id === 'mlegs') { MAPST.net.legs = e.target.checked; mSave(); renderMap(); }
   if (e.target.id === 'maround' || e.target.id === 'mmiles') {       // typed and left without picking: still go there
     const place = $('#maround').value.trim();
@@ -2655,7 +2660,7 @@ function wsBuild() {
       <button class="btn ghost" data-wsact="moving" id="ws_move" hidden></button><button class="btn ghost" data-wsact="clock" id="ws_clock" hidden></button></div>
     <p class="muted">Type times as HHMM, local at each point; the day (+1) works itself out from the order. Dwell is minutes: with an arrive time it gives the leave time; on a point with no times, the suggestions plan that stop in. Miles come from the map route, scaled to the leg's logged miles.</p>
     </div><div style="min-width:0"><div class="map zoomable" id="ws_map" data-zoom="studio"><p class="muted" style="padding:10px">Drawing the map…</p></div>
-      <p class="muted" id="ws_mapnote"></p><div id="ws_own"></div></div></div>`;
+      ${arrowsBox('ws_arrows', MAPST.arrowsWs)}<p class="muted" id="ws_mapnote"></p><div id="ws_own"></div></div></div>`;
   for (const el of document.querySelectorAll('#ws_body input[data-k=name]')) quick(el, () => WS.d.suggest.map(x => [x, x, [], 1]).concat(TI.places));
   wsCalc();
 }
@@ -2680,7 +2685,7 @@ function wsCalc() {
 }
 function drawWsMap() {
   setTimeout(() => {
-    const m = JSON.parse(api.ws_map(WS.lid, WS.view ? JSON.stringify(WS.view) : ''));
+    const m = JSON.parse(api.ws_map(WS.lid, WS.view ? JSON.stringify(WS.view) : '', !!MAPST.arrowsWs));
     $('#ws_map').innerHTML = m.svg;
     $('#ws_mapnote').textContent = 'Coloured by track owner. Saved timing points show as small squares. Pinch or drag to zoom and move' + (WS.view ? ' (zoomed: pick the leg again to fit).' : '.');
     const o = m.own;

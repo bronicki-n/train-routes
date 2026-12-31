@@ -11,6 +11,7 @@ every change not yet taken in onto them with legsync.review, the same code the M
 their likely L-/T-numbers (TENT), but every record refers to them by their provisional id.
 """
 import html
+import inspect
 import json
 import re
 import time
@@ -330,10 +331,15 @@ def map_scopes() -> str:
     return dumps({'months': months, 'trips': trips_})
 
 
-def map_svg(scope: str = 'all', mode: str = 'kind', highlight: str = '') -> str:
+def way(on) -> dict:
+    """{'arrows': True} for a map or header to show which way the legs run, when asked and the Mac's code can (30 Dec 2026)."""
+    return {'arrows': True} if on is True and 'arrows' in inspect.signature(logmap.LogMap.svg).parameters else {}
+
+
+def map_svg(scope: str = 'all', mode: str = 'kind', highlight: str = '', arrows: bool = False) -> str:
     sc = None if scope in ('', 'all', None) else scope
     mode = mode if mode in logmap.MAP_MODES else 'kind'
-    return MAP.svg(sc, highlight=highlight or None, mode=mode, width=1100)
+    return MAP.svg(sc, highlight=highlight or None, mode=mode, width=1100, **way(arrows))
 
 
 # ------------------------------------------------------------------ Costs
@@ -1943,7 +1949,7 @@ def header_svg(opts_json: str) -> str:
             need_url = {'code': spec['code'], 'url': spec['c_url']}
     common = dict(mode=h.get('mode', 'operator'), layout=h.get('layout', 'auto'), show_name=bool(h.get('name', True)),
                   show_stats=bool(h.get('stats', True)), show_legend=bool(h.get('legend', True)),
-                  credit=bool(h.get('credit', True)), theme=theme, width=width)
+                  credit=bool(h.get('credit', True)), theme=theme, width=width, **way(h.get('arrows')))
     if spec is not None:
         if hasattr(MAP, 'consist_header_svg'):
             common['consist'] = spec
@@ -1972,7 +1978,7 @@ def map_setup() -> str:
         marks = [[m, n] for m, n in MAP.network_marks()]
     except Exception:
         marks = []
-    return dumps({'modes': logmap.MAP_MODES, 'regions': [r[0] for r in logmap.NETWORK_REGIONS],
+    return dumps({'arrows': bool(way(True)), 'modes': logmap.MAP_MODES, 'regions': [r[0] for r in logmap.NETWORK_REGIONS],
                   'net_modes': {'owner': 'By track owner', 'rights': "One railroad's reach", 'speed': 'By line speed',
                                 'flag': 'By fallen flag'}, 'marks': marks})
 
@@ -2027,7 +2033,7 @@ def map_draw(spec_json: str) -> str:
                  'flag': f'{where} · track by fallen flag (solid: sure · dashed: likely · grey: guess or not known)'
                  }.get(net['mode'], f'{where} · track by owner')
     svg = MAP.svg(scope if not net or net['legs'] else None, highlight=s.get('highlight') or None, view=view, mode=mode,
-                  network=net, title=title)
+                  network=net, title=title, **way(s.get('arrows')))
     out = {'svg': svg, 'home': home, 'error': err, 'zoomed': bool(s.get('view'))}
     if net and getattr(MAP, 'last_network', None):
         out['net_legend'] = [[c, t] for c, t in MAP.last_network[1]]
@@ -2240,11 +2246,11 @@ def ws_add_via(leg_id: str, rows_json: str) -> str:
     return dumps({'rows': rows, 'added': added})
 
 
-def ws_map(leg_id: str, view_json: str = '') -> str:
+def ws_map(leg_id: str, view_json: str = '', arrows: bool = False) -> str:
     """The leg's own map coloured by track owner, and whose track it runs on (as the Mac's own_html)."""
     leg = LOG.leg(leg_id)
     view = json.loads(view_json) if view_json else None
-    svg = MAP.svg(f'leg:{leg_id}', highlight=leg_id, width=460, view=view, by_owner=True,
+    svg = MAP.svg(f'leg:{leg_id}', highlight=leg_id, width=460, view=view, by_owner=True, **way(arrows),
                   title=f'{_no(leg_id)} · {leg.o.name.split(",")[0]} → {leg.d.name.split(",")[0]}')
     own = None
     try:

@@ -102,7 +102,7 @@ function deskTrip(id) {
     $('#tr_more').innerHTML = `<div class="kv" style="margin:8px 0">${[['Time moving', `${m.time}${m.mph ? `, ${m.mph.toFixed(1)} mph` : ''}`], ['Places', m.places.join(' → ')], ['Consist', m.consists.map(([l, c, w], i) => i ? `${c} from ${w} (${legNo(l)})` : c).join(', then ')], ['Rare mileage', m.rare.total > .05 ? `${m.rare.total.toFixed(1)} mi off Amtrak's routes, on ${m.rare.legs} leg${m.rare.legs === 1 ? '' : 's'}` : 'none'],
         ['Fallen flags', m.flags.map(([n, mi]) => `${n} ${num(mi)}`).join(' · ')]].map(([k, v]) => v ? `<div>${k}</div><div>${esc(v)}</div>` : '').join('')}</div>
       ${m.layovers.length ? `<details><summary>${m.layovers.length} layover${m.layovers.length === 1 ? '' : 's'} on the way</summary>${table(['Between', '', 'Counts'], m.layovers.map(x => [legLink(x.from) + ' → ' + legLink(x.to), esc(x.text), x.counts ? 'yes' : 'no']))}</details>` : ''}`;
-    svg = api.map_svg(t.scope, mini(), ''); $('#tripmap').innerHTML = svg;
+    svg = api.map_svg(t.scope, mini(), '', !!MAPST.arrows); $('#tripmap').innerHTML = svg;
   });
 }
 
@@ -258,7 +258,7 @@ function deskPerson(name) {
   MSET = MSET || JSON.parse(api.map_setup());
   $('#personview').innerHTML = `<div class="panel"><h2>${esc(p.shown)}</h2><p class="muted">${[p.born && `born ${p.born}`, p.died ? `died ${p.died}` : p.age != null && `${p.age} now`, p.last_seen && `last seen at ${p.last_seen[0]}, ${p.last_seen[1]}`, r.rank && `#${r.rank} by miles`].filter(Boolean).map(esc).join(' · ')}</p>
       ${tiles([['Miles', num(r.miles)], ['Legs', num(r.legs)], ['Trips', num(r.trips)], ['Moving', dur(r.transit)], ['Layovers', dur(r.layover)], ['Rare miles', p.rare ? num(p.rare.unique) : '—']])}
-      <div class="row" style="margin-bottom:8px"><span class="muted">Career map by</span>${segs('pp_mm', Object.entries(MSET.modes), mini())}<button class="btn ghost" id="pp_fit">Fit</button><button class="btn ghost" id="pp_png">Save the map</button></div>
+      <div class="row" style="margin-bottom:8px"><span class="muted">Career map by</span>${segs('pp_mm', Object.entries(MSET.modes), mini())}${arrowsBox('pp_arrows', MAPST.arrowsPe)}<button class="btn ghost" id="pp_fit">Fit</button><button class="btn ghost" id="pp_png">Save the map</button></div>
       <div class="map zoomable" id="personmap" data-zoom="person">${working('Drawing…')}</div></div>
     <div class="grid2"><div class="panel"><h2>Closest to</h2>${ridesWith(name) || table(['Person', 'Legs', 'Miles'], p.companions.slice(0, 12).map(([n, l, m]) => [who(n), l, num(m)]), [1, 2])}</div>
       <div class="panel"><h2>Shares a room with</h2>${p.roommates.length ? table(['Person', 'Nights', 'Mostly'], p.roommates.map(([n, k, w]) => [who(n), k, esc(w)]), [1]) : '<p class="muted">Nobody yet.</p>'}${p.rooms.length ? `<p class="muted">Usual rooms: ${p.rooms.map(([c, x, n]) => `${esc(c)} ${esc(x)} (${n})`).join(', ')}${p.beds ? `<br>Beds: ${esc(p.beds)}` : ''}</p>` : ''}</div>
@@ -271,8 +271,9 @@ function deskPerson(name) {
   const press = (id, k) => document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k));
   tl(); onSeg('pp_k', k => { PP.kinds = k; press('pp_k', k); tl(); });
   let mode = mini(), svg = '';
-  const map = () => { if (PP.name !== name || !$('#personmap')) return; svg = more.person_map(name, mode, PP.view ? JSON.stringify(PP.view) : ''); $('#personmap').innerHTML = svg; };
+  const map = () => { if (PP.name !== name || !$('#personmap')) return; svg = more.person_map(name, mode, PP.view ? JSON.stringify(PP.view) : '', !!MAPST.arrowsPe); $('#personmap').innerHTML = svg; };
   ZOOM.person = v => { PP.view = v; map(); }; onSeg('pp_mm', k => { mode = k; press('pp_mm', k); map(); });
+  if ($('#pp_arrows')) $('#pp_arrows').onchange = e => { MAPST.arrowsPe = e.target.checked; mSave(); map(); };
   $('#pp_fit').onclick = () => { PP.view = null; map(); }; $('#pp_png').onclick = () => svg && svgPng(svg, `Career ${name}`.replace(/[^\w -]+/g, '') + '.png'); $('#pp_fam').onclick = () => { FM.sel = name; delete rendered.family; show('family'); };
   later(map);
 }
@@ -505,7 +506,7 @@ function sbDo(what, arg = '') {
   try { if (!SBX.name) SBX.name = J('sb_view', '', 'kind', '').name; SBX.name = more.sb_do(SBX.name, what, arg); DS.sb = SBX.name; dsave(); return true; }
   catch (e) { toast(String(e.message).split('\n').filter(Boolean).pop().replace(/^\w+Error: /, ''), true); return false; }
 }
-const sbLook = () => J('sb_view', SBX.name, SBX.mode, SBX.view ? JSON.stringify(SBX.view) : '');
+const sbLook = () => J('sb_view', SBX.name, SBX.mode, SBX.view ? JSON.stringify(SBX.view) : '', !!MAPST.arrowsSb);
 function sbMap() { if ($('#sb_map')) $('#sb_map').innerHTML = SBX.svg = sbLook().svg; }      // another colouring or view: only the map is drawn again
 function renderSandbox() {
   const d = sbLook(); SBX.name = d.name; SBX.svg = d.svg; const s = d.stats, left = d.legs.filter(l => !l.added), box = $('#v-sandbox');
@@ -519,11 +520,11 @@ function renderSandbox() {
         <div class="muted">${esc(l.miles)} mi · ${esc(l.time)} · ${esc(l.cars)} · ${esc(l.people)}</div><div class="muted">${money(l.cost)} · ${esc(l.kind)}${l.basis ? ' · ' + esc(l.basis) : ''}</div>
         <div class="row" style="margin-top:6px"><button class="btn ghost" data-sbe="${esc(l.id)}">Edit</button><button class="btn ghost" data-sbx="${esc(l.id)}">Delete</button>${l.added ? '<span class="ok">Added to the log</span>' : `<button class="btn ghost" data-sbp="${esc(l.id)}">Add to the log</button>`}</div></div>`).join('') || '<p class="muted">No legs yet. Add one, or open a real leg and choose To the Sandbox.</p>'}</div>
       <div>${d.legs.length ? `${tiles([['Miles', num(s.miles)], ['Moving', esc(s.moving)], ['Start to end', esc(s.span)], ['Average', s.mph ? s.mph.toFixed(1) + ' mph' : '—'], ['Cost', money(d.totals.total)]])}
-        <div class="row" style="margin-bottom:6px">${segs('sb_m', Object.entries(d.modes), SBX.mode)}<button class="btn ghost" id="sb_fit">Fit</button><button class="btn ghost" id="sb_png">Save the map</button></div><div class="map zoomable" id="sb_map" data-zoom="sand">${d.svg}</div>
+        <div class="row" style="margin-bottom:6px">${segs('sb_m', Object.entries(d.modes), SBX.mode)}${arrowsBox('sb_arrows', MAPST.arrowsSb)}<button class="btn ghost" id="sb_fit">Fit</button><button class="btn ghost" id="sb_png">Save the map</button></div><div class="map zoomable" id="sb_map" data-zoom="sand">${d.svg}</div>
         <div class="grid2" style="margin-top:12px"><div class="panel"><h2>Whose track</h2>${table(['', 'Miles'], s.owners.map(([n, m]) => [esc(n), num(m)]), [1])}</div><div class="panel"><h2>Operators</h2>${table(['', 'Legs', 'Miles'], s.operators.map(o => [esc(o.operator), o.legs, num(o.miles)]), [1, 2])}<p class="muted">Aboard: ${esc(s.people.join(', ') || 'nobody')}</p></div></div>` : ''}</div></div>`;
   const after = async () => { await sbKeep(); renderSandbox(); };
   $('#sb_s').onchange = e => { SBX.name = DS.sb = e.target.value; SBX.view = null; dsave(); renderSandbox(); };
-  if (d.legs.length) { onSeg('sb_m', k => { SBX.mode = k; for (const x of $('#sb_m').children) x.setAttribute('aria-pressed', x.dataset.k === k); sbMap(); }); $('#sb_fit').onclick = () => { SBX.view = null; sbMap(); }; $('#sb_png').onclick = () => svgPng(SBX.svg, `Sandbox ${d.name}.png`); }
+  if (d.legs.length) { onSeg('sb_m', k => { SBX.mode = k; for (const x of $('#sb_m').children) x.setAttribute('aria-pressed', x.dataset.k === k); sbMap(); }); if ($('#sb_arrows')) $('#sb_arrows').onchange = e => { MAPST.arrowsSb = e.target.checked; mSave(); sbMap(); }; $('#sb_fit').onclick = () => { SBX.view = null; sbMap(); }; $('#sb_png').onclick = () => svgPng(SBX.svg, `Sandbox ${d.name}.png`); }
   if (at) box.querySelector('.split>:last-child').scrollTop = at;
   const legForm = id => openLegForm('', {title: id ? `Sandbox ${id}` : 'New sandbox leg', form: id ? JSON.parse(more.sb_leg(d.name, id)) : {}, save: async f => { more.sb_save(d.name, id || '', f); SBX.view = null; await after(); }});
   const promote = async ids => {

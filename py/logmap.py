@@ -1102,6 +1102,94 @@ HEADER_INITIALS = ['#5B7DB1', '#B1745B', '#6E9B6A', '#8F6BAA', '#B19B4C', '#4F8F
 HEADER_CREDIT = 'Track: NARN (USDOT/FRA) · Natural Earth · © OpenStreetMap contributors'
 
 
+def way_arrows(runs: List[Dict], box: Tuple[float, float, float, float], gap: float, size: float = 1.25,
+               clear: Iterable[Tuple[float, float, float, float]] = ()) -> List[Dict]:
+    """Where the arrows showing which way legs run go (owner, 30 Dec 2026). runs: [{'xy': the leg's line on the map in px, in the order it is
+    run, 'off': how far beside it the line is drawn, ...}], in the log's order; box: the part of the map that shows. Every leg gets one about
+    every `gap` px, at a straight spot, and at least one if there is room. Track run the same way twice has one set of arrows; track run
+    both ways has them beside the line, each on its own right. clear: boxes to keep out of (names, stops). Returns [{'x', 'y', 'a' (degrees), 'side', 'run'}]."""
+    step, near = 4.0, 7.0
+    lines = []
+    for r in runs:                                           # the line as a point every 4 px, with the way it goes there
+        xy, pts, need = r['xy'], [], 0.0
+        for (ax, ay), (bx, by) in zip(xy, xy[1:]):
+            L = math.hypot(bx - ax, by - ay)
+            if L <= 0:
+                continue
+            if max(ax, bx) < box[0] - 40 or min(ax, bx) > box[2] + 40 or max(ay, by) < box[1] - 40 or min(ay, by) > box[3] + 40:
+                need = 0.0                                   # off the map: only a break in the line
+                if pts and pts[-1] is not None:
+                    pts.append(None)
+                continue
+            while need <= L:
+                pts.append((ax + (bx - ax) * need / L, ay + (by - ay) * need / L))
+                need += step
+            need -= L
+        parts, cur = [], []
+        for p in pts + [None]:
+            if p is not None and box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]:
+                cur.append(p)
+                continue
+            if len(cur) > 4:
+                way = []
+                for i in range(len(cur)):
+                    a, b = cur[max(0, i - 3)], cur[min(len(cur) - 1, i + 3)]
+                    vx, vy = b[0] - a[0], b[1] - a[1]
+                    L = math.hypot(vx, vy)
+                    way.append((vx / L, vy / L, L / (step * (min(len(cur) - 1, i + 3) - max(0, i - 3)))) if L > 0.01 else (1.0, 0.0, 0.0))
+                parts.append((cur, way))
+            cur = []
+        lines.append(parts)
+    grid: Dict[Tuple[int, int], List] = {}
+    for n, parts in enumerate(lines):
+        for pts, way in parts:
+            for p, w in zip(pts, way):
+                grid.setdefault((int(p[0] // near), int(p[1] // near)), []).append((p, w, n))
+
+    def around(p):
+        gx, gy = int(p[0] // near), int(p[1] // near)
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                for q in grid.get((gx + i, gy + j), ()):
+                    if math.hypot(q[0][0] - p[0], q[0][1] - p[1]) <= near:
+                        yield q
+    out: List[Dict] = []
+    for n, parts in enumerate(lines):
+        for pts, way in parts:
+            long_ = step * (len(pts) - 1)
+            many = max(1, int(round(long_ / gap)))
+            reach = int(0.45 * long_ / many / step)
+            for j in range(many):
+                mid = int((j + 0.5) * (len(pts) - 1) / many)
+                lo, hi = int(j * (len(pts) - 1) / many), int((j + 1) * (len(pts) - 1) / many)
+                mine = pts[lo:hi + 1]
+                if any(o['way'][0] * way[mid][0] + o['way'][1] * way[mid][1] > -0.5 and any(
+                        math.hypot(o['at'][0] - p[0], o['at'][1] - p[1]) <= near and o['way'][0] * w[0] + o['way'][1] * w[1] > 0.5
+                        for p, w in zip(mine, way[lo:hi + 1])) for o in out):
+                    continue                                 # an earlier leg's arrow already says so on this stretch
+                best = None
+                for i in range(max(1, mid - reach), min(len(pts) - 1, mid + reach + 1)):
+                    p, w = pts[i], way[i]
+                    turns = [w[0] * q[1][0] + w[1] * q[1][1] for q in around(p)]
+                    both, off = any(t < -0.5 for t in turns), 0.0
+                    if both:
+                        off = 8.0 * size
+                    ax, ay, m = p[0] - w[1] * off, p[1] + w[0] * off, 6.0 * size
+                    cost = 6 * (1 - w[2]) + abs(i - mid) / (reach + 1) + (0.8 if both else 0) + (0.5 if any(abs(t) < 0.8 for t in turns) else 0) \
+                        + (6 if any(b[0] - m < ax < b[2] + m and b[1] - m < ay < b[3] + m for b in clear) else 0) \
+                        + 3 * sum(1 for o in out if math.hypot(o['at'][0] - p[0], o['at'][1] - p[1]) < 16 * size
+                                  and not (both and o['way'][0] * w[0] + o['way'][1] * w[1] < -0.5))
+                    if best is None or cost < best[0]:
+                        best = (cost, p, w, both)
+                if best is None or best[0] >= 5:
+                    continue
+                _, p, w, both = best
+                off = 8.0 * size if both else runs[n].get('off') or 0.0
+                out.append({'x': p[0] - w[1] * off, 'y': p[1] + w[0] * off, 'a': math.degrees(math.atan2(w[1], w[0])),
+                            'side': both, 'run': n, 'at': p, 'way': w})
+    return out
+
+
 def header_dates(legs) -> str:
     """The date range of some legs, written the way a header shows it: "14–19 November 2026", "30 Oct – 2 Nov 2026"."""
     ds = sorted(lk.parse_date(l.date) for l in legs)
@@ -4212,8 +4300,8 @@ class LogMap:
             title: Optional[str] = None, view: Optional[Dict] = None, by_owner: bool = False,
             mode: str = 'kind', network: Optional[Dict] = None, extra: Optional[List[Dict]] = None,
             pins: Optional[List[Tuple[float, float, str]]] = None, subtitle: Optional[str] = None,
-            portrait: Optional[str] = None, bare: bool = False, height: Optional[int] = None) -> str:
-        """The map as SVG. bare=True: just the map, exactly width x height (no title, legend or credit line), for
+            portrait: Optional[str] = None, bare: bool = False, height: Optional[int] = None, arrows: bool = False) -> str:
+        """The map as SVG. arrows=True: arrows along the legs, the way each was run (see way_arrows). bare=True: just the map, exactly width x height (no title, legend or credit line), for
         post headers; the legend it would have shown is left in self.last_legend [(colour, label)]. view (from zooming): {'lon', 'lat', 'mpp' (miles per pixel), 'hmap' (map height in px)}
         draws that area instead of fitting the legs; None fits the legs. by_owner: draw the picked-out leg in its
         track owners' colours, with them as the legend (the Waypoint studio). mode: 'kind' (scheduled Amtrak / Specials
@@ -4680,6 +4768,8 @@ class LogMap:
                         o.append(f'<text x="{px_ + 6:.1f}" y="{py_ - 5:.1f}" font-size="9.5" fill="#333" '
                                  f'stroke="#f4f1ea" stroke-width="3" paint-order="stroke">{esc(lab)}</text>')
 
+        arrows_at = len(o)                                   # the arrows go here, once the names have their places
+
         # the Navigator's routes (first on top) and its two places
         for x in reversed(extra or []):
             d = ''.join(d_of(screen(ln)) for ln in (x.get('lines') or [x['line']]))     # 'lines': several pieces
@@ -4716,6 +4806,27 @@ class LogMap:
                     called.setdefault(wp.name, wp.shown)
         keep = {self.log.city_of(x) for l, r, c in drawn if l.leg_id == highlight for x in (l.o.name, l.d.name)} if highlight else set()
         dots, labels = self._name_places(visits, where, vias, (4, top - 6, W - 4, H - bottom), keep, called)
+        if arrows and drawn:                                 # which way each leg runs; with one picked out, only its own
+            order_l = {l.leg_id: i for i, l in enumerate(legs)}
+            show = sorted((t for t in drawn if not hl or t[0].leg_id == hl), key=lambda t: order_l.get(t[0].leg_id, 0))
+            size = 0.9 if network else 1.45 if hl else 1.2
+            clear = [(x - 3, y - 3, x + 3, y + 3) for x, y in list(where.values()) + list(vias.values())]
+            for t in labels:
+                m = re.match(r'<text x="([-\d.]+)" y="([-\d.]+)" text-anchor="(\w+)" font-size="([\d.]+)"([^>]*)>([^<]*)', t)
+                if m:
+                    x, y, fs = (float(m.group(k)) for k in (1, 2, 4))
+                    wide = _tw(m.group(6), fs, 'font-weight' in m.group(5))
+                    x -= {'end': wide, 'middle': wide / 2}.get(m.group(3), 0)
+                    clear.append((x, y - 0.75 * fs, x + wide, y + 0.2 * fs))
+            runs = [{'xy': screen(r['line']), 'off': leg_offset.get(l.leg_id, 0.0)} for l, r, _ in show]
+            fill, edge = ('#fff', '#1b1b1b') if hl else ('#1b1b1b', '#fff')
+            way = [f'<g class="way-arrows" fill="{fill}" stroke="{edge}" stroke-width="1.1" stroke-linejoin="round" paint-order="stroke">']
+            for w in way_arrows(runs, (3, 3 if bare else top, W - 3, H - bottom), min(110.0, max(56.0, 0.1 * W)), size, clear):
+                l = show[w['run']][0]
+                shape = 'M7,0L-1,-4.6L-1,-1.3L-9,-1.3L-9,1.3L-1,1.3L-1,4.6Z' if w['side'] else 'M6.5,0L-5,-5L-2.4,0L-5,5Z'
+                way.append(f'<path transform="translate({w["x"]:.1f},{w["y"]:.1f}) rotate({w["a"]:.0f}) scale({size:g})" d="{shape}">'
+                           f'<title>{esc(self.log.no(l.leg_id))} · {esc(l.o.name)} → {esc(l.d.name)}</title></path>')
+            o.insert(arrows_at, ''.join(way) + '</g>')
         o.append(''.join(dots))
         o.append('<g fill="#222" stroke="#f4f1ea" stroke-width="3" paint-order="stroke" '
                  'stroke-linejoin="round">' + ''.join(labels) + '</g>')
@@ -4840,7 +4951,7 @@ class LogMap:
                         portrait: Optional[str] = None, layout: str = 'auto', show_name: bool = True,
                         show_stats: bool = True, show_legend: bool = True, credit: bool = True,
                         theme: str = 'offwhite', width: int = 1500, group: Optional[List] = None,
-                        consist: Optional[Dict] = None) -> str:
+                        consist: Optional[Dict] = None, arrows: bool = False) -> str:
         """A post header, exactly 3 times as wide as it is tall: the legs' date range (and the passenger's name, legs
         and miles, the map's legend), the passenger's picture (a data: URI, or None) and a map of the legs coloured by
         `mode` (MAP_MODES). layout 'auto' tries the map on either side, on top and below, with the picture beside the
@@ -4849,7 +4960,7 @@ class LogMap:
         group: [(name, picture URI or None)] for a group header (up to 5, in that order): a row of round pictures
         (initials where there's no picture) with each name under its picture (show_name), instead of one passenger.
         consist: optional dict from locos.header_consist_spec(...) to embed the leg's coupled consist + locomotive
-        along a clean bottom rail band."""
+        along a clean bottom rail band. arrows: show which way the legs run (as svg's)."""
         W = int(width)
         H = W // 3
         pad = round(0.048 * H)
@@ -5021,7 +5132,7 @@ class LogMap:
             my = pad if L == 'top' else 2 * pad + strip
             info = (pad, (2 * pad + sh) if L == 'top' else pad, sw, strip)
         sw_i, sh_i = int(round(sw)), int(round(sh))
-        mapsvg = self.svg(scope if ids else 'legs:', width=sw_i, height=sh_i, mode=mode, bare=True)
+        mapsvg = self.svg(scope if ids else 'legs:', width=sw_i, height=sh_i, mode=mode, bare=True, arrows=arrows)
         legend = [(col, lab.split(' · ')[0]) for col, lab in (getattr(self, 'last_legend', None) or [])]
         mapsvg = mapsvg.replace('<svg xmlns="http://www.w3.org/2000/svg" ',
                                 f'<svg x="{mx:.1f}" y="{my:.1f}" ', 1)

@@ -95,6 +95,7 @@ details pre{white-space:pre-wrap;background:var(--raised);padding:8px;border-rad
   <div class="tiles" id="tiles"></div>
   <div class="row"><div class="seg" id="mode" role="group" aria-label="Map colours">
     <button data-m="kind" aria-pressed="true">By kind</button><button data-m="operator" aria-pressed="false">Operator</button><button data-m="owner" aria-pressed="false">Track owner</button></div>
+    <label class="row"><input type="checkbox" id="arrows"> Direction arrows</label>
     <button class="btn ghost" id="copy">Copy summary</button></div>
   <div class="mapbox" id="map"><div class="empty">Add legs and press Route the trip. The map draws here.</div></div>
   <div id="results" class="res"></div>
@@ -177,11 +178,12 @@ async function route() {
   if (!api || busy) return;
   busy = true; $('#go').disabled = true; status('Routing…');
   await new Promise(r => setTimeout(r, 30));
-  try { show(JSON.parse(api.route_trip(JSON.stringify(trip), mode, 'Train Routes'))); status('Ready'); }
+  try { show(JSON.parse(api.route_trip(JSON.stringify(trip), mode, 'Train Routes', $('#arrows').checked))); status('Ready'); }
   catch (e) { status('Routing failed: ' + e.message); }
   busy = false; $('#go').disabled = false;
 }
 $('#go').addEventListener('click', route);
+$('#arrows').addEventListener('change', () => { if (last) route(); });
 $('#copy').addEventListener('click', async () => {
   if (!last) return;
   const lines = last.legs.filter(l => l.id).map((l, i) => `Leg ${i + 1}: ${l.from} → ${l.to}, ${fmtMi(l.miles)} mi, ${fmtMin(l.minutes)} at line speed` +

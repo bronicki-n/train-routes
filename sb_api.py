@@ -24,7 +24,7 @@ def _legs(spec):
     return out
 
 
-def route_trip(spec_json: str, mode: str = 'kind', title: str = 'Train Routes') -> str:
+def route_trip(spec_json: str, mode: str = 'kind', title: str = 'Train Routes', arrows: bool = False) -> str:
     spec = json.loads(spec_json)
     legs = _legs(spec)
     LOG.legs = legs
@@ -69,7 +69,7 @@ def route_trip(spec_json: str, mode: str = 'kind', title: str = 'Train Routes') 
             l.miles = str(int(round(row['miles'])))       # the map's subtitle and legend count routed miles
         res.append(row)
     try:
-        svg = MAP.svg(None, title=title, mode=mode if mode in logmap.MAP_MODES else 'kind') if legs else ''
+        svg = MAP.svg(None, title=title, mode=mode if mode in logmap.MAP_MODES else 'kind', arrows=bool(arrows)) if legs else ''
     except Exception as e:
         svg = ''
         res.append({'id': '', 'problems': [f'Map: {e}']})
